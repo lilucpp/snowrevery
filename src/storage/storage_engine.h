@@ -31,6 +31,9 @@ class StorageEngine : public IStorageEngine {
   StorageEngine(const StorageEngine &) = delete;
   StorageEngine &operator=(const StorageEngine &) = delete;
 
+  bool OpenWithLegacyMigration(const std::string &db_path, const std::string &primary_key,
+                               const std::string &legacy_key, const std::string &dict_dir);
+
  protected:
   bool DoOpen(const std::string &db_path, const std::string &key, const std::string &dict_dir) override;
   void DoClose() override;

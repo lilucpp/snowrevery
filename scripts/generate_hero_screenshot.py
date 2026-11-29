@@ -21,7 +21,9 @@ def main():
 
     if not os.path.exists(bin_path):
         print(f"Building capture_real_search_screenshot first...")
-        subprocess.check_call(["cmake", "--build", os.path.join(root, "build"), "--target", "capture_real_search_screenshot", "-j4"])
+        build_dir = os.path.join(root, "build")
+        subprocess.check_call(["cmake", "-S", root, "-B", build_dir, "-DBUILD_TOOLS=ON"])
+        subprocess.check_call(["cmake", "--build", build_dir, "--target", "capture_real_search_screenshot", "-j4"])
 
     print("Running capture_real_search_screenshot (offscreen)...")
     env = os.environ.copy()

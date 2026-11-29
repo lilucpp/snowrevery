@@ -16,6 +16,7 @@
 #include <memory>
 #include <string>
 
+#include "common/app_paths.h"
 #include "common/logger.h"
 #include "common/machine_key_provider.h"
 #include "common/system_env.h"
@@ -153,10 +154,10 @@ int main(int argc, char *argv[]) {
 
   parser.process(app);
 
-  // Determine data storage directory: ~/.local/share/soeasy or ~/.config/soeasy
+  // Determine shared AppData storage directory (~/.local/share/SoEasy on Linux, %APPDATA%\SoEasy on Windows)
   QString app_data_dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
   if (app_data_dir.isEmpty()) {
-    app_data_dir = QDir::homePath() + "/.soeasy";
+    app_data_dir = QString::fromStdString(soeasy::common::AppPaths::ResolveAppDataDir());
   }
   QDir().mkpath(app_data_dir);
 
@@ -171,7 +172,7 @@ int main(int argc, char *argv[]) {
     existing_socket.write("ACTIVATE\n");
     existing_socket.waitForBytesWritten(1000);
     existing_socket.disconnectFromServer();
-    std::cout << "[SoEasy] 另一个 GUI 进程实例正在运行中，已激活已有窗口。" << std::endl;
+    std::cout << "[SoEasy] 另一个 GUI 进程实例正在运行中，已激活已有窗口。" << '\n';
     return 0;
   }
 
@@ -247,7 +248,7 @@ int main(int argc, char *argv[]) {
 
   // Initialize spdlog rotating file logger (3 files, 10MB each)
   QString log_path = app_data_dir + "/logs/soeasy.log";
-  soeasy::common::Logger::Init(log_path.toStdString(), 10 * 1024 * 1024, 3, enable_console, level_enum);
+  soeasy::common::Logger::Init(log_path.toStdString(), 10ULL * 1024ULL * 1024ULL, 3, enable_console, level_enum);
   soeasy::common::Logger::SetSyncMode(enable_sync);
 
   LOG_INFO("========================================================");
@@ -276,40 +277,13 @@ int main(int argc, char *argv[]) {
   // Locate worker binary
   QString worker_bin = parser.value(worker_option);
   if (worker_bin.isEmpty()) {
-#ifdef _WIN32
-    QString exe_suffix = ".exe";
-#else
-    QString exe_suffix = "";
-#endif
-    QString candidate1 = QCoreApplication::applicationDirPath() + "/soeasy-worker" + exe_suffix;
-    QString candidate2 = QCoreApplication::applicationDirPath() + "/../bin/soeasy-worker" + exe_suffix;
-    QString candidate3 = "./soeasy-worker" + exe_suffix;
-
-    if (QFileInfo::exists(candidate1)) {
-      worker_bin = candidate1;
-    } else if (QFileInfo::exists(candidate2)) {
-      worker_bin = candidate2;
-    } else {
-      worker_bin = candidate3;
-    }
+    worker_bin = QString::fromStdString(soeasy::common::AppPaths::FindDefaultWorkerBinary());
   }
 
   // Locate Jieba dictionary directory relative to executable or installed paths
   QString dict_dir = parser.value(dict_option);
   if (dict_dir.isEmpty()) {
-    QString app_dir = QCoreApplication::applicationDirPath();
-    QStringList dict_candidates = {app_dir + "/dict",
-                                   app_dir + "/../dict",
-                                   app_dir + "/../third_party/cppjieba/dict",
-                                   app_dir + "/../../third_party/cppjieba/dict",
-                                   "/usr/local/share/soeasy/dict",
-                                   "/usr/share/soeasy/dict"};
-    for (const auto &candidate : dict_candidates) {
-      if (QFileInfo::exists(candidate + "/jieba_dat.bin") || QFileInfo::exists(candidate + "/jieba.dict.utf8")) {
-        dict_dir = candidate;
-        break;
-      }
-    }
+    dict_dir = QString::fromStdString(soeasy::common::AppPaths::FindDefaultDictDir());
   }
 
   config->set_dict_dir(dict_dir.toStdString());
@@ -325,22 +299,9 @@ int main(int argc, char *argv[]) {
   }
 
   const std::string machine_key = key_result.encryption_key;
-  bool db_opened = storage_engine->Open(db_path.toStdString(), machine_key, dict_dir.toStdString());
-
-  // Check for legacy migration: if failed to open with machine_key, but database file exists
-  if (!db_opened && QFileInfo::exists(db_path) && QFileInfo(db_path).size() > 0) {
-    LOG_INFO("[Startup] Database exists but cannot be decrypted with machine key. Attempting legacy migration...");
-    const std::string legacy_key = soeasy::common::MachineKeyProvider::kDefaultLegacyKey;
-    if (storage_engine->Open(db_path.toStdString(), legacy_key, dict_dir.toStdString())) {
-      LOG_INFO("[Startup] Successfully opened legacy database. Performing atomic migration to machine-bound key...");
-      if (storage_engine->Rekey(machine_key)) {
-        LOG_INFO("[Startup] Legacy database successfully migrated to machine-bound key!");
-        db_opened = true;
-      } else {
-        LOG_ERROR("[Startup] Failed to rekey legacy database: {}", storage_engine->GetLastError());
-      }
-    }
-  }
+  const bool db_opened = storage_engine->OpenWithLegacyMigration(db_path.toStdString(), machine_key,
+                                                                 soeasy::common::MachineKeyProvider::kDefaultLegacyKey,
+                                                                 dict_dir.toStdString());
 
   if (!db_opened) {
     QMessageBox::critical(nullptr, soeasy::gui::Tr("err_startup_title"),
@@ -363,7 +324,7 @@ int main(int argc, char *argv[]) {
   if (!worker_guard->Init(worker_bin.toStdString(), config->worker_count(),
                           soeasy::service::WorkerGuard::kDefaultTimeoutMs)) {
     std::cerr << "[Warning] Worker guard failed to spawn workers immediately. "
-              << "Workers will be lazily initialized or retried." << std::endl;
+              << "Workers will be lazily initialized or retried." << '\n';
   }
 
   // 4. Initialize Index Pipeline

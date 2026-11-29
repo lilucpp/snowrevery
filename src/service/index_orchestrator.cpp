@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -953,7 +952,62 @@ bool IndexOrchestrator::IndexSingleFileLocked(const std::string &file_path, bool
   int64_t doc_id = GenerateDocId(file_path);
 
   if (common::IsSupportedArchiveExtension(ext)) {
-    return IndexArchiveContainerLocked(file_path, filename, ext, file_size, file_mtime, force_reindex);
+    ArchiveRunnerContext runner_ctx;
+    runner_ctx.config = config_;
+    runner_ctx.worker_guard = worker_guard_;
+    runner_ctx.storage_engine = storage_engine_;
+    runner_ctx.name_index = name_index_;
+    runner_ctx.write_queue = write_queue_;
+    runner_ctx.cancel_scan = &cancel_scan_;
+    runner_ctx.bg_stopping = &bg_stopping_;
+    runner_ctx.force_archive_rescan = &force_archive_rescan_;
+    runner_ctx.hooks.generate_doc_id = &IndexOrchestrator::GenerateDocId;
+    runner_ctx.hooks.normalize_path = &IndexOrchestrator::NormalizeLockPath;
+    runner_ctx.hooks.compute_timeout_ms = &ComputeTaskTimeoutMs;
+    runner_ctx.hooks.purge_failed_under = [this](const std::string &dir) { PurgeFailedFilesUnder(dir); };
+    runner_ctx.hooks.clear_failed_file = [this](const std::string &norm_path) {
+      std::lock_guard<std::mutex> flock(failed_files_mutex_);
+      failed_files_.erase(norm_path);
+    };
+    runner_ctx.hooks.record_failed_file = [this](const std::string &norm_path, uint64_t fsize, int64_t fmtime,
+                                                 const std::string &reason) {
+      std::lock_guard<std::mutex> flock(failed_files_mutex_);
+      failed_files_[norm_path] = {fsize, fmtime, reason};
+    };
+    runner_ctx.hooks.record_container_issue_stats = [this](common::ParseStatus st) {
+      std::lock_guard<std::mutex> lock(stats_mutex_);
+      if (st == common::ParseStatus::kEncrypted) {
+        stats_.total_encrypted_files++;
+      } else {
+        stats_.total_parse_failures++;
+        if (st == common::ParseStatus::kTimeout) {
+          stats_.total_parse_timeouts++;
+        }
+        if (st == common::ParseStatus::kCrashed) {
+          stats_.total_parse_crashes++;
+        }
+      }
+    };
+    runner_ctx.hooks.record_container_indexed_stats = [this]() {
+      std::lock_guard<std::mutex> lock(stats_mutex_);
+      stats_.total_files_indexed++;
+    };
+    runner_ctx.hooks.persist_file = [this](int64_t id, const std::string &path, const std::string &fname,
+                                           const std::string &fext, uint64_t fsize, int64_t fmtime, std::string content,
+                                           int parse_stat, std::string error_reason, int64_t parent_id,
+                                           int parse_level) {
+      PersistIndexedFile(id, path, fname, fext, fsize, fmtime, std::move(content), parse_stat, std::move(error_reason),
+                         parent_id, parse_level);
+    };
+    runner_ctx.hooks.finalize_leaf =
+        [this](int64_t leaf_id, int64_t parent_id, int parse_level, const std::string &path, const std::string &fname,
+               const std::string &fext, uint64_t fsize, int64_t fmtime, bool exec_ok, ParseTaskResult *task_res,
+               double parse_cost_ms, std::chrono::high_resolution_clock::time_point tstart) {
+          return FinalizeAndPersistTaskResult(leaf_id, parent_id, parse_level, path, fname, fext, fsize, fmtime,
+                                              exec_ok, task_res, parse_cost_ms, tstart);
+        };
+    const ArchiveContainerRequest archive_req{file_path, filename, ext, file_size, file_mtime, force_reindex};
+    return archive_runner_.IndexContainer(runner_ctx, archive_req);
   }
 
   // Fast incremental check
@@ -1100,321 +1154,6 @@ bool IndexOrchestrator::FinalizeAndPersistTaskResult(int64_t doc_id, int64_t par
         file_path, ext, file_size, extracted_bytes, parse_cost_ms, total_cost_ms);
   }
   return true;
-}
-
-void IndexOrchestrator::CleanupExistingArchiveChildrenLocked(int64_t container_id,
-                                                             const std::string &container_path, bool force_pause) {
-  if (!storage_engine_) {
-    return;
-  }
-  if (!force_pause && storage_engine_->GetArchiveChildDocIds(container_id).empty()) {
-    return;
-  }
-  if (write_queue_) {
-    write_queue_->Pause();
-  }
-  std::vector<int64_t> deleted_ids;
-  storage_engine_->DeleteArchiveContainer(container_id, &deleted_ids);
-  if (name_index_ && !deleted_ids.empty()) {
-    name_index_->RemoveBatch(deleted_ids);
-  }
-  PurgeFailedFilesUnder(container_path);
-  if (write_queue_) {
-    write_queue_->Resume();
-  }
-}
-
-bool IndexOrchestrator::ProcessArchiveStreamWithPool(int64_t container_id, const std::string &norm_archive_path,
-                                                     const std::string &file_path, int64_t file_mtime,
-                                                     ArchiveExtractResult *out_res, int *out_item_count,
-                                                     bool *out_aborted_by_cancel, bool *out_saw_top_issue,
-                                                     common::ParseStatus *out_top_status,
-                                                     std::string *out_top_reason) {
-  if (out_aborted_by_cancel) {
-    *out_aborted_by_cancel = false;
-  }
-  ArchiveExtractTask extract_task;
-  extract_task.archive_path = file_path;
-  extract_task.max_entry_bytes = config_->max_file_size();
-  extract_task.idle_heartbeat_timeout_ms = worker_guard_->timeout_ms();
-  for (const auto &supported_ext : config_->GetSupportedExtensions()) {
-    if (!common::IsSupportedArchiveExtension(supported_ext)) {
-      extract_task.enabled_exts.push_back(supported_ext);
-    }
-  }
-
-  const size_t pool_size = std::clamp<size_t>(worker_guard_->worker_count(), 1, 8);
-  const size_t max_in_flight = std::min<size_t>(pool_size * 2, 6);
-  constexpr size_t kMaxQueuedBytes = 64ULL * 1024ULL * 1024ULL;
-  std::mutex queue_mutex;
-  std::condition_variable queue_cv;
-  std::deque<ArchiveStreamItem> leaf_queue;
-  size_t queued_bytes = 0;
-  bool queue_closed = false;
-  std::atomic<int> item_count{0};
-  std::atomic<bool> saw_top_issue{false};
-  std::atomic<bool> aborted_by_cancel{false};
-  std::mutex issue_mutex;
-
-  std::once_flag start_pool_once;
-  std::vector<std::thread> parse_threads;
-  auto ensure_pool_started = [&]() {
-    std::call_once(start_pool_once, [&]() {
-      parse_threads.reserve(pool_size);
-      for (size_t i = 0; i < pool_size; ++i) {
-        parse_threads.emplace_back([&]() {
-          while (true) {
-            ArchiveStreamItem item;
-            {
-              std::unique_lock<std::mutex> lock(queue_mutex);
-              queue_cv.wait(lock, [&]() { return queue_closed || !leaf_queue.empty(); });
-              if (leaf_queue.empty()) {
-                break;
-              }
-              item = std::move(leaf_queue.front());
-              const size_t item_bytes = item.raw_bytes.size();
-              queued_bytes = (queued_bytes >= item_bytes) ? (queued_bytes - item_bytes) : 0;
-              leaf_queue.pop_front();
-            }
-            queue_cv.notify_all();
-
-            const auto leaf_start = std::chrono::high_resolution_clock::now();
-            const int64_t leaf_doc_id = GenerateDocId(item.virtual_path);
-            const int64_t leaf_mtime = item.entry_mtime > 0 ? item.entry_mtime : file_mtime;
-            auto bytes_ptr = std::make_shared<const std::string>(std::move(item.raw_bytes));
-            const uint64_t leaf_size = item.entry_size > 0 ? item.entry_size : bytes_ptr->size();
-
-            ParseTask task{leaf_doc_id, item.virtual_path, item.ext,
-                           1,           ComputeTaskTimeoutMs(item.ext), std::move(bytes_ptr)};
-            ParseTaskResult res;
-            const auto parse_start = std::chrono::high_resolution_clock::now();
-            const bool ok = worker_guard_->ExecuteTask(task, &res);
-            const auto parse_end = std::chrono::high_resolution_clock::now();
-            const double parse_cost_ms = std::chrono::duration<double, std::milli>(parse_end - parse_start).count();
-
-            FinalizeAndPersistTaskResult(leaf_doc_id, container_id, /*parse_level=*/1, item.virtual_path,
-                                         item.file_name, item.ext, leaf_size, leaf_mtime, ok, &res, parse_cost_ms,
-                                         leaf_start);
-            item_count.fetch_add(1, std::memory_order_relaxed);
-          }
-        });
-      }
-    });
-  };
-
-  const bool extract_ok = worker_guard_->ExecuteArchiveStream(
-      extract_task,
-      [&](ArchiveStreamItem &&item) -> bool {
-        if (cancel_scan_.load(std::memory_order_acquire) || bg_stopping_.load(std::memory_order_acquire)) {
-          aborted_by_cancel.store(true, std::memory_order_release);
-          return false;
-        }
-        if (item.event != ArchiveStreamEvent::kData) {
-          if (item.event == ArchiveStreamEvent::kSkippedTooLarge) {
-            LOG_INFO("[IndexOrchestrator] Skipping oversized archive entry '{}' ({} bytes > max_file_size {} bytes): {}",
-                     item.virtual_path, item.entry_size, config_->max_file_size(), item.message);
-            return true;
-          }
-          const bool is_top_container = (NormalizeLockPath(item.virtual_path) == norm_archive_path);
-          const common::ParseStatus st = (item.event == ArchiveStreamEvent::kEncrypted)
-                                             ? common::ParseStatus::kEncrypted
-                                             : common::ParseStatus::kFailed;
-          if (is_top_container) {
-            std::lock_guard<std::mutex> lock(issue_mutex);
-            saw_top_issue.store(true, std::memory_order_release);
-            *out_top_status = st;
-            *out_top_reason = item.message;
-            return true;
-          }
-          {
-            std::lock_guard<std::mutex> lock(stats_mutex_);
-            if (st == common::ParseStatus::kEncrypted) {
-              stats_.total_encrypted_files++;
-            } else {
-              stats_.total_parse_failures++;
-            }
-          }
-          const int64_t child_id = GenerateDocId(item.virtual_path);
-          const int64_t child_mtime = item.entry_mtime > 0 ? item.entry_mtime : file_mtime;
-          PersistIndexedFile(child_id, item.virtual_path, item.file_name, item.ext, item.entry_size, child_mtime, "",
-                             static_cast<int>(st), item.message, container_id, /*parse_level=*/1);
-          item_count.fetch_add(1, std::memory_order_relaxed);
-          return true;
-        }
-
-        const uint64_t effective_size = item.entry_size > 0 ? item.entry_size : item.raw_bytes.size();
-        if (effective_size > config_->max_file_size() ||
-            !config_->ShouldIndex(item.virtual_path, item.ext, effective_size)) {
-          return true;
-        }
-
-        ensure_pool_started();
-        const size_t item_bytes = item.raw_bytes.size();
-        std::unique_lock<std::mutex> lock(queue_mutex);
-        queue_cv.wait(lock, [&]() {
-          return queue_closed ||
-                 (leaf_queue.size() < max_in_flight &&
-                  (leaf_queue.empty() || queued_bytes + item_bytes <= kMaxQueuedBytes)) ||
-                 cancel_scan_.load(std::memory_order_acquire) || bg_stopping_.load(std::memory_order_acquire);
-        });
-        if (queue_closed || cancel_scan_.load(std::memory_order_acquire) ||
-            bg_stopping_.load(std::memory_order_acquire)) {
-          aborted_by_cancel.store(true, std::memory_order_release);
-          return false;
-        }
-        queued_bytes += item_bytes;
-        leaf_queue.push_back(std::move(item));
-        lock.unlock();
-        queue_cv.notify_one();
-        return true;
-      },
-      out_res);
-
-  {
-    std::lock_guard<std::mutex> lock(queue_mutex);
-    queue_closed = true;
-  }
-  queue_cv.notify_all();
-  for (auto &t : parse_threads) {
-    if (t.joinable()) t.join();
-  }
-
-  if (out_aborted_by_cancel) {
-    *out_aborted_by_cancel = aborted_by_cancel.load(std::memory_order_acquire) ||
-                             cancel_scan_.load(std::memory_order_acquire) ||
-                             bg_stopping_.load(std::memory_order_acquire);
-  }
-  *out_item_count = item_count.load(std::memory_order_relaxed);
-  *out_saw_top_issue = saw_top_issue.load(std::memory_order_acquire);
-  return extract_ok;
-}
-
-bool IndexOrchestrator::RecordArchiveContainerOutcome(int64_t container_id, const std::string &norm_archive_path,
-                                                      const std::string &file_path, const std::string &filename,
-                                                      const std::string &ext, uint64_t file_size, int64_t file_mtime,
-                                                      bool extract_ok, const ArchiveExtractResult &extract_res,
-                                                      int item_count, bool aborted_by_cancel, bool saw_top_issue,
-                                                      common::ParseStatus top_status, const std::string &top_reason) {
-  auto persist_container_meta = [&](common::ParseStatus status_to_save) {
-    storage::ArchiveContainerMeta meta;
-    meta.container_id = container_id;
-    meta.container_path = norm_archive_path;
-    meta.file_size = file_size;
-    meta.mtime = file_mtime;
-    meta.status = static_cast<int>(status_to_save);
-    meta.item_count = item_count;
-
-    if (write_queue_ && write_queue_->is_running()) {
-      WriteOp op;
-      op.type = WriteOpType::kUpsertArchiveContainer;
-      op.doc_id = meta.container_id;
-      op.file_path = meta.container_path;
-      op.file_size = meta.file_size;
-      op.mtime = meta.mtime;
-      op.parse_stat = meta.status;
-      op.parse_level = meta.item_count;
-      if (write_queue_->Enqueue(&op)) {
-        return;
-      }
-    }
-    if (storage_engine_) {
-      storage_engine_->UpsertArchiveContainer(meta);
-    }
-  };
-
-  if (aborted_by_cancel) {
-    // Do not record kOk when aborted mid-archive; status kUnknown forces a full re-scan next time
-    // while retaining the container row so SweepOfflineDeletedFiles does not prune already-flushed children.
-    persist_container_meta(common::ParseStatus::kUnknown);
-    return false;
-  }
-
-  common::ParseStatus container_stat = common::ParseStatus::kOk;
-  std::string container_err = extract_res.error_message;
-  if (saw_top_issue) {
-    container_stat = top_status;
-    container_err = top_reason;
-  } else if (!extract_ok || extract_res.status != TaskStatus::kSuccess) {
-    switch (extract_res.status) {
-      case TaskStatus::kEncrypted:
-        container_stat = common::ParseStatus::kEncrypted;
-        break;
-      case TaskStatus::kTimeout:
-        container_stat = common::ParseStatus::kTimeout;
-        break;
-      case TaskStatus::kCrashed:
-        container_stat = common::ParseStatus::kCrashed;
-        break;
-      default:
-        container_stat = common::ParseStatus::kFailed;
-        break;
-    }
-  }
-
-  if (container_stat != common::ParseStatus::kOk) {
-    {
-      std::lock_guard<std::mutex> lock(stats_mutex_);
-      if (container_stat == common::ParseStatus::kEncrypted) {
-        stats_.total_encrypted_files++;
-      } else {
-        stats_.total_parse_failures++;
-        if (container_stat == common::ParseStatus::kTimeout) stats_.total_parse_timeouts++;
-        if (container_stat == common::ParseStatus::kCrashed) stats_.total_parse_crashes++;
-      }
-    }
-    PersistIndexedFile(container_id, file_path, filename, ext, file_size, file_mtime, "",
-                       static_cast<int>(container_stat), container_err, /*parent_id=*/0, /*parse_level=*/0);
-    std::lock_guard<std::mutex> flock(failed_files_mutex_);
-    failed_files_[norm_archive_path] = {file_size, file_mtime, container_err};
-  } else {
-    {
-      std::lock_guard<std::mutex> flock(failed_files_mutex_);
-      failed_files_.erase(norm_archive_path);
-    }
-    std::lock_guard<std::mutex> lock(stats_mutex_);
-    stats_.total_files_indexed++;
-  }
-
-  persist_container_meta(container_stat);
-  return container_stat == common::ParseStatus::kOk;
-}
-
-bool IndexOrchestrator::IndexArchiveContainerLocked(const std::string &file_path, const std::string &filename,
-                                                    const std::string &ext, uint64_t file_size, int64_t file_mtime,
-                                                    bool force_reindex) {
-  std::lock_guard<std::mutex> archive_lock(archive_process_mutex_);
-  const std::string norm_archive_path = NormalizeLockPath(file_path);
-  const int64_t container_id = GenerateDocId(file_path);
-  const bool must_rescan = force_reindex || force_archive_rescan_.load(std::memory_order_acquire);
-
-  storage::ArchiveContainerMeta existing_meta;
-  const bool meta_found = storage_engine_ && storage_engine_->GetArchiveContainerMeta(container_id, &existing_meta);
-  if (!must_rescan && meta_found && existing_meta.file_size == file_size && existing_meta.mtime == file_mtime &&
-      existing_meta.status == static_cast<int>(common::ParseStatus::kOk)) {
-    if (name_index_) {
-      name_index_->Upsert(NameRecord{container_id, filename, file_path, ext, file_size, file_mtime});
-    }
-    return true;
-  }
-
-  CleanupExistingArchiveChildrenLocked(container_id, file_path, meta_found);
-
-  // Retain searchable filename-only record for the host archive container itself.
-  PersistIndexedFile(container_id, file_path, filename, ext, file_size, file_mtime, "",
-                     static_cast<int>(common::ParseStatus::kOk), "", /*parent_id=*/0, /*parse_level=*/0);
-
-  ArchiveExtractResult extract_res;
-  int item_count = 0;
-  bool aborted_by_cancel = false;
-  bool saw_top_issue = false;
-  common::ParseStatus top_status = common::ParseStatus::kOk;
-  std::string top_reason;
-  const bool extract_ok = ProcessArchiveStreamWithPool(container_id, norm_archive_path, file_path, file_mtime,
-                                                       &extract_res, &item_count, &aborted_by_cancel, &saw_top_issue,
-                                                       &top_status, &top_reason);
-  return RecordArchiveContainerOutcome(container_id, norm_archive_path, file_path, filename, ext, file_size,
-                                       file_mtime, extract_ok, extract_res, item_count, aborted_by_cancel,
-                                       saw_top_issue, top_status, top_reason);
 }
 
 void IndexOrchestrator::PersistIndexedFile(int64_t doc_id, const std::string &file_path, const std::string &filename,

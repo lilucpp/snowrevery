@@ -1,32 +1,31 @@
 // Copyright 2026 SoEasy Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
+#include <algorithm>
+#include <cctype>
 #include <charconv>
-#include <chrono>
-#include <cstdlib>
+#include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
-
+#include "common/app_paths.h"
 #include "common/encoding_utils.h"
 #include "common/logger.h"
 #include "common/machine_key_provider.h"
 #include "common/parse_status.h"
-#include "common/snippet_highlighter.h"
+#include "common/system_env.h"
+#include "service/index_config.h"
+#include "service/index_pipeline.h"
 #include "service/name_index.h"
 #include "service/search_coordinator.h"
+#include "service/worker_guard.h"
 #include "storage/storage_engine.h"
 
 #ifndef SOEASY_VERSION
@@ -37,6 +36,54 @@ namespace fs = std::filesystem;
 
 namespace {
 
+constexpr int kDefaultSearchLimit = 50;
+constexpr int kDefaultPageSize = 4096;
+constexpr size_t kCliSnippetMaxChars = 120;
+constexpr size_t kCliIssueDefaultLimit = 20;
+constexpr size_t kCliIssueVerboseLimit = 5000;
+constexpr size_t kCliLogMaxBytes = 5ULL * 1024ULL * 1024ULL;
+constexpr size_t kBytesPerMegabyte = 1024ULL * 1024ULL;
+constexpr uint8_t kControlCharMax = 0x20;
+constexpr int kHexPadWidth = 4;
+constexpr double kPercentScale = 100.0;
+
+enum class CliSearchMode : uint8_t {
+  kFulltext = 0,
+  kFilename = 1,
+  kHybrid = 2,
+};
+
+struct CliSearchResult {
+  int64_t doc_id = 0;
+  std::string file_name;
+  std::string file_path;
+  std::string container_path;
+  std::string ext;
+  uint64_t file_size = 0;
+  int64_t mtime = 0;
+  double rank = 0.0;
+  std::string snippet;
+  bool has_body_snippet = false;
+};
+
+struct CliOptions {
+  std::string command;
+  std::string query;
+  std::string index_path;
+  std::string db_path;
+  std::string config_path;
+  std::string worker_bin;
+  std::string db_key;
+  std::string dict_dir;
+  CliSearchMode search_mode = CliSearchMode::kFulltext;
+  int limit = kDefaultSearchLimit;
+  int offset = 0;
+  std::string path_prefix;
+  bool json_output = false;
+  bool show_snippet = false;
+  bool verbose = false;
+};
+
 void PrintUsage(const char *prog_name) {
   std::cerr << "SoEasy Desktop Search Engine - Command Line Interface (v" << SOEASY_VERSION << ")\n\n"
             << "Usage:\n"
@@ -44,16 +91,19 @@ void PrintUsage(const char *prog_name) {
             << "Commands:\n"
             << "  search <query>      Search indexed documents by keywords\n"
             << "  stats               Display storage and index statistics\n"
-            << "  index <path>        Scan and index a directory or file\n"
+            << "  index [path]        Add directory (or single file) to shared config & index via worker sandbox\n"
             << "  help                Show this help message\n\n"
             << "Global Options:\n"
             << "  -d, --db <path>     Path to SQLite3MC encrypted database\n"
+            << "  -c, --config <path> Path to config.json (default: shared with soeasy-gui)\n"
+            << "  -w, --worker <path> Path to soeasy-worker binary\n"
             << "      --key <key>     Database encryption key (default: machine-bound DEK)\n"
             << "      --dict <path>   Path to Jieba dictionary directory\n"
             << "  -v, --verbose       Enable verbose diagnostic output to stderr\n"
             << "      --version       Show version information\n"
             << "  -h, --help          Show help message\n\n"
             << "Search Options:\n"
+            << "  -m, --mode <mode>   Search mode: fts (default), filename, or hybrid\n"
             << "  -l, --limit <n>     Maximum number of results to return (default: 50)\n"
             << "  -o, --offset <n>    Pagination offset (default: 0)\n"
             << "  -p, --path <prefix> Filter results under a directory prefix\n"
@@ -61,38 +111,39 @@ void PrintUsage(const char *prog_name) {
             << "      --snippet       Include extracted text snippets in results\n\n"
             << "Examples:\n"
             << "  " << prog_name << " search \"algorithm\" --limit 10\n"
-            << "  " << prog_name << " search \"report\" --json\n"
-            << "  " << prog_name << " stats --json\n";
+            << "  " << prog_name << " search \"report\" --mode hybrid --json --snippet\n"
+            << "  " << prog_name << " stats --json\n"
+            << "  " << prog_name << " index /path/to/documents -v\n";
 }
 
 std::string EscapeJson(const std::string &input) {
   std::ostringstream ss;
-  for (char c : input) {
+  for (const char c : input) {
     switch (c) {
       case '"':
-        ss << "\\\"";
+        ss << R"(\")";
         break;
       case '\\':
-        ss << "\\\\";
+        ss << R"(\\)";
         break;
       case '\b':
-        ss << "\\b";
+        ss << R"(\b)";
         break;
       case '\f':
-        ss << "\\f";
+        ss << R"(\f)";
         break;
       case '\n':
-        ss << "\\n";
+        ss << R"(\n)";
         break;
       case '\r':
-        ss << "\\r";
+        ss << R"(\r)";
         break;
       case '\t':
-        ss << "\\t";
+        ss << R"(\t)";
         break;
       default:
-        if (static_cast<unsigned char>(c) < 0x20) {
-          ss << "\\u" << std::hex << std::setw(4) << std::setfill('0') << static_cast<int>(c);
+        if (static_cast<unsigned char>(c) < kControlCharMax) {
+          ss << R"(\u)" << std::hex << std::setw(kHexPadWidth) << std::setfill('0') << static_cast<int>(c);
         } else {
           ss << c;
         }
@@ -101,172 +152,373 @@ std::string EscapeJson(const std::string &input) {
   return ss.str();
 }
 
-std::string ResolveAppDataDir() {
-  std::error_code ec;
-#ifdef _WIN32
-  fs::path base_dir;
-  if (const char *appdata = std::getenv("APPDATA"); appdata && *appdata) {
-    base_dir = fs::path(appdata);
-  } else if (const char *profile = std::getenv("USERPROFILE"); profile && *profile) {
-    base_dir = fs::path(profile) / "AppData" / "Roaming";
-  } else {
-    return ".soeasy";
+bool ParseSearchMode(const std::string &raw, CliSearchMode *out_mode) {
+  std::string lower = raw;
+  std::transform(lower.begin(), lower.end(), lower.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  if (lower == "fts" || lower == "fulltext") {
+    *out_mode = CliSearchMode::kFulltext;
+    return true;
   }
-  fs::path gui_dir = base_dir / "SoEasy";
-  fs::path legacy_cli_dir;
-  if (const char *local_appdata = std::getenv("LOCALAPPDATA"); local_appdata && *local_appdata) {
-    legacy_cli_dir = fs::path(local_appdata) / "soeasy";
+  if (lower == "filename" || lower == "name") {
+    *out_mode = CliSearchMode::kFilename;
+    return true;
   }
-  if (!fs::exists(gui_dir / "soeasy_index.db", ec) && !legacy_cli_dir.empty() &&
-      fs::exists(legacy_cli_dir / "soeasy_index.db", ec)) {
-    return soeasy::common::EncodingUtils::PathToUtf8(legacy_cli_dir);
+  if (lower == "hybrid") {
+    *out_mode = CliSearchMode::kHybrid;
+    return true;
   }
-  return soeasy::common::EncodingUtils::PathToUtf8(gui_dir);
-#else
-  fs::path data_root;
-  const char *xdg = std::getenv("XDG_DATA_HOME");
-  if (xdg && *xdg) {
-    data_root = fs::path(xdg);
-  } else if (const char *home = std::getenv("HOME"); home && *home) {
-    data_root = fs::path(home) / ".local" / "share";
-  } else {
-    return ".soeasy";
-  }
-  fs::path gui_dir = data_root / "SoEasy";
-  fs::path legacy_cli_dir = data_root / "soeasy";
-  if (!fs::exists(gui_dir / "soeasy_index.db", ec) && fs::exists(legacy_cli_dir / "soeasy_index.db", ec)) {
-    return legacy_cli_dir.string();
-  }
-  return gui_dir.string();
-#endif
+  return false;
 }
 
-fs::path ResolveExecutableDir() {
-  std::error_code ec;
-#ifdef _WIN32
-  std::vector<wchar_t> exe_buf(MAX_PATH);
-  while (exe_buf.size() <= 32768) {
-    DWORD len = GetModuleFileNameW(nullptr, exe_buf.data(), static_cast<DWORD>(exe_buf.size()));
-    if (len == 0) {
-      break;
-    }
-    if (len < exe_buf.size()) {
-      return fs::path(exe_buf.data()).parent_path();
-    }
-    exe_buf.resize(exe_buf.size() * 2);
+bool ConsumeNextArg(int argc, char *argv[], int *index, std::string_view flag, std::string *out_value) {
+  if (*index + 1 >= argc) {
+    std::cerr << "[-] Error: Missing value for option '" << flag << "'.\n";
+    return false;
   }
-#elif defined(__linux__)
-  fs::path exe_path = fs::read_symlink("/proc/self/exe", ec);
-  if (!ec && !exe_path.empty()) {
-    return exe_path.parent_path();
-  }
-#endif
-  return {};
+  *out_value = argv[++(*index)];
+  return true;
 }
 
-std::string FindDefaultDictDir() {
-  std::vector<fs::path> candidates;
-  fs::path exe_dir = ResolveExecutableDir();
-  if (!exe_dir.empty()) {
-    candidates.push_back(exe_dir / "dict");
-    candidates.push_back(exe_dir / ".." / "dict");
-    candidates.push_back(exe_dir / ".." / "third_party" / "cppjieba" / "dict");
-    candidates.push_back(exe_dir / ".." / ".." / "third_party" / "cppjieba" / "dict");
+bool ParseIntArg(const std::string &val, std::string_view flag, int min_val, int *out_num) {
+  int n = 0;
+  auto [ptr, ec] = std::from_chars(val.data(), val.data() + val.size(), n);
+  if (ec != std::errc() || ptr != val.data() + val.size()) {
+    std::cerr << "[-] Error: Invalid integer '" << val << "' for option '" << flag << "'.\n";
+    return false;
   }
-
-  candidates.emplace_back("/usr/local/share/soeasy/dict");
-  candidates.emplace_back("/usr/share/soeasy/dict");
-  candidates.emplace_back("./dict");
-  candidates.emplace_back("../dict");
-  candidates.emplace_back("./third_party/cppjieba/dict");
-  candidates.emplace_back("../third_party/cppjieba/dict");
-
-  std::error_code ec;
-  for (const auto &c : candidates) {
-    if (fs::exists(c / "jieba_dat.bin", ec) || fs::exists(c / "jieba.dict.utf8", ec)) {
-      fs::path canonical_dir = fs::weakly_canonical(c, ec);
-      return soeasy::common::EncodingUtils::PathToUtf8(ec ? c : canonical_dir);
-    }
+  if (n < min_val) {
+    std::cerr << "[-] Error: Value for option '" << flag << "' must be >= " << min_val << ".\n";
+    return false;
   }
-  return "./dict";
+  *out_num = n;
+  return true;
 }
 
-int HandleSearch(soeasy::storage::StorageEngine &storage, const std::string &query, int limit, int offset,
-                 const std::string &path_prefix, bool json_output, bool show_snippet) {
-  if (query.empty()) {
+bool ParseCliArgs(int argc, char *argv[], CliOptions *opts, int *out_exit_code) {
+  for (int i = 1; i < argc; ++i) {
+    const std::string arg = argv[i];
+    if (arg == "-h" || arg == "--help" || (opts->command.empty() && arg == "help")) {
+      PrintUsage(argv[0]);
+      *out_exit_code = 0;
+      return false;
+    }
+    if (arg == "--version") {
+      std::cout << "soeasy-cli " << SOEASY_VERSION << '\n';
+      *out_exit_code = 0;
+      return false;
+    }
+    if (arg == "-v" || arg == "--verbose") {
+      opts->verbose = true;
+    } else if (arg == "--json") {
+      opts->json_output = true;
+    } else if (arg == "--snippet") {
+      opts->show_snippet = true;
+    } else if (arg == "-d" || arg == "--db") {
+      if (!ConsumeNextArg(argc, argv, &i, arg, &opts->db_path)) return false;
+    } else if (arg == "-c" || arg == "--config") {
+      if (!ConsumeNextArg(argc, argv, &i, arg, &opts->config_path)) return false;
+    } else if (arg == "-w" || arg == "--worker") {
+      if (!ConsumeNextArg(argc, argv, &i, arg, &opts->worker_bin)) return false;
+    } else if (arg == "--key") {
+      if (!ConsumeNextArg(argc, argv, &i, arg, &opts->db_key)) return false;
+    } else if (arg == "--dict") {
+      if (!ConsumeNextArg(argc, argv, &i, arg, &opts->dict_dir)) return false;
+    } else if (arg == "-m" || arg == "--mode") {
+      std::string mode_val;
+      if (!ConsumeNextArg(argc, argv, &i, arg, &mode_val)) return false;
+      if (!ParseSearchMode(mode_val, &opts->search_mode)) {
+        std::cerr << "[-] Error: Invalid search mode '" << mode_val << "' (expected fts, filename, or hybrid).\n";
+        return false;
+      }
+    } else if (arg == "-l" || arg == "--limit") {
+      std::string num_val;
+      if (!ConsumeNextArg(argc, argv, &i, arg, &num_val) || !ParseIntArg(num_val, arg, 1, &opts->limit)) {
+        return false;
+      }
+    } else if (arg == "-o" || arg == "--offset") {
+      std::string num_val;
+      if (!ConsumeNextArg(argc, argv, &i, arg, &num_val) || !ParseIntArg(num_val, arg, 0, &opts->offset)) {
+        return false;
+      }
+    } else if (arg == "-p" || arg == "--path") {
+      if (!ConsumeNextArg(argc, argv, &i, arg, &opts->path_prefix)) return false;
+    } else if (!arg.empty() && arg[0] == '-') {
+      std::cerr << "[-] Error: Unknown option '" << arg << "'. Run with --help for usage.\n";
+      return false;
+    } else if (opts->command.empty()) {
+      opts->command = arg;
+    } else if (opts->command == "search" && opts->query.empty()) {
+      opts->query = arg;
+    } else if (opts->command == "index" && opts->index_path.empty()) {
+      opts->index_path = arg;
+    } else {
+      std::cerr << "[-] Error: Unexpected positional argument '" << arg << "'.\n";
+      return false;
+    }
+  }
+
+  if (opts->command.empty()) {
+    PrintUsage(argv[0]);
+    return false;
+  }
+  return true;
+}
+
+std::shared_ptr<soeasy::service::NameIndex> LoadNameIndexFromStorage(soeasy::storage::IDocumentSearchReader &storage) {
+  auto name_index = std::make_shared<soeasy::service::NameIndex>();
+  storage.ForEachFileMetadata([&name_index](const soeasy::storage::FileMetaRecord &f) {
+    soeasy::service::NameRecord rec;
+    rec.doc_id = f.doc_id;
+    rec.file_name = f.file_name;
+    rec.file_path = f.file_path;
+    rec.ext = f.ext;
+    rec.file_size = f.file_size;
+    rec.mtime = f.mtime;
+    name_index->Upsert(rec);
+  });
+  return name_index;
+}
+
+std::string CanonicalPathUtf8(const fs::path &raw) {
+  std::error_code ec;
+  const fs::path abs_path = fs::weakly_canonical(raw, ec);
+  if (!ec) {
+    return soeasy::common::EncodingUtils::PathToUtf8(abs_path);
+  }
+  std::error_code abs_ec;
+  const fs::path fallback = fs::absolute(raw, abs_ec);
+  return soeasy::common::EncodingUtils::PathToUtf8(abs_ec ? raw : fallback);
+}
+
+std::vector<CliSearchResult> ExecuteSearchMode(soeasy::service::SearchCoordinator *coordinator, CliSearchMode mode,
+                                               const std::string &query, int limit, int offset,
+                                               const std::string &path_prefix, int *out_total_count) {
+  std::vector<CliSearchResult> results;
+  if (mode == CliSearchMode::kFulltext) {
+    auto hits = coordinator->SearchFulltext(query, limit, offset, path_prefix, out_total_count);
+    results.reserve(hits.size());
+    for (auto &h : hits) {
+      results.push_back({h.doc_id, std::move(h.file_name), std::move(h.file_path), std::move(h.container_path),
+                         std::move(h.ext), h.file_size, h.mtime, h.rank, std::move(h.snippet), h.has_body_snippet});
+    }
+    return results;
+  }
+  if (mode == CliSearchMode::kFilename) {
+    auto hits = coordinator->SearchFilename(query, limit, offset, path_prefix, out_total_count);
+    results.reserve(hits.size());
+    for (auto &h : hits) {
+      results.push_back({h.doc_id, std::move(h.file_name), std::move(h.file_path), std::move(h.container_path),
+                         std::move(h.ext), h.file_size, h.mtime, static_cast<double>(h.score), "", false});
+    }
+    return results;
+  }
+
+  auto hits = coordinator->SearchHybrid(query, limit, offset, path_prefix, out_total_count);
+  results.reserve(hits.size());
+  for (auto &h : hits) {
+    results.push_back({h.doc_id, std::move(h.file_name), std::move(h.file_path), std::move(h.container_path),
+                       std::move(h.ext), h.file_size, h.mtime, h.score, std::move(h.snippet), h.is_fulltext_match});
+  }
+  return results;
+}
+
+void PopulateMissingBodySnippets(const soeasy::service::SearchCoordinator &coordinator, const std::string &query,
+                                 std::vector<CliSearchResult> *results) {
+  if (results == nullptr || results->empty()) {
+    return;
+  }
+  std::vector<int64_t> missing_ids;
+  for (const auto &r : *results) {
+    if (!r.has_body_snippet) {
+      missing_ids.push_back(r.doc_id);
+    }
+  }
+  if (missing_ids.empty()) {
+    return;
+  }
+
+  auto extra_snippets = coordinator.GenerateDocumentSnippets(missing_ids, query, kCliSnippetMaxChars);
+  std::unordered_map<int64_t, std::string> by_id;
+  for (auto &item : extra_snippets) {
+    if (!item.snippet.empty()) {
+      by_id[item.doc_id] = std::move(item.snippet);
+    }
+  }
+  for (auto &r : *results) {
+    if (!r.has_body_snippet) {
+      auto it = by_id.find(r.doc_id);
+      if (it != by_id.end()) {
+        r.snippet = std::move(it->second);
+        r.has_body_snippet = true;
+      }
+    }
+  }
+}
+
+void EmitSearchJson(const std::string &query, int total_count, int offset, int limit,
+                    const std::vector<CliSearchResult> &results, bool show_snippet) {
+  std::cout << "{\n"
+            << R"(  "query": ")" << EscapeJson(query) << "\",\n"
+            << R"(  "total_count": )" << total_count << ",\n"
+            << R"(  "offset": )" << offset << ",\n"
+            << R"(  "limit": )" << limit << ",\n"
+            << "  \"results\": [\n";
+
+  for (size_t i = 0; i < results.size(); ++i) {
+    const auto &r = results[i];
+    std::cout << "    {\n"
+              << R"(      "doc_id": )" << r.doc_id << ",\n"
+              << R"(      "file_name": ")" << EscapeJson(r.file_name) << "\",\n"
+              << R"(      "file_path": ")" << EscapeJson(r.file_path) << "\",\n";
+    if (!r.container_path.empty()) {
+      std::cout << R"(      "container_path": ")" << EscapeJson(r.container_path) << "\",\n";
+    }
+    std::cout << R"(      "ext": ")" << EscapeJson(r.ext) << "\",\n"
+              << R"(      "file_size": )" << r.file_size << ",\n"
+              << R"(      "mtime": )" << r.mtime << ",\n"
+              << R"(      "rank": )" << r.rank;
+    if (show_snippet) {
+      std::cout << ",\n"
+                << R"(      "snippet": ")" << EscapeJson(r.snippet) << "\"\n";
+    } else {
+      std::cout << '\n';
+    }
+    std::cout << "    }" << (i + 1 < results.size() ? "," : "") << '\n';
+  }
+  std::cout << "  ]\n}\n";
+}
+
+void EmitSearchText(const std::string &query, int total_count, int offset, const std::vector<CliSearchResult> &results,
+                    bool show_snippet) {
+  if (results.empty()) {
+    std::cerr << "No matching documents found for: \"" << query << "\"\n";
+    return;
+  }
+
+  std::cout << "Found " << total_count << " matches (showing " << results.size() << "):\n\n";
+  for (size_t i = 0; i < results.size(); ++i) {
+    const auto &r = results[i];
+    std::cout << "[" << (static_cast<size_t>(std::max(0, offset)) + i + 1) << "] " << r.file_name << '\n'
+              << "    Path: " << r.file_path << '\n';
+    if (!r.container_path.empty()) {
+      std::cout << "    Container: " << r.container_path << '\n';
+    }
+    std::cout << "    Size: " << r.file_size << " bytes | Score: " << r.rank << '\n';
+    if (show_snippet && !r.snippet.empty()) {
+      std::cout << "    Snippet: " << r.snippet << '\n';
+    }
+    std::cout << '\n';
+  }
+}
+
+int HandleSearch(const std::shared_ptr<soeasy::storage::StorageEngine> &storage, const CliOptions &opts) {
+  if (opts.query.empty()) {
     std::cerr << "[-] Error: Search query cannot be empty.\n";
     return 2;
   }
 
+  std::shared_ptr<soeasy::service::NameIndex> name_index;
+  if (opts.search_mode != CliSearchMode::kFulltext) {
+    name_index = LoadNameIndexFromStorage(*storage);
+  }
+  soeasy::service::SearchCoordinator coordinator(name_index, storage);
+
   int total_count = 0;
-  auto results = storage.Search(query, limit, offset, path_prefix, &total_count);
-  auto keywords = soeasy::common::SnippetHighlighter::ExtractKeywordsFromQuery(query);
-
-  if (json_output) {
-    std::cout << "{\n"
-              << "  \"query\": \"" << EscapeJson(query) << "\",\n"
-              << "  \"total_count\": " << total_count << ",\n"
-              << "  \"offset\": " << offset << ",\n"
-              << "  \"limit\": " << limit << ",\n"
-              << "  \"results\": [\n";
-
-    for (size_t i = 0; i < results.size(); ++i) {
-      const auto &r = results[i];
-      std::cout << "    {\n"
-                << "      \"doc_id\": " << r.doc_id << ",\n"
-                << "      \"file_name\": \"" << EscapeJson(r.file_name) << "\",\n"
-                << "      \"file_path\": \"" << EscapeJson(r.file_path) << "\",\n"
-                << "      \"ext\": \"" << EscapeJson(r.ext) << "\",\n"
-                << "      \"file_size\": " << r.file_size << ",\n"
-                << "      \"mtime\": " << r.mtime << ",\n"
-                << "      \"rank\": " << r.rank;
-
-      if (show_snippet) {
-        std::string content;
-        std::string snippet;
-        if (storage.GetDocumentContent(r.doc_id, &content)) {
-          snippet = soeasy::common::SnippetHighlighter::GenerateSnippet(content, keywords, 120);
-        }
-        std::cout << ",\n      \"snippet\": \"" << EscapeJson(snippet) << "\"\n";
-      } else {
-        std::cout << "\n";
-      }
-
-      std::cout << "    }" << (i + 1 < results.size() ? "," : "") << "\n";
-    }
-    std::cout << "  ]\n}\n";
-  } else {
-    if (results.empty()) {
-      std::cerr << "No matching documents found for: \"" << query << "\"\n";
-      return 1;
-    }
-
-    std::cout << "Found " << total_count << " matches (showing " << results.size() << "):\n\n";
-    for (size_t i = 0; i < results.size(); ++i) {
-      const auto &r = results[i];
-      std::cout << "[" << (offset + i + 1) << "] " << r.file_name << "\n"
-                << "    Path: " << r.file_path << "\n"
-                << "    Size: " << r.file_size << " bytes | Score: " << r.rank << "\n";
-
-      if (show_snippet) {
-        std::string content;
-        if (storage.GetDocumentContent(r.doc_id, &content)) {
-          std::string snippet = soeasy::common::SnippetHighlighter::GenerateSnippet(content, keywords, 120);
-          if (!snippet.empty()) {
-            std::cout << "    Snippet: " << snippet << "\n";
-          }
-        }
-      }
-      std::cout << "\n";
-    }
+  auto results = ExecuteSearchMode(&coordinator, opts.search_mode, opts.query, opts.limit, opts.offset,
+                                   opts.path_prefix, &total_count);
+  if (opts.show_snippet) {
+    PopulateMissingBodySnippets(coordinator, opts.query, &results);
   }
 
+  if (opts.json_output) {
+    EmitSearchJson(opts.query, total_count, opts.offset, opts.limit, results, opts.show_snippet);
+  } else {
+    EmitSearchText(opts.query, total_count, opts.offset, results, opts.show_snippet);
+  }
   return results.empty() ? 1 : 0;
+}
+
+void EmitStatsJson(int64_t total_docs, uint64_t total_indexed_bytes,
+                   const soeasy::common::ParseStatusSummary &parse_summary,
+                   const soeasy::storage::StorageFragmentation &frag, bool frag_ok,
+                   const std::vector<soeasy::common::ParseIssueRecord> &issues) {
+  std::cout << "{\n"
+            << R"(  "total_documents": )" << total_docs << ",\n"
+            << R"(  "normal_documents": )" << parse_summary.ok_count << ",\n"
+            << R"(  "encrypted_documents": )" << parse_summary.encrypted_count << ",\n"
+            << R"(  "partial_ocr_documents": )" << parse_summary.partial_ocr_count << ",\n"
+            << R"(  "empty_content_documents": )" << parse_summary.empty_content_count << ",\n"
+            << R"(  "timeout_documents": )" << parse_summary.timeout_count << ",\n"
+            << R"(  "crashed_documents": )" << parse_summary.crashed_count << ",\n"
+            << R"(  "failed_documents": )" << parse_summary.failed_count << ",\n"
+            << R"(  "total_indexed_bytes": )" << total_indexed_bytes << ",\n"
+            << R"(  "db_page_size": )" << (frag_ok ? frag.page_size : kDefaultPageSize) << ",\n"
+            << R"(  "db_total_pages": )" << (frag_ok ? frag.total_pages : 0) << ",\n"
+            << R"(  "db_free_pages": )" << (frag_ok ? frag.free_pages : 0) << ",\n"
+            << R"(  "db_total_bytes": )" << (frag_ok ? frag.total_bytes : 0) << ",\n"
+            << R"(  "db_free_bytes": )" << (frag_ok ? frag.free_bytes : 0) << ",\n"
+            << R"(  "db_fragmentation_ratio": )" << (frag_ok ? frag.frag_ratio : 0.0) << ",\n"
+            << "  \"issues\": [\n";
+  for (size_t i = 0; i < issues.size(); ++i) {
+    const auto &item = issues[i];
+    std::cout << "    {\n"
+              << R"(      "status": ")" << soeasy::common::ParseStatusToKey(item.status) << "\",\n"
+              << R"(      "file_name": ")" << EscapeJson(item.file_name) << "\",\n"
+              << R"(      "file_path": ")" << EscapeJson(item.file_path) << "\",\n"
+              << R"(      "ext": ")" << EscapeJson(item.ext) << "\",\n"
+              << R"(      "file_size": )" << item.file_size << ",\n"
+              << R"(      "reason": ")" << EscapeJson(item.reason) << "\"\n"
+              << "    }" << (i + 1 < issues.size() ? "," : "") << '\n';
+  }
+  std::cout << "  ]\n}\n";
+}
+
+void EmitStatsText(int64_t total_docs, uint64_t total_indexed_bytes,
+                   const soeasy::common::ParseStatusSummary &parse_summary,
+                   const soeasy::storage::StorageFragmentation &frag, bool frag_ok,
+                   const std::vector<soeasy::common::ParseIssueRecord> &issues, bool verbose) {
+  std::cout << "========================================================\n"
+            << "   SoEasy Storage & Index Statistics\n"
+            << "========================================================\n"
+            << "Total Documents Indexed: " << total_docs << '\n'
+            << "Normal Parsed:           " << parse_summary.ok_count << '\n'
+            << "Encrypted (Skipped):     " << parse_summary.encrypted_count << '\n'
+            << "Partial OCR:             " << parse_summary.partial_ocr_count << '\n'
+            << "Empty Content:           " << parse_summary.empty_content_count << '\n'
+            << "Failures (Total):        " << parse_summary.failure_count()
+            << " (timeout: " << parse_summary.timeout_count << ", crashed: " << parse_summary.crashed_count
+            << ", failed: " << parse_summary.failed_count << ")\n"
+            << "Total Raw Data Size:     " << (total_indexed_bytes / kBytesPerMegabyte) << " MB ("
+            << total_indexed_bytes << " bytes)\n";
+  if (frag_ok) {
+    std::cout << "Database File Size:      " << (frag.total_bytes / kBytesPerMegabyte) << " MB (" << frag.total_bytes
+              << " bytes)\n"
+              << "Database Free Space:     " << (frag.free_bytes / kBytesPerMegabyte) << " MB (" << frag.free_bytes
+              << " bytes)\n"
+              << "Fragmentation Ratio:     " << std::fixed << std::setprecision(2) << (frag.frag_ratio * kPercentScale)
+              << " %\n";
+  }
+  if (!issues.empty()) {
+    std::cout << "\nParse Issues (" << parse_summary.issue_count() << " total"
+              << (issues.size() < parse_summary.issue_count() ? ", showing first " + std::to_string(issues.size()) : "")
+              << "):\n";
+    for (const auto &item : issues) {
+      std::cout << "  [" << soeasy::common::ParseStatusToKey(item.status) << "] " << item.file_path;
+      if (!item.reason.empty()) {
+        std::cout << "  -- " << item.reason;
+      }
+      std::cout << '\n';
+    }
+    if (!verbose && issues.size() < parse_summary.issue_count()) {
+      std::cout << "  ... run with --verbose (-v) or --json to view all issues.\n";
+    }
+  }
 }
 
 int HandleStats(soeasy::storage::StorageEngine &storage, bool json_output, bool verbose) {
   soeasy::storage::StorageFragmentation frag;
-  bool frag_ok = storage.GetFragmentation(&frag);
+  const bool frag_ok = storage.GetFragmentation(&frag);
 
   int64_t total_docs = 0;
   uint64_t total_indexed_bytes = 0;
@@ -276,160 +528,159 @@ int HandleStats(soeasy::storage::StorageEngine &storage, bool json_output, bool 
   });
 
   const soeasy::common::ParseStatusSummary parse_summary = storage.GetParseStatusSummary();
-  const size_t issue_limit = (json_output || verbose) ? 5000 : 20;
+  const size_t issue_limit = (json_output || verbose) ? kCliIssueVerboseLimit : kCliIssueDefaultLimit;
   const auto issues = storage.GetParseIssues(std::nullopt, issue_limit, 0);
 
   if (json_output) {
-    std::cout << "{\n"
-              << "  \"total_documents\": " << total_docs << ",\n"
-              << "  \"normal_documents\": " << parse_summary.ok_count << ",\n"
-              << "  \"encrypted_documents\": " << parse_summary.encrypted_count << ",\n"
-              << "  \"partial_ocr_documents\": " << parse_summary.partial_ocr_count << ",\n"
-              << "  \"empty_content_documents\": " << parse_summary.empty_content_count << ",\n"
-              << "  \"timeout_documents\": " << parse_summary.timeout_count << ",\n"
-              << "  \"crashed_documents\": " << parse_summary.crashed_count << ",\n"
-              << "  \"failed_documents\": " << parse_summary.failed_count << ",\n"
-              << "  \"total_indexed_bytes\": " << total_indexed_bytes << ",\n"
-              << "  \"db_page_size\": " << (frag_ok ? frag.page_size : 4096) << ",\n"
-              << "  \"db_total_pages\": " << (frag_ok ? frag.total_pages : 0) << ",\n"
-              << "  \"db_free_pages\": " << (frag_ok ? frag.free_pages : 0) << ",\n"
-              << "  \"db_total_bytes\": " << (frag_ok ? frag.total_bytes : 0) << ",\n"
-              << "  \"db_free_bytes\": " << (frag_ok ? frag.free_bytes : 0) << ",\n"
-              << "  \"db_fragmentation_ratio\": " << (frag_ok ? frag.frag_ratio : 0.0) << ",\n"
-              << "  \"issues\": [\n";
-    for (size_t i = 0; i < issues.size(); ++i) {
-      const auto &item = issues[i];
-      std::cout << "    {\n"
-                << "      \"status\": \"" << soeasy::common::ParseStatusToKey(item.status) << "\",\n"
-                << "      \"file_name\": \"" << EscapeJson(item.file_name) << "\",\n"
-                << "      \"file_path\": \"" << EscapeJson(item.file_path) << "\",\n"
-                << "      \"ext\": \"" << EscapeJson(item.ext) << "\",\n"
-                << "      \"file_size\": " << item.file_size << ",\n"
-                << "      \"reason\": \"" << EscapeJson(item.reason) << "\"\n"
-                << "    }" << (i + 1 < issues.size() ? "," : "") << "\n";
-    }
-    std::cout << "  ]\n"
-              << "}\n";
+    EmitStatsJson(total_docs, total_indexed_bytes, parse_summary, frag, frag_ok, issues);
   } else {
-    std::cout << "========================================================\n"
-              << "   SoEasy Storage & Index Statistics\n"
-              << "========================================================\n"
-              << "Total Documents Indexed: " << total_docs << "\n"
-              << "Normal Parsed:           " << parse_summary.ok_count << "\n"
-              << "Encrypted (Skipped):     " << parse_summary.encrypted_count << "\n"
-              << "Partial OCR:             " << parse_summary.partial_ocr_count << "\n"
-              << "Empty Content:           " << parse_summary.empty_content_count << "\n"
-              << "Failures (Total):        " << parse_summary.failure_count()
-              << " (timeout: " << parse_summary.timeout_count << ", crashed: " << parse_summary.crashed_count
-              << ", failed: " << parse_summary.failed_count << ")\n"
-              << "Total Raw Data Size:     " << (total_indexed_bytes / 1024 / 1024) << " MB (" << total_indexed_bytes
-              << " bytes)\n";
-    if (frag_ok) {
-      std::cout << "Database File Size:      " << (frag.total_bytes / 1024 / 1024) << " MB (" << frag.total_bytes
-                << " bytes)\n"
-                << "Database Free Space:     " << (frag.free_bytes / 1024 / 1024) << " MB (" << frag.free_bytes
-                << " bytes)\n"
-                << "Fragmentation Ratio:     " << std::fixed << std::setprecision(2) << (frag.frag_ratio * 100.0)
-                << " %\n";
-    }
-    if (!issues.empty()) {
-      std::cout << "\nParse Issues (" << parse_summary.issue_count() << " total"
-                << (issues.size() < parse_summary.issue_count() ? ", showing first " + std::to_string(issues.size())
-                                                                : "")
-                << "):\n";
-      for (const auto &item : issues) {
-        std::cout << "  [" << soeasy::common::ParseStatusToKey(item.status) << "] " << item.file_path;
-        if (!item.reason.empty()) {
-          std::cout << "  -- " << item.reason;
-        }
-        std::cout << "\n";
-      }
-      if (!verbose && issues.size() < parse_summary.issue_count()) {
-        std::cout << "  ... run with --verbose (-v) or --json to view all issues.\n";
-      }
-    }
+    EmitStatsText(total_docs, total_indexed_bytes, parse_summary, frag, frag_ok, issues, verbose);
   }
-
   return 0;
 }
 
-int HandleIndex(soeasy::storage::StorageEngine &storage, const std::string &target_path, bool verbose) {
-  if (target_path.empty()) {
-    std::cerr << "[-] Error: Missing target path for indexing.\n";
+std::shared_ptr<soeasy::service::WorkerGuard> CreateCliWorkerGuard(
+    const std::shared_ptr<soeasy::service::IndexConfig> &config, const std::string &app_data_dir,
+    const std::string &worker_bin, bool verbose) {
+  auto worker_guard = std::make_shared<soeasy::service::WorkerGuard>();
+  soeasy::service::WorkerLoggingOptions worker_opts;
+  worker_opts.level = verbose ? "debug" : config->log_level();
+  worker_opts.enable_console = verbose || config->log_console();
+  worker_opts.enable_sync = verbose || config->log_sync();
+  worker_opts.doctotext_logging = config->doctotext_logging();
+  worker_opts.doctotext_log_path = config->doctotext_log_path();
+  worker_opts.embedded_image_ocr = config->enable_embedded_image_ocr();
+  worker_opts.parse_embedded_files = config->enable_embedded_files();
+  worker_opts.worker_log_dir = app_data_dir + "/logs";
+  worker_guard->SetLoggingOptions(worker_opts);
+  if (!worker_guard->Init(worker_bin, config->worker_count(), soeasy::service::WorkerGuard::kDefaultTimeoutMs)) {
+    std::cerr << "[-] Warning: WorkerGuard could not pre-spawn '" << worker_bin << "', falling back to lazy spawn.\n";
+  }
+  return worker_guard;
+}
+
+int IndexConfiguredDirectories(const std::shared_ptr<soeasy::service::IndexPipeline> &pipeline,
+                               const soeasy::service::IndexConfig &config, const std::string &config_path,
+                               bool verbose) {
+  const auto configured_dirs = config.GetIndexedDirectories();
+  if (configured_dirs.empty()) {
+    std::cerr << "[-] Error: No target path specified and no indexed directories configured in '" << config_path
+              << "'.\n";
     return 2;
   }
+  std::cout << "[+] Scanning configured directories (" << configured_dirs.size() << ")...\n";
+  const size_t processed = pipeline->PerformInitialScan([verbose](size_t done, size_t total, const std::string &cur) {
+    if (verbose) {
+      std::cerr << "    [" << done << "/" << total << "] " << cur << '\n';
+    }
+  });
+  pipeline->FlushWriteQueue();
+  const auto stats = pipeline->GetStats();
+  std::cout << "[+] Scan finished: evaluated=" << processed << ", indexed=" << stats.total_files_indexed
+            << ", encrypted=" << stats.total_encrypted_files << ", failures=" << stats.total_parse_failures << '\n';
+  return 0;
+}
 
-  if (!fs::exists(target_path)) {
-    std::cerr << "[-] Error: Target path does not exist: " << target_path << "\n";
+int IndexSingleDirectoryTarget(const std::shared_ptr<soeasy::service::IndexPipeline> &pipeline,
+                               const soeasy::service::IndexConfig &config, const std::string &config_path,
+                               const std::string &canonical_target) {
+  std::cout << "[+] Adding & indexing directory (shared with soeasy-gui): " << canonical_target << "...\n";
+  if (!pipeline->AddAndScanDirectory(canonical_target, true)) {
+    std::cerr << "[-] Error: Failed to index directory: " << canonical_target << '\n';
+    return 1;
+  }
+  pipeline->FlushWriteQueue();
+  if (!config.SaveToFile(config_path)) {
+    std::cerr << "[-] Warning: Indexed files, but failed to persist config to '" << config_path << "'.\n";
+  }
+  const auto stats = pipeline->GetStats();
+  std::cout << "[+] Indexed directory saved to '" << config_path << "'. indexed=" << stats.total_files_indexed
+            << ", encrypted=" << stats.total_encrypted_files << ", failures=" << stats.total_parse_failures << '\n';
+  return 0;
+}
+
+int IndexSingleFileTarget(const std::shared_ptr<soeasy::service::IndexPipeline> &pipeline,
+                          const std::string &canonical_target) {
+  std::cout << "[+] Indexing single file via worker sandbox: " << canonical_target << "...\n";
+  soeasy::service::DebouncedEvent ev;
+  ev.action = soeasy::service::FileChangeAction::kAdd;
+  ev.file_path = canonical_target;
+  const bool ok = pipeline->HandleFileChange(ev);
+  pipeline->FlushWriteQueue();
+  if (!ok) {
+    std::cerr << "[-] Skipped or failed to index file (check extension filters in config): " << canonical_target
+              << '\n';
+    return 1;
+  }
+  std::cout << "[+] Successfully indexed: " << canonical_target << '\n';
+  return 0;
+}
+
+int HandleIndex(const std::shared_ptr<soeasy::storage::StorageEngine> &storage,
+                const std::shared_ptr<soeasy::service::IndexConfig> &config, const std::string &config_path,
+                const std::string &app_data_dir, const std::string &worker_bin, const std::string &target_path,
+                bool verbose) {
+  auto worker_guard = CreateCliWorkerGuard(config, app_data_dir, worker_bin, verbose);
+  auto pipeline = std::make_shared<soeasy::service::IndexPipeline>(config, worker_guard, storage);
+  if (!pipeline->Init()) {
+    std::cerr << "[-] Error: Failed to initialize IndexPipeline.\n";
     return 1;
   }
 
-  std::cout << "[+] Scanning target: " << target_path << "...\n";
-  size_t count = 0;
-  std::vector<fs::path> files_to_index;
+  if (target_path.empty()) {
+    return IndexConfiguredDirectories(pipeline, *config, config_path, verbose);
+  }
 
-  if (fs::is_regular_file(target_path)) {
-    files_to_index.push_back(target_path);
-  } else if (fs::is_directory(target_path)) {
-    try {
-      for (const auto &entry :
-           fs::recursive_directory_iterator(target_path, fs::directory_options::skip_permission_denied)) {
-        if (entry.is_regular_file()) {
-          files_to_index.push_back(entry.path());
-        }
-      }
-    } catch (const std::exception &ex) {
-      std::cerr << "[-] Directory walk error: " << ex.what() << "\n";
+  const fs::path raw_fs = soeasy::common::EncodingUtils::PathFromUtf8(target_path);
+  std::error_code ec;
+  const bool target_exists = fs::exists(raw_fs, ec);
+  if (ec) {
+    std::cerr << "[-] Error: Failed to inspect target path '" << target_path << "': " << ec.message() << '\n';
+    return 1;
+  }
+  if (!target_exists) {
+    std::cerr << "[-] Error: Target path does not exist: " << target_path << '\n';
+    return 1;
+  }
+
+  const std::string canonical_target = CanonicalPathUtf8(raw_fs);
+  const bool is_dir = fs::is_directory(raw_fs, ec);
+  if (!ec && is_dir) {
+    return IndexSingleDirectoryTarget(pipeline, *config, config_path, canonical_target);
+  }
+  const bool is_file = fs::is_regular_file(raw_fs, ec);
+  if (!ec && is_file) {
+    return IndexSingleFileTarget(pipeline, canonical_target);
+  }
+
+  std::cerr << "[-] Error: Unsupported file type: " << target_path << '\n';
+  return 1;
+}
+
+void ResolveRuntimePaths(CliOptions *opts, std::string *out_app_data_dir) {
+  *out_app_data_dir = soeasy::common::AppPaths::ResolveAppDataDir();
+  std::error_code ec_dir;
+  fs::create_directories(soeasy::common::EncodingUtils::PathFromUtf8(*out_app_data_dir), ec_dir);
+
+  const bool custom_db = !opts->db_path.empty();
+  if (!custom_db) {
+    opts->db_path = soeasy::common::AppPaths::ResolveDatabasePath(*out_app_data_dir);
+  }
+  if (opts->config_path.empty()) {
+    if (custom_db) {
+      const fs::path db_parent = soeasy::common::EncodingUtils::PathFromUtf8(opts->db_path).parent_path();
+      opts->config_path = soeasy::common::AppPaths::ResolveConfigPath(
+          db_parent.empty() ? *out_app_data_dir : soeasy::common::EncodingUtils::PathToUtf8(db_parent));
+    } else {
+      opts->config_path = soeasy::common::AppPaths::ResolveConfigPath(*out_app_data_dir);
     }
   }
 
-  std::cout << "[+] Found " << files_to_index.size() << " files to evaluate.\n";
-  for (const auto &p : files_to_index) {
-    std::string path_str = p.string();
-    std::string filename = p.filename().string();
-    std::string ext = p.has_extension() ? p.extension().string() : "";
-    if (!ext.empty() && ext[0] == '.') ext.erase(0, 1);
-
-    uint64_t file_size = 0;
-    int64_t mtime = 0;
-    try {
-      file_size = fs::file_size(p);
-      auto ftime = fs::last_write_time(p);
-      auto sctp = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
-          ftime - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
-      mtime = std::chrono::system_clock::to_time_t(sctp);
-    } catch (const std::exception &ex) {
-      if (verbose) {
-        std::cerr << "[-] Error reading metadata for " << path_str << ": " << ex.what() << "\n";
-      }
-    }
-
-    // Quick text reading for plain text files
-    std::string content;
-    if (ext == "txt" || ext == "md" || ext == "cpp" || ext == "h" || ext == "py" || ext == "json") {
-      std::ifstream ifs(path_str, std::ios::binary);
-      if (ifs) {
-        content.assign((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
-      }
-    }
-
-    soeasy::storage::DocumentIndexEntry entry;
-    entry.doc_id = 0;
-    entry.file_path = path_str;
-    entry.file_name = filename;
-    entry.ext = ext;
-    entry.file_size = file_size;
-    entry.mtime = mtime;
-    entry.parse_level = 1;
-    entry.utf8_content = content;
-
-    if (storage.IndexDocument(entry)) {
-      count++;
-    }
+  const fs::path db_parent = soeasy::common::EncodingUtils::PathFromUtf8(opts->db_path).parent_path();
+  if (!db_parent.empty()) {
+    fs::create_directories(db_parent, ec_dir);
   }
-
-  std::cout << "[+] Successfully indexed " << count << " documents.\n";
-  return 0;
+  fs::create_directories(soeasy::common::EncodingUtils::PathFromUtf8(*out_app_data_dir + "/logs"), ec_dir);
 }
 
 }  // namespace
@@ -440,116 +691,79 @@ int main(int argc, char *argv[]) {
     return 2;
   }
 
-  std::string command;
-  std::string query;
-  std::string index_path;
-  std::string db_path;
-  std::string db_key;
-  std::string dict_dir;
-  int limit = 50;
-  int offset = 0;
-  std::string path_prefix;
-  bool json_output = false;
-  bool show_snippet = false;
-  bool verbose = false;
+  soeasy::common::SystemEnv::ConfigureAllocator(2);
+  soeasy::common::SystemEnv::OptimizeProcessFileLimits();
 
-  for (int i = 1; i < argc; ++i) {
-    std::string arg = argv[i];
-    if (arg == "-h" || arg == "--help" || arg == "help") {
-      PrintUsage(argv[0]);
-      return 0;
-    } else if (arg == "--version") {
-      std::cout << "soeasy-cli " << SOEASY_VERSION << "\n";
-      return 0;
-    } else if (arg == "-v" || arg == "--verbose") {
-      verbose = true;
-    } else if (arg == "--json") {
-      json_output = true;
-    } else if (arg == "--snippet") {
-      show_snippet = true;
-    } else if (arg == "-d" || arg == "--db") {
-      if (i + 1 < argc) db_path = argv[++i];
-    } else if (arg == "--key") {
-      if (i + 1 < argc) db_key = argv[++i];
-    } else if (arg == "--dict") {
-      if (i + 1 < argc) dict_dir = argv[++i];
-    } else if (arg == "-l" || arg == "--limit") {
-      if (i + 1 < argc) {
-        std::string val = argv[++i];
-        int n = 0;
-        auto [ptr, ec] = std::from_chars(val.data(), val.data() + val.size(), n);
-        if (ec == std::errc()) limit = n;
-      }
-    } else if (arg == "-o" || arg == "--offset") {
-      if (i + 1 < argc) {
-        std::string val = argv[++i];
-        int n = 0;
-        auto [ptr, ec] = std::from_chars(val.data(), val.data() + val.size(), n);
-        if (ec == std::errc()) offset = n;
-      }
-    } else if (arg == "-p" || arg == "--path") {
-      if (i + 1 < argc) path_prefix = argv[++i];
-    } else if (command.empty()) {
-      command = arg;
-    } else if (command == "search" && query.empty()) {
-      query = arg;
-    } else if (command == "index" && index_path.empty()) {
-      index_path = arg;
-    }
+  CliOptions opts;
+  int parse_exit = 2;
+  if (!ParseCliArgs(argc, argv, &opts, &parse_exit)) {
+    return parse_exit;
   }
 
-  if (command.empty()) {
-    PrintUsage(argv[0]);
-    return 2;
-  }
+  std::string app_data_dir;
+  ResolveRuntimePaths(&opts, &app_data_dir);
 
-  std::string app_data_dir = ResolveAppDataDir();
-  std::error_code ec_dir;
-  fs::create_directories(app_data_dir, ec_dir);
-  if (db_path.empty()) {
-    db_path = app_data_dir + "/soeasy_index.db";
-  }
-  fs::create_directories(fs::path(db_path).parent_path(), ec_dir);
-  fs::create_directories(app_data_dir + "/logs", ec_dir);
-
-  if (dict_dir.empty()) {
-    dict_dir = FindDefaultDictDir();
-  }
-  if (db_key.empty()) {
-    auto key_res = soeasy::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data_dir);
-    if (key_res.success) {
-      db_key = key_res.encryption_key;
-    } else {
-      db_key = soeasy::common::MachineKeyProvider::kDefaultLegacyKey;
-    }
-  }
-
-  std::string log_path = app_data_dir + "/logs/soeasy_cli.log";
-  if (verbose) {
-    soeasy::common::Logger::Init(log_path, 5 * 1024 * 1024, 1, true, spdlog::level::debug);
-    std::cerr << "[+] AppData Dir: " << app_data_dir << "\n"
-              << "[+] Database:    " << db_path << "\n"
-              << "[+] Dict Dir:    " << dict_dir << "\n";
+  const std::string log_path = app_data_dir + "/logs/soeasy_cli.log";
+  if (opts.verbose) {
+    soeasy::common::Logger::Init(log_path, kCliLogMaxBytes, 1, true, spdlog::level::debug);
   } else {
-    soeasy::common::Logger::Init(log_path, 5 * 1024 * 1024, 1, false, spdlog::level::off);
+    soeasy::common::Logger::Init(log_path, kCliLogMaxBytes, 1, false, spdlog::level::off);
   }
 
-  soeasy::storage::StorageEngine storage;
-  if (!storage.Open(db_path, db_key, dict_dir)) {
-    std::cerr << "[-] Failed to open database at: " << db_path << "\n"
-              << "    Error: " << storage.GetLastError() << "\n";
+  auto config = std::make_shared<soeasy::service::IndexConfig>();
+  config->set_config_path(opts.config_path);
+  config->LoadFromFile(opts.config_path);
+  if (config->doctotext_log_path().empty()) {
+    config->set_doctotext_log_path(app_data_dir + "/logs/doctotext.log");
+  }
+
+  if (opts.dict_dir.empty()) {
+    const std::string cfg_dict = config->dict_dir();
+    opts.dict_dir =
+        soeasy::common::AppPaths::IsValidDictDir(cfg_dict) ? cfg_dict : soeasy::common::AppPaths::FindDefaultDictDir();
+  }
+  config->set_dict_dir(opts.dict_dir);
+
+  if (opts.worker_bin.empty()) {
+    opts.worker_bin = soeasy::common::AppPaths::FindDefaultWorkerBinary();
+  }
+
+  if (opts.db_key.empty()) {
+    auto key_res = soeasy::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data_dir);
+    opts.db_key = key_res.success ? key_res.encryption_key : soeasy::common::MachineKeyProvider::kDefaultLegacyKey;
+  }
+
+  if (opts.verbose) {
+    std::cerr << "[+] AppData Dir: " << app_data_dir << '\n'
+              << "[+] Config File: " << opts.config_path << '\n'
+              << "[+] Database:    " << opts.db_path << '\n'
+              << "[+] Dict Dir:    " << opts.dict_dir << '\n'
+              << "[+] Worker Bin:  " << opts.worker_bin << '\n';
+  }
+
+  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
+  storage->SetResourceProfile(config->resource_profile());
+  if (!storage->OpenWithLegacyMigration(opts.db_path, opts.db_key,
+                                        soeasy::common::MachineKeyProvider::kDefaultLegacyKey, opts.dict_dir)) {
+    std::cerr << "[-] Failed to open database at: " << opts.db_path << '\n'
+              << "    Error: " << storage->GetLastError() << '\n';
     return 1;
   }
 
-  if (command == "search") {
-    return HandleSearch(storage, query, limit, offset, path_prefix, json_output, show_snippet);
-  } else if (command == "stats") {
-    return HandleStats(storage, json_output, verbose);
-  } else if (command == "index") {
-    return HandleIndex(storage, index_path, verbose);
+  int exit_code = 2;
+  if (opts.command == "search") {
+    exit_code = HandleSearch(storage, opts);
+  } else if (opts.command == "stats") {
+    exit_code = HandleStats(*storage, opts.json_output, opts.verbose);
+  } else if (opts.command == "index") {
+    exit_code =
+        HandleIndex(storage, config, opts.config_path, app_data_dir, opts.worker_bin, opts.index_path, opts.verbose);
   } else {
-    std::cerr << "[-] Unknown command: " << command << "\n\n";
+    std::cerr << "[-] Unknown command: " << opts.command << "\n\n";
     PrintUsage(argv[0]);
-    return 2;
+    exit_code = 2;
   }
+
+  storage->Close();
+  return exit_code;
 }

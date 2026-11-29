@@ -14,11 +14,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
-set(CMAKE_AUTOUIC ON)
+option(BUILD_GUI "Build Qt5 desktop GUI and GUI tests" ON)
+option(BUILD_TESTS "Build test suite" ON)
+option(BUILD_TOOLS "Build screenshot and showcase helper tools" OFF)
+option(ENABLE_SANITY "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
-find_package(Qt5 5.15 COMPONENTS Core Gui Widgets Network REQUIRED)
+if(BUILD_GUI)
+    set(CMAKE_AUTOMOC ON)
+    set(CMAKE_AUTORCC ON)
+    set(CMAKE_AUTOUIC ON)
+    find_package(Qt5 5.15 COMPONENTS Core Gui Widgets Network REQUIRED)
+endif()
 if(NOT DEFINED OpenCV_DIR OR OpenCV_DIR STREQUAL "")
     if(WIN32)
         set(_SOEASY_OPENCV_PREBUILT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/opencv/windows-x64")
@@ -56,8 +62,6 @@ if(WIN32)
     add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _Frees_ptr_opt_=)
 endif()
 
-option(BUILD_TESTS "Build test suite" ON)
-option(ENABLE_SANITY "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 if(ENABLE_SANITY)
     message(STATUS "Enabling AddressSanitizer and UndefinedBehaviorSanitizer (-fsanitize=address,undefined)")
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
@@ -241,6 +245,7 @@ include_directories(SYSTEM ${CMAKE_CURRENT_SOURCE_DIR}/third_party/subprocess)
 # 4. Common Library (spdlog Logging + System Utilities)
 # -------------------------------------------------------------
 add_library(soeasy_common STATIC
+    src/common/app_paths.cpp
     src/common/logger.cpp
     src/common/encoding_utils.cpp
     src/common/system_env.cpp
@@ -285,6 +290,10 @@ add_library(soeasy_storage STATIC
     src/storage/fts5_jieba_tokenizer.cpp
     src/storage/reader_connection_pool.cpp
     src/storage/storage_engine.cpp
+    src/storage/storage_schema.cpp
+    src/storage/storage_writer.cpp
+    src/storage/storage_reader.cpp
+    src/storage/storage_maintenance.cpp
 )
 target_include_directories(soeasy_storage PUBLIC
     src
@@ -394,6 +403,7 @@ target_link_libraries(soeasy-worker PRIVATE
 # 8. Service Subsystem (Watcher, Debouncer, NameIndex, Pipeline, Guard)
 # -------------------------------------------------------------
 add_library(soeasy_service STATIC
+    src/service/archive_index_runner.cpp
     src/service/path_filter_policy.cpp
     src/service/file_crawler.cpp
     src/service/watch_reconciler.cpp
@@ -529,6 +539,7 @@ endif()
 # -------------------------------------------------------------
 # 10. GUI Subsystem (Qt5 Widgets Desktop Frontend)
 # -------------------------------------------------------------
+if(BUILD_GUI)
 add_library(soeasy_unibreak STATIC
     third_party/libunibreak/unibreakbase.c
     third_party/libunibreak/unibreakdef.c
@@ -603,6 +614,7 @@ target_link_libraries(soeasy-gui PRIVATE
     soeasy_gui
     soeasy_storage
 )
+endif()
 
 # -------------------------------------------------------------
 # 10.1 CLI Subsystem (Headless Unix CLI Binary)
@@ -619,20 +631,7 @@ target_link_libraries(soeasy-cli PRIVATE
     soeasy_common
 )
 
-if(BUILD_TESTS)
-  # Phase 4 Test: Qt5 GUI Component Interaction & Smoke Test
-  add_executable(test_gui_smoke
-      tests/test_gui_smoke.cpp
-  )
-  target_link_libraries(test_gui_smoke PRIVATE
-      soeasy_gui
-      soeasy_storage
-      Qt5::Widgets
-      Qt5::Gui
-      Qt5::Core
-  )
-  add_soeasy_test(test_gui_smoke 30)
-
+if(BUILD_GUI AND BUILD_TOOLS)
   # Automated Product Hero Showcase Snapshot Generator
   add_executable(render_hero_shot
       tests/render_hero_shot.cpp
@@ -657,6 +656,22 @@ if(BUILD_TESTS)
       Qt5::Gui
       Qt5::Core
   )
+endif()
+
+if(BUILD_TESTS)
+  if(BUILD_GUI)
+  # Phase 4 Test: Qt5 GUI Component Interaction & Smoke Test
+  add_executable(test_gui_smoke
+      tests/test_gui_smoke.cpp
+  )
+  target_link_libraries(test_gui_smoke PRIVATE
+      soeasy_gui
+      soeasy_storage
+      Qt5::Widgets
+      Qt5::Gui
+      Qt5::Core
+  )
+  add_soeasy_test(test_gui_smoke 30)
 
   # Stage 4 Performance & Scale Test: 10,000+ Viewport Scroll, Snippet & Memory Stress
   add_executable(test_large_scale_perf
@@ -671,6 +686,7 @@ if(BUILD_TESTS)
       Qt5::Core
   )
   add_soeasy_test(test_large_scale_perf 45)
+  endif()
 
   # Phase 5 Test: L2 Office Document Parser (OOXML, PDF, Sandbox & FTS5)
   add_executable(test_office_parser
@@ -970,6 +986,32 @@ if(BUILD_TESTS)
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
   )
 
+  # CLI & Shared AppPaths / Legacy DB Migration Integration Tests
+  add_executable(test_cli_and_paths_gtest
+      tests/test_cli_and_paths_gtest.cpp
+  )
+  target_include_directories(test_cli_and_paths_gtest PRIVATE
+      src
+      .
+      third_party
+  )
+  target_link_libraries(test_cli_and_paths_gtest PRIVATE
+      soeasy_service
+      soeasy_storage
+      soeasy_common
+      GTest::gtest
+      GTest::gtest_main
+  )
+  add_dependencies(test_cli_and_paths_gtest soeasy-cli soeasy-worker)
+  gtest_discover_tests(test_cli_and_paths_gtest
+      DISCOVERY_MODE PRE_TEST
+      PROPERTIES
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      TIMEOUT 60
+      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+  )
+
+  if(BUILD_GUI)
   # Knuth-Plass Line-Breaking & CJK/Latin Typesetting Unit Tests
   add_executable(test_knuth_plass
       tests/test_knuth_plass.cpp
@@ -994,14 +1036,17 @@ if(BUILD_TESTS)
       Qt5::Core
   )
   add_soeasy_test(test_knuth_plass_viewer 30)
+  endif()
 endif()
 
 # -------------------------------------------------------------
 # 11. Packaging Target (One-click Standalone Zip Generation)
 # -------------------------------------------------------------
+if(BUILD_GUI)
 add_custom_target(package_zip
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/scripts/package.sh
     DEPENDS soeasy-gui soeasy-worker soeasy-cli
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     COMMENT "Building and packaging SoEasy standalone release zip..."
 )
+endif()

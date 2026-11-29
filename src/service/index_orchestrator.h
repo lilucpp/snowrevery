@@ -15,6 +15,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "service/archive_index_runner.h"
 #include "service/async_write_queue.h"
 #include "service/event_debouncer.h"
 #include "service/file_crawler.h"
@@ -88,7 +89,7 @@ class IndexOrchestrator final : public IIndexOrchestrator {
   [[nodiscard]] ActiveScanSnapshot DoGetActiveScanSnapshot() const override;
 
  private:
-  enum class PendingTask { kNone = 0, kIncremental = 1, kConfigSync = 2, kRebuild = 3 };
+  enum class PendingTask : uint8_t { kNone = 0, kIncremental = 1, kConfigSync = 2, kRebuild = 3 };
 
   class ScopedPathLock;
   friend class ScopedPathLock;
@@ -120,20 +121,6 @@ class IndexOrchestrator final : public IIndexOrchestrator {
   void ScanDirectoryRecursive(const std::string &dir_path, bool force_reindex = false);
   bool IndexSingleFile(const std::string &file_path, bool force_reindex = false);
   bool IndexSingleFileLocked(const std::string &file_path, bool force_reindex = false);
-  bool IndexArchiveContainerLocked(const std::string &file_path, const std::string &filename, const std::string &ext,
-                                   uint64_t file_size, int64_t file_mtime, bool force_reindex);
-  void CleanupExistingArchiveChildrenLocked(int64_t container_id, const std::string &container_path,
-                                            bool force_pause = false);
-  bool ProcessArchiveStreamWithPool(int64_t container_id, const std::string &norm_archive_path,
-                                    const std::string &file_path, int64_t file_mtime, ArchiveExtractResult *out_res,
-                                    int *out_item_count, bool *out_aborted_by_cancel, bool *out_saw_top_issue,
-                                    common::ParseStatus *out_top_status, std::string *out_top_reason);
-  bool RecordArchiveContainerOutcome(int64_t container_id, const std::string &norm_archive_path,
-                                     const std::string &file_path, const std::string &filename,
-                                     const std::string &ext, uint64_t file_size, int64_t file_mtime,
-                                     bool extract_ok, const ArchiveExtractResult &extract_res, int item_count,
-                                     bool aborted_by_cancel, bool saw_top_issue, common::ParseStatus top_status,
-                                     const std::string &top_reason);
   void PersistIndexedFile(int64_t doc_id, const std::string &file_path, const std::string &filename,
                           const std::string &ext, uint64_t file_size, int64_t file_mtime, std::string content,
                           int parse_stat = 1, std::string error_reason = "", int64_t parent_id = 0,
@@ -162,8 +149,7 @@ class IndexOrchestrator final : public IIndexOrchestrator {
   PipelineStats stats_;
   std::atomic<bool> cancel_scan_{false};
   std::atomic<bool> force_archive_rescan_{false};
-  // Serializes archive container indexing so at most one archive is processed at a time.
-  std::mutex archive_process_mutex_;
+  ArchiveIndexRunner archive_runner_;
 
   struct FailedFileInfo {
     uint64_t file_size = 0;
@@ -181,7 +167,7 @@ class IndexOrchestrator final : public IIndexOrchestrator {
   struct ActiveScanSlotState {
     bool active = false;
     std::string file_path;
-    std::chrono::steady_clock::time_point started_at{};
+    std::chrono::steady_clock::time_point started_at;
   };
   mutable std::mutex active_scan_mutex_;
   std::condition_variable active_scan_cv_;
@@ -190,7 +176,7 @@ class IndexOrchestrator final : public IIndexOrchestrator {
   size_t active_scan_indexed_{0};
   size_t active_scan_processed_{0};
   size_t active_scan_total_{0};
-  std::chrono::steady_clock::time_point active_scan_started_at_{};
+  std::chrono::steady_clock::time_point active_scan_started_at_;
   std::vector<ActiveScanSlotState> active_scan_slots_;
 
   SpaceReclaimer space_reclaimer_;
