@@ -1,0 +1,7 @@
+id: cpp-fragile-cwd-path
+language: Cpp
+severity: error
+message: "禁止硬编码依赖 CWD 的脆弱相对构建路径 (./build/, ../build/)；请基于可执行文件同级目录 (/proc/self/exe) 或显式参数解析"
+rule:
+  kind: string_literal
+  regex: '(?:\.\.?/)+(?:cmake-)?build(?:-[^/"''\s]+)?/'

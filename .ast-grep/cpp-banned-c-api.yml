@@ -1,0 +1,13 @@
+id: cpp-banned-c-api
+language: Cpp
+severity: error
+message: "禁止调用高危/非线程安全 C API，请使用现代 C++17 安全替代方案 (std::string / snprintf / std::from_chars / reproc++ / std::mt19937)"
+rule:
+  kind: call_expression
+  has:
+    field: function
+    any:
+      - kind: identifier
+        regex: '^(gets|strcpy|wcscpy|strcat|wcscat|strncpy|strncat|sprintf|vsprintf|mktemp|tmpnam|tempnam|system|popen|fork|vfork|rand|srand|alloca|_alloca|atoi|atol|atof|strtok|asctime|ctime|gmtime|localtime)$'
+      - kind: qualified_identifier
+        regex: '^(?:std\s*::\s*|::\s*)(?:gets|strcpy|wcscpy|strcat|wcscat|strncpy|strncat|sprintf|vsprintf|mktemp|tmpnam|tempnam|system|popen|fork|vfork|rand|srand|alloca|_alloca|atoi|atol|atof|strtok|asctime|ctime|gmtime|localtime)$'

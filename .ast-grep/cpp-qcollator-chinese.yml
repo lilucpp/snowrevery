@@ -1,0 +1,17 @@
+id: cpp-qcollator-chinese
+language: Cpp
+severity: error
+message: "直接传 QLocale::Chinese 给 QCollator 在 Qt5 Windows 下 bcp47Name() 为 zh 缺失 -CN；请按平台区分 Win32 CompareStringEx('zh-CN') 或显式指定区域"
+rule:
+  pattern: QLocale::Chinese
+  inside:
+    any:
+      - kind: call_expression
+      - kind: declaration
+    regex: '(?:QCollator|setLocale|emplace)'
+    stopBy: end
+  not:
+    inside:
+      kind: preproc_ifdef
+      regex: '_WIN32'
+      stopBy: end

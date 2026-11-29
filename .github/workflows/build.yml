@@ -31,10 +31,24 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends \
             clang-format \
             cppcheck \
-            python3
+            curl \
+            tar \
+            unzip
 
-      - name: Run repository lint gate (diff + rules)
+          curl -fsSL "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-unknown-linux-gnu.zip" -o /tmp/ast-grep.zip
+          mkdir -p /tmp/sg_extract
+          unzip -oq /tmp/ast-grep.zip -d /tmp/sg_extract
+          sudo install -m 0755 /tmp/sg_extract/ast-grep /usr/local/bin/ast-grep
+          rm -rf /tmp/ast-grep.zip /tmp/sg_extract
+
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          rm -f /tmp/gitleaks.tar.gz /tmp/gitleaks
+
+      - name: Run declarative lint gate (format, cppcheck, ast-grep, gitleaks)
         run: |
+          set -euo pipefail
           DIFF_BASE="HEAD~1"
           if [ "${{ github.event_name }}" = "pull_request" ] && [ -n "${{ github.event.pull_request.base.sha }}" ]; then
             DIFF_BASE="${{ github.event.pull_request.base.sha }}"
@@ -43,12 +57,61 @@ jobs:
                git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
             DIFF_BASE="${{ github.event.before }}"
           fi
+
           if ! git rev-parse --verify "${DIFF_BASE}" >/dev/null 2>&1; then
-            echo "Fallback: single commit history, scanning full repo rules without diff base."
-            python3 scripts/lint_repo.py --mode=all --warn-only
-          else
-            python3 scripts/lint_repo.py --mode=diff --profile=strict --diff-base="${DIFF_BASE}" --ci
+            echo "Fallback: single commit history, scanning secrets on repository."
+            gitleaks dir -l warn --no-banner --redact --config .gitleaks.toml .
+            exit 0
           fi
+
+          EXCLUDE_REGEX='(^|/)(third_party|vendor|external|build|build[_-][^/]+|cmake-build[^/]*|_deps|dist|\.git)/|\.(pb|capnp)\.(cc|c\+\+|cpp|h|hpp)$'
+          mapfile -t CHANGED_ALL < <(git diff --relative --name-only --diff-filter=ACMR "${DIFF_BASE}" | grep -vE "${EXCLUDE_REGEX}" || true)
+          mapfile -t CHANGED_CPP < <(printf '%s\n' "${CHANGED_ALL[@]}" | grep -E '\.(c|cc|cpp|cxx|h|hpp|hh|hxx)$' || true)
+
+          # 1. Secrets & local privacy paths
+          for f in "${CHANGED_ALL[@]}"; do
+            [ -f "$f" ] && [ ! -L "$f" ] || continue
+            gitleaks dir -l warn --no-banner --redact --config .gitleaks.toml "$f"
+            gitleaks dir -l warn --no-banner --redact --config .gitleaks-privacy.toml "$f"
+          done
+
+          if [ ${#CHANGED_CPP[@]} -eq 0 ]; then
+            echo "✅ 无变动 C++ 文件需要格式/AST/Cppcheck 检查。"
+            exit 0
+          fi
+
+          # 2. clang-format-diff on modified files, full clang-format on newly added files
+          mapfile -t NEW_CPP < <(git diff --relative --name-only --diff-filter=A "${DIFF_BASE}" -- "${CHANGED_CPP[@]}" || true)
+          if [ ${#NEW_CPP[@]} -gt 0 ]; then
+            mapfile -t MOD_CPP < <(comm -23 <(printf '%s\n' "${CHANGED_CPP[@]}" | LC_ALL=C sort -u) <(printf '%s\n' "${NEW_CPP[@]}" | LC_ALL=C sort -u))
+          else
+            MOD_CPP=("${CHANGED_CPP[@]}")
+          fi
+          if [ ${#MOD_CPP[@]} -gt 0 ]; then
+            FMT_OUT=$(git diff --relative -U0 --no-color "${DIFF_BASE}" -- "${MOD_CPP[@]}" | clang-format-diff -p1)
+            if [ -n "${FMT_OUT}" ]; then
+              echo "${FMT_OUT}" | head -n 40 >&2
+              exit 1
+            fi
+          fi
+          for f in "${NEW_CPP[@]}"; do
+            [ -f "$f" ] && clang-format --dry-run --Werror "$f"
+          done
+
+          # 3. Cppcheck & ast-grep declarative AST rules
+          cppcheck --language=c++ --std=c++17 \
+            --enable=warning,performance,portability \
+            --error-exitcode=1 \
+            --inline-suppr \
+            --suppress=missingIncludeSystem \
+            --suppress=unmatchedSuppression \
+            --suppress=unknownMacro \
+            -Dslots= -Dsignals= \
+            -i third_party/ -i build/ \
+            --quiet \
+            "${CHANGED_CPP[@]}"
+
+          ast-grep scan --config sgconfig.yml "${CHANGED_CPP[@]}"
 
   build-linux-x86_64:
     name: Linux (x86_64)

@@ -1,0 +1,16 @@
+title = "Code-Craft Secret Detection"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Ignore vendored dependencies and build outputs"
+paths = [
+  '''(^|/)third_party/''',
+  '''(^|/)vendor/''',
+  '''(^|/)external/''',
+  '''(^|/)build([_-][^/]+)?/''',
+  '''(^|/)cmake-build[^/]*/''',
+  '''(^|/)dist/''',
+  '''(^|/)\.git/''',
+]

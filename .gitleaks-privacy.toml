@@ -1,0 +1,32 @@
+title = "Code-Craft Privacy & Local Path Gate"
+
+[extend]
+useDefault = false
+
+[[rules]]
+id = "privacy-local-home-path"
+description = "检测到疑似本机真实用户目录或未脱敏导出目录，请改用占位符 /home/user/ 或脱敏合成夹具"
+regex = '''(/home/[A-Za-z0-9._-]+|[A-Za-z]:[/\\]Users[/\\][A-Za-z0-9._-]+|[/\\]_gen_word\b|\b_gen_word[/\\])'''
+tags = ["privacy", "path"]
+
+  [[rules.allowlists]]
+  regexTarget = "match"
+  regexes = [
+    '''^/home/(user|data|runner|builder|ci)$''',
+    '''^[A-Za-z]:[/\\]Users[/\\](runneradmin|Public|Default|user|User|Alice|alice|Bob|bob)$''',
+  ]
+
+  [[rules.allowlists]]
+  description = "Ignore vendored dependencies and build outputs"
+  paths = [
+    '''(^|/)third_party/''',
+    '''(^|/)vendor/''',
+    '''(^|/)external/''',
+    '''(^|/)build([_-][^/]+)?/''',
+    '''(^|/)cmake-build[^/]*/''',
+    '''(^|/)dist/''',
+    '''(^|/)\.git/''',
+    '''(^|/)rules/gitleaks-privacy\.toml$''',
+    '''(^|/)\.gitleaks-privacy\.toml$''',
+    '''scripts/self_test\.sh$''',
+  ]

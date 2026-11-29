@@ -1,0 +1,10 @@
+id: cpp-swallowed-catch
+language: Cpp
+severity: error
+message: "禁止使用空 catch 块静默吞掉异常；请记录错误上下文并向上传播或 Fail-Fast"
+rule:
+  kind: catch_clause
+  has:
+    field: body
+    kind: compound_statement
+    regex: '^\{\s*(?://[^\n]*\n\s*|/\*.*?\*/\s*)*\}$'

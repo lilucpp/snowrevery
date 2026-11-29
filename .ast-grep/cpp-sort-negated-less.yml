@@ -1,0 +1,17 @@
+id: cpp-sort-negated-less
+language: Cpp
+severity: error
+message: "禁止在 std::sort/stable_sort 降序比较器中直接 `!cmp(a, b)` 或 `!(a < b)`（破坏严格弱序），请互换参数写作 `cmp(b, a)` 或 `b < a`"
+rule:
+  any:
+    - pattern: '!$CMP($$$)'
+    - pattern: '!($A < $B)'
+  inside:
+    kind: call_expression
+    pattern: $SORT($$$)
+    stopBy: end
+constraints:
+  SORT:
+    regex: '(?:^|::)(sort|stable_sort|partial_sort|nth_element)$'
+  CMP:
+    regex: '(?i)(less|cmp|compare)'

@@ -1,0 +1,40 @@
+id: cpp-ignored-fs-error-code
+language: Cpp
+severity: error
+message: "调用 filesystem::exists(..., $EC) 后未检查错误码 $EC；需显式区分不存在与 EACCES/ENOTDIR"
+rule:
+  kind: call_expression
+  pattern: $EXISTS($PATH, $EC)
+  inside:
+    kind: function_definition
+    stopBy: end
+    not:
+      has:
+        any:
+          - kind: if_statement
+            has:
+              field: condition
+              has:
+                kind: identifier
+                pattern: $EC
+                stopBy: end
+                not:
+                  inside:
+                    kind: call_expression
+                    pattern: $EX2($$$)
+                    stopBy: end
+          - kind: return_statement
+            has:
+              kind: identifier
+              pattern: $EC
+              stopBy: end
+          - pattern: $EC.value()
+          - pattern: $EC.message()
+        stopBy: end
+constraints:
+  EXISTS:
+    regex: '(?:^|::)exists$'
+  EX2:
+    regex: '(?:^|::)exists$'
+  EC:
+    kind: identifier

@@ -1,0 +1,43 @@
+# Lefthook local pre-commit configuration
+# Run `lefthook install` once in the repository root to activate.
+
+pre-commit:
+  parallel: true
+  commands:
+    clang-format:
+      glob: "*.{c,cc,cpp,cxx,h,hpp,hh,hxx}"
+      exclude:
+        - "third_party/**"
+        - "vendor/**"
+        - "external/**"
+        - "build/**"
+        - "cmake-build*/**"
+        - "_deps/**"
+        - "*.pb.*"
+        - "*.capnp.*"
+      run: |
+        if command -v clang-format-diff >/dev/null 2>&1; then
+          DIFF_OUT=$(git diff --cached --relative -U0 --no-color -- {staged_files} | clang-format-diff -p1)
+          if [ -n "$DIFF_OUT" ]; then echo "$DIFF_OUT" >&2; exit 1; fi
+        else
+          clang-format --dry-run --Werror {staged_files}
+        fi
+
+    ast-grep:
+      glob: "*.{c,cc,cpp,cxx,h,hpp,hh,hxx}"
+      exclude:
+        - "third_party/**"
+        - "vendor/**"
+        - "external/**"
+        - "build/**"
+        - "cmake-build*/**"
+        - "_deps/**"
+        - "*.pb.*"
+        - "*.capnp.*"
+      run: ast-grep scan --config sgconfig.yml {staged_files}
+
+    gitleaks-secrets:
+      run: gitleaks git -l warn --staged --no-banner --redact --config .gitleaks.toml
+
+    gitleaks-privacy:
+      run: gitleaks git -l warn --staged --no-banner --redact --config .gitleaks-privacy.toml

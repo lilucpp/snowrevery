@@ -1,0 +1,12 @@
+id: cpp-posix-shell-redirect
+language: Cpp
+severity: error
+message: "跨平台 C++ 代码禁止裸写 POSIX 重定向 `>/dev/null`（Windows cmd.exe 会失败），请改用无 Shell 子进程 API 或加 `#ifndef _WIN32` 隔离"
+rule:
+  kind: string_literal
+  regex: '(?:[0-9&]?>|2>)\s*/dev/null'
+  not:
+    inside:
+      kind: preproc_ifdef
+      regex: '_WIN32'
+      stopBy: end
