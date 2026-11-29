@@ -691,9 +691,6 @@ int main(int argc, char *argv[]) {
     return 2;
   }
 
-  soeasy::common::SystemEnv::ConfigureAllocator(2);
-  soeasy::common::SystemEnv::OptimizeProcessFileLimits();
-
   CliOptions opts;
   int parse_exit = 2;
   if (!ParseCliArgs(argc, argv, &opts, &parse_exit)) {
@@ -703,16 +700,24 @@ int main(int argc, char *argv[]) {
   std::string app_data_dir;
   ResolveRuntimePaths(&opts, &app_data_dir);
 
+  // Initialize logger before any subsystem (e.g. SystemEnv) can trigger lazy stdout logging.
   const std::string log_path = app_data_dir + "/logs/soeasy_cli.log";
-  if (opts.verbose) {
+  if (opts.verbose && !opts.json_output) {
     soeasy::common::Logger::Init(log_path, kCliLogMaxBytes, 1, true, spdlog::level::debug);
   } else {
-    soeasy::common::Logger::Init(log_path, kCliLogMaxBytes, 1, false, spdlog::level::off);
+    soeasy::common::Logger::Init(log_path, kCliLogMaxBytes, 1, false,
+                                 opts.verbose ? spdlog::level::debug : spdlog::level::off);
   }
+
+  soeasy::common::SystemEnv::ConfigureAllocator(2);
+  soeasy::common::SystemEnv::OptimizeProcessFileLimits();
 
   auto config = std::make_shared<soeasy::service::IndexConfig>();
   config->set_config_path(opts.config_path);
   config->LoadFromFile(opts.config_path);
+  if (!opts.verbose || opts.json_output) {
+    config->set_log_console(false);
+  }
   if (config->doctotext_log_path().empty()) {
     config->set_doctotext_log_path(app_data_dir + "/logs/doctotext.log");
   }
