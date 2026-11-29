@@ -241,11 +241,29 @@ jobs:
           ./scripts/package_deb.sh "${VERSION}" --stage-dir "dist/soeasy-v${VERSION}-linux-x86_64"
 
       - name: Smoke Test Linux .deb in Clean Container
+        timeout-minutes: 10
         run: |
           docker run --rm -v "$(pwd)/dist:/dist:ro" ubuntu:24.04 bash -ec '
             set -euo pipefail
-            apt-get update -qq
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            APT_OPTS=(
+              -o Acquire::Retries=3
+              -o Acquire::http::Timeout=20
+              -o Acquire::https::Timeout=20
+              -o Acquire::ForceIPv4=true
+            )
+            if timeout 3 bash -c "</dev/tcp/azure.archive.ubuntu.com/80" 2>/dev/null; then
+              [ -f /etc/apt/sources.list.d/ubuntu.sources ] && cp /etc/apt/sources.list.d/ubuntu.sources /tmp/ubuntu.sources.bak && \
+                sed -i -E "s#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#g" /etc/apt/sources.list.d/ubuntu.sources
+              [ -f /etc/apt/sources.list ] && cp /etc/apt/sources.list /tmp/sources.list.bak && \
+                sed -i -E "s#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#g" /etc/apt/sources.list
+            fi
+            if ! apt-get "${APT_OPTS[@]}" -o APT::Update::Error-Mode=any update -qq; then
+              echo "::warning::Ubuntu mirror update failed; restoring default sources and retrying."
+              [ -f /tmp/ubuntu.sources.bak ] && mv /tmp/ubuntu.sources.bak /etc/apt/sources.list.d/ubuntu.sources
+              [ -f /tmp/sources.list.bak ] && mv /tmp/sources.list.bak /etc/apt/sources.list
+              apt-get "${APT_OPTS[@]}" -o APT::Update::Error-Mode=any update -qq
+            fi
+            DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends \
               desktop-file-utils \
               xvfb \
               /dist/soeasy_*.deb
