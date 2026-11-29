@@ -1,30 +1,62 @@
 ---
-# 启用工业级高信噪比 C++ 静态分析规则集
+# 启用高信噪比 C++17 / Qt5 静态分析规则集
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
+  cert-*,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*,
+  clang-analyzer-deadcode.*,
+  clang-analyzer-nullability.*,
+  clang-analyzer-security.*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  clang-analyzer-unix.*,
+  clang-analyzer-optin.cplusplus.UninitializedObject,
+  clang-analyzer-optin.performance.Padding,
+  concurrency-*,
   cppcoreguidelines-*,
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
   -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-type-vararg,
   modernize-*,
   -modernize-use-trailing-return-type,
   performance-*,
   google-*,
   -google-runtime-references,
+  -google-readability-function-size,
+  -google-default-arguments,
   readability-*,
-  -readability-magic-numbers,
-  misc-*
+  -readability-identifier-length,
+  misc-*,
+  -misc-include-cleaner
 
-# 将关键隐患直接视作编译错误阻止合入
-WarningsAsErrors: 'bugprone-*,performance-*'
+# 将关键隐患直接视作编译错误阻止合入（legacy 档位仅保留缺陷/内存/并发类）
+WarningsAsErrors: >
+  bugprone-*,
+  cert-*,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*,
+  clang-analyzer-security.*,
+  clang-analyzer-unix.*,
+  concurrency-*,
+  cppcoreguidelines-virtual-class-destructor,
+  misc-redundant-expression,
+  modernize-use-nullptr,
+  performance-*
 
-# 仅检查业务源码头文件，彻底屏蔽第三方三方库头文件产生的警告
+# 仅检查业务源码头文件，屏蔽 Qt / OpenCV / Boost / third_party 头文件警告
 HeaderFilterRegex: '^(src|include)/.*'
 
 # 检查项特定配置
 CheckOptions:
-  google-explicit-constructor: true
-  modernize-use-nullptr: true
-  performance-move-const-arg: true
+  performance-move-const-arg.CheckMoveToConstRef: 'true'
+  performance-move-const-arg.CheckTriviallyCopyableMove: 'true'
+  readability-function-cognitive-complexity.Threshold: '25'
+  readability-function-size.LineThreshold: '80'
+  readability-function-size.ParameterThreshold: '5'
+  readability-function-size.NestingThreshold: '4'
+  readability-magic-numbers.IgnorePowersOf2IntegerValues: 'true'
+  readability-magic-numbers.IgnoredIntegerValues: '-1;0;1;2;'
 ...

@@ -9,6 +9,47 @@ on:
   workflow_dispatch:
 
 jobs:
+  lint:
+    name: Static Lint & Repo Rules
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install lint tools
+        timeout-minutes: 5
+        run: |
+          APT_OPTS=(
+            -o Acquire::Retries=3
+            -o Acquire::http::Timeout=30
+            -o Acquire::https::Timeout=30
+            -o Acquire::ForceIPv4=true
+          )
+          sudo apt-get "${APT_OPTS[@]}" update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends \
+            clang-format \
+            cppcheck \
+            python3
+
+      - name: Run repository lint gate (diff + rules)
+        run: |
+          DIFF_BASE="HEAD~1"
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -n "${{ github.event.pull_request.base.sha }}" ]; then
+            DIFF_BASE="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ] && [ -n "${{ github.event.before }}" ] && \
+               [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ] && \
+               git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
+            DIFF_BASE="${{ github.event.before }}"
+          fi
+          if ! git rev-parse --verify "${DIFF_BASE}" >/dev/null 2>&1; then
+            echo "Fallback: single commit history, scanning full repo rules without diff base."
+            python3 scripts/lint_repo.py --mode=all --warn-only
+          else
+            python3 scripts/lint_repo.py --mode=diff --profile=strict --diff-base="${DIFF_BASE}" --ci
+          fi
+
   build-linux-x86_64:
     name: Linux (x86_64)
     runs-on: ubuntu-24.04

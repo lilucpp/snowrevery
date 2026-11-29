@@ -5,6 +5,9 @@ bin/**
 dist/**
 *.pb.cc
 *.pb.h
+*.capnp.h
+*.capnp.c++
+schema/*.capnp.*
 
 # 外部三方库目录（杜绝格式化第三方源码）
 third_party/**
