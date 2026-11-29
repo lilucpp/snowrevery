@@ -21,7 +21,7 @@ Zero Electron bloat, zero cloud telemetry, and complete crash resilience through
 
 - **Instant Full-Text & Filename Search**: Powered by SQLite FTS5 with Double-Array Trie Jieba tokenization and BM25 ranking. Features live debounced in-document keyword preview.
 - **Crash-Resilient Sandbox Isolation**: All document parsing runs within an isolated subprocess (`soeasy-worker`) governed by lightweight `subprocess.h` with custom RAII lifecycle management. Malformed or looping files are killed and self-healed in milliseconds without freezing the UI.
-- **Dual-Mode Operation (GUI + Headless CLI)**: Offers both a responsive native desktop GUI (`soeasy-gui`) and an independent headless CLI executable (`soeasy-cli`) built strictly with the C++17 standard library and core engine (zero Qt dependencies), purpose-built for Unix pipelines, JSON integration, and background automation.
+- **Dual-Mode Operation (GUI + Headless CLI)**: Offers both a responsive native desktop GUI (`soeasy-gui`) and an independent headless CLI executable (`soeasy-cli`) built strictly with C++17 and core services (zero Qt dependencies, configurable standalone via `-DBUILD_GUI=OFF`), sharing configuration (`config.json`), encrypted storage, `SearchCoordinator`, and `IndexPipeline` with the desktop app.
 - **Cap'n Proto Chunked Streaming & O(1) Cold Boot**: Replaces temporary `.spill` disk files with a 256KB capability chunk streaming protocol (`TextStreamReceiver`). Cold start utilizes a single-step streaming cursor, eliminating heap spikes ($O(N) \to O(1)$) and cutting initialization time by **55.5%**.
 - **Double-Array Trie (DAT) + mmap Tokenization**: Precompiles 350,000 dictionary words into contiguous DAT binary blocks, mapped via kernel `mmap`. Memory footprint plunges from **120 MB down to 7.2 MB** (94% RAM reduction).
 - **Lightweight Deep Learning OCR**: Bundles PP-OCRv6 with zero-allocation Header Probe nanosecond sniffing ($< 1\,\mu\text{s}$) to filter micro-icons and borders before decoding. Cuts RAM by 34% and accelerates inference by >40%.
@@ -45,7 +45,7 @@ flowchart TD
             MainWindow --> PreviewPanel
         end
         subgraph CLI ["Independent Headless Tool (soeasy-cli / Pure C++)"]
-            CliMain["soeasy-cli (search / stats / index / --json)"]
+            CliMain["soeasy-cli (search / stats / index / --mode / --json)"]
         end
     end
 
@@ -60,6 +60,7 @@ flowchart TD
 
         subgraph CommandSide ["Command Side (Write Channel)"]
             Orchestrator["IndexOrchestrator (Concurrent Scheduler)"]
+            ArchiveRunner["ArchiveIndexRunner (Streaming Nested Archive Coordinator)"]
             Crawler["FileCrawler (Recursive Traversal & Mount Loop Guard)"]
             Reconciler["WatchReconciler (Two-Phase Watch-First Reconcile)"]
             Reclaimer["SpaceReclaimer (Paced Low-Priority SQLite Vacuum)"]
@@ -68,6 +69,7 @@ flowchart TD
             WorkerGuard["WorkerGuard (subprocess.h Sandbox Watchdog + Stdio Ring-Buffer)"]
             WriteQueue["AsyncWriteQueue (Batched Writer)"]
 
+            Orchestrator --> ArchiveRunner
             Orchestrator --> Crawler
             Orchestrator --> Reconciler
             Orchestrator --> Reclaimer
@@ -82,7 +84,7 @@ flowchart TD
     end
 
     subgraph Sandbox ["Isolated Parser Process (soeasy-worker)"]
-        ParserRouter["Tiered Parser Router (L1 Stream / L2 Office & PDF / L3 PP-OCRv6)"]
+        ParserRouter["Tiered Parser & Archive Router (L1 Stream / L2 Office & PDF / L3 PP-OCRv6 / LibArchive)"]
     end
 
     subgraph Storage ["Storage & Infrastructure Layer (soeasy-storage / common)"]
@@ -92,8 +94,8 @@ flowchart TD
             IMaint["«interface» IStorageMaintenance"]
         end
         IStorage["«interface» IStorageEngine"]
-        StorageEngine["StorageEngine (SQLite3MC AES-128 + Zstd)"]
-        Subsystems["ReaderConnectionPool | Fts5JiebaTokenizer (DAT+mmap) | MachineKeyProvider"]
+        StorageEngine["StorageEngine (SQLite3MC AES-128 + Zstd | schema/writer/reader/maint units)"]
+        Subsystems["ReaderConnectionPool | Fts5JiebaTokenizer (DAT+mmap) | MachineKeyProvider | AppPaths"]
 
         IStorage --> IReader
         IStorage --> IWriter
@@ -103,6 +105,7 @@ flowchart TD
     end
 
     MainWindow --> IndexPipeline
+    CliMain --> IndexPipeline
     CliMain --> SearchCoord
     CliMain --> StorageEngine
     ResultView --> SearchCoord
@@ -128,8 +131,7 @@ flowchart TD
 | **Apple iWork** | `.pages`, `.numbers`, `.key`, `.keynote` | L2 DocToText |
 | **Rich Text & Emails** | `.rtf`, `.eml` | L2 DocToText |
 | **Images & Vector Graphics** | `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tiff`, `.tif`, `.jfif`, `.pnm`, `.svg` | L3 PP-OCRv6 deep learning OCR + SVG Parser |
-
-> 📌 **Roadmap**: Recursive extraction and streaming search for compressed archives (`.zip`, `.tar`, `.gz`, `.7z`, `.rar`, `.bz2`, `.xz`) are planned for future releases (currently greyed out in settings).
+| **Compressed Archives** *(opt-in in Settings)* | `.zip`, `.tar`, `.rar` (RAR4/RAR5), `.7z`, `.gz`, `.tgz`, `.bz2`, `.tbz2`, `.xz`, `.txz`, `.lzma` | Zero-spill LibArchive streaming + nested L1/L2/L3 worker routing |
 
 ---
 
@@ -165,24 +167,25 @@ SoEasy provides three search modes in the top-left selector:
 
 For headless server environments, automated workflows, and terminal power-users, SoEasy provides an independent native CLI binary `soeasy-cli`.
 
-- **Zero GUI Overhead**: Built strictly with C++17 standard library and core engine services (no Qt linkage);
+- **Zero GUI Overhead**: Built strictly with C++17 standard library and core engine services (no Qt linkage; buildable standalone with `-DBUILD_GUI=OFF`);
+- **Shared Configuration & Unified Query/Index Engine**: Shares `config.json` and encrypted `soeasy_index.db` with `soeasy-gui` by default via `AppPaths` (isolating `config.json` alongside a custom `--db` unless `--config` is passed), and uses the same `SearchCoordinator` (`--mode fts|filename|hybrid`) and `IndexPipeline` + `WorkerGuard` sandbox as the desktop client;
 - **Unix Pipeline Ready**: Strictly separates data from diagnostics (results and JSON to `stdout`, progress and diagnostics to `stderr`);
 - **Predictable Exit Codes**: `0` (success/matches found), `1` (no matches or execution error), `2` (argument parsing error).
 
 ```bash
-# 1. Basic keyword search (returns top 50 matches by default)
+# 1. Full-text search (fts by default, top 50 results)
 soeasy-cli search "concurrency" --limit 10
 
-# 2. Output structured JSON with extracted text snippets for piping into jq
-soeasy-cli search "algorithm" --json --snippet | jq '.results[0]'
+# 2. Switch search mode (fts | filename | hybrid) and output JSON with body snippets
+soeasy-cli search "algorithm" --mode hybrid --json --snippet | jq '.results[0]'
 
-# 3. Path prefix filtering
-soeasy-cli search "CMakeLists" --path "/home/peanut/project"
+# 3. Path prefix filtering & pagination
+soeasy-cli search "CMakeLists" --path "/path/to/workspace" --offset 10 --limit 20
 
 # 4. Inspect index metrics and database fragmentation
 soeasy-cli stats --json
 
-# 5. Index a directory or standalone file
+# 5. Add a directory or file to shared config & index via worker sandbox
 soeasy-cli index /path/to/documents -v
 ```
 
@@ -203,16 +206,23 @@ Prebuilt release packages for **Linux (x86_64)** and **Windows (x64)** are publi
 - **Clone**: Use `git clone --recursive` to initialize all submodules
 - **Compiler**: GCC 8+ or Clang 9+ supporting C++17 (MSYS2 MinGW-w64 recommended on Windows)
 - **CMake**: 3.16 or higher
-- **Dependencies**: Qt5 (`Widgets`, `Gui`, `Core`), Cap'n Proto, uchardet, zlib, libxml2, libiconv, OpenCV, Boost
+- **Dependencies**: Qt5 (`Widgets`, `Gui`, `Core`, required only when `BUILD_GUI=ON`), Cap'n Proto, uchardet, zlib, libxml2, libiconv, OpenCV, Boost (`nowide`)
+
+### CMake Options
+- `BUILD_GUI` (`ON` by default): Builds `soeasy-gui`, showcase/layout libraries, and Qt GUI tests. Set `-DBUILD_GUI=OFF` for a strictly Qt-free headless build (`soeasy-cli`, `soeasy-worker`, `soeasy_service`, `soeasy_storage`, and headless tests).
+- `BUILD_TESTS` (`ON` by default): Builds the CTest/GoogleTest suite.
+- `BUILD_TOOLS` (`OFF` by default): Builds auxiliary screenshot tools (`render_hero_shot`, `capture_real_search_screenshot`, requires `BUILD_GUI=ON`).
+- `ENABLE_SANITY` (`OFF` by default): Enables AddressSanitizer and UndefinedBehaviorSanitizer.
 
 ### Linux Quick Start
 
 ```bash
-# Generate Release configuration
+# Full desktop + CLI Release build
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-
-# Build in parallel
 cmake --build build -j$(nproc)
+
+# Headless server / CLI-only build (no Qt5 required)
+# cmake -B build_headless -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=OFF
 
 # Run full test suite
 ctest --test-dir build --output-on-failure

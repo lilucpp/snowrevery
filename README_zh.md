@@ -21,7 +21,7 @@ SoEasy 是一款追求极速、安全与稳定的原生跨平台桌面全文检�
 
 - **毫秒级即搜即览**：底层集成 SQLite FTS5 倒排索引引擎与结巴分词，引入 BM25 算法优化相关度排序，支持海量文档中键入即搜与实时高亮正文预览。
 - **物理沙箱与崩溃自愈**：文件解析全部置于独立子进程 (`soeasy-worker`) 沙箱内运行，由主进程守卫 (`WorkerGuard`) 统一调度；遭遇死循环或损坏文件时毫秒级强杀自愈，界面永不卡死。
-- **双模驱动与 Unix 工具拼装**：不仅提供清爽直观的 Qt5 双栏原生桌面客户端 (`soeasy-gui`)，还并列构建纯标准库无头 CLI 命令行工具 (`soeasy-cli`)，零 GUI 依赖，支持标准 Unix 流、JSON 格式化输出与脚本自动化拼装。
+- **双模驱动与 Unix 工具拼装**：不仅提供清爽直观的 Qt5 双栏原生桌面客户端 (`soeasy-gui`)，还并列构建零 GUI 依赖的无头 CLI 命令行工具 (`soeasy-cli`，支持 `-DBUILD_GUI=OFF` 独立无 Qt 构建)，与桌面端共用同一套配置 (`config.json`)、密态存储、`SearchCoordinator` 与 `IndexPipeline` 服务，适配标准 Unix 流、JSON 格式化输出与脚本自动化拼装。
 - **Cap'n Proto 流式分片 IPC 与 O(1) 冷启动**：全面收敛为成熟的 256KB 流式分片（`TextStreamReceiver`）传输机制，杜绝大文件磁盘临时 Spill 文件；冷启动采用单步流式游标，堆内存开销从 $O(N)$ 降至 $O(1)$，首屏加载速度提升 **55.5%**。
 - **双数组 Trie (DAT) + mmap 零堆开销分词**：结巴 35 万词词典预编译为 DAT 二进制文件，运行时直接 `mmap` 零拷贝映射入内核内存页，词典常驻内存从 **120 MB 直降至 7.2 MB**（降低 94%）。
 - **极速轻量 OCR 优化引擎**：内置 PP-OCRv6 深度学习引擎，引入独创 Header Probe 纳秒级嗅探提前过滤微型图标与单色块，结合双档位自适应限边检测，显存立降 34%，推理提速超 40%。
@@ -45,7 +45,7 @@ flowchart TD
             MainWindow --> PreviewPanel
         end
         subgraph CLI ["独立无头工具 (soeasy-cli / 纯 C++)"]
-            CliMain["soeasy-cli (search / stats / index / --json)"]
+            CliMain["soeasy-cli (search / stats / index / --mode / --json)"]
         end
     end
 
@@ -60,6 +60,7 @@ flowchart TD
 
         subgraph CommandSide ["命令侧 (Write Channel)"]
             Orchestrator["IndexOrchestrator (并发调度器)"]
+            ArchiveRunner["ArchiveIndexRunner (压缩归档流式解压索引协调器)"]
             Crawler["FileCrawler (递归遍历 & 挂载环路防死循环)"]
             Reconciler["WatchReconciler (两阶段 Watch-First 对账)"]
             Reclaimer["SpaceReclaimer (低优先级异步碎片整理)"]
@@ -68,6 +69,7 @@ flowchart TD
             WorkerGuard["WorkerGuard (subprocess.h 沙箱看门狗 + Stdio 环形缓冲)"]
             WriteQueue["AsyncWriteQueue (异步批量入库队列)"]
 
+            Orchestrator --> ArchiveRunner
             Orchestrator --> Crawler
             Orchestrator --> Reconciler
             Orchestrator --> Reclaimer
@@ -82,7 +84,7 @@ flowchart TD
     end
 
     subgraph Sandbox ["独立解析沙箱进程 (soeasy-worker)"]
-        ParserRouter["三级解析路由 (L1 文本流式 / L2 Office & PDF / L3 PP-OCRv6)"]
+        ParserRouter["三级解析与归档路由 (L1 流式文本 / L2 Office & PDF / L3 PP-OCRv6 / LibArchive)"]
     end
 
     subgraph Storage ["加密存储与基础设施层 (soeasy-storage / common)"]
@@ -92,8 +94,8 @@ flowchart TD
             IMaint["«interface» IStorageMaintenance"]
         end
         IStorage["«interface» IStorageEngine"]
-        StorageEngine["StorageEngine (SQLite3MC AES-128 + Zstd)"]
-        Subsystems["ReaderConnectionPool | Fts5JiebaTokenizer (DAT+mmap) | MachineKeyProvider"]
+        StorageEngine["StorageEngine (SQLite3MC AES-128 + Zstd | schema/writer/reader/maint 分离单元)"]
+        Subsystems["ReaderConnectionPool | Fts5JiebaTokenizer (DAT+mmap) | MachineKeyProvider | AppPaths"]
 
         IStorage --> IReader
         IStorage --> IWriter
@@ -103,6 +105,7 @@ flowchart TD
     end
 
     MainWindow --> IndexPipeline
+    CliMain --> IndexPipeline
     CliMain --> SearchCoord
     CliMain --> StorageEngine
     ResultView --> SearchCoord
@@ -128,8 +131,7 @@ flowchart TD
 | **苹果办公套件 (Apple iWork)** | `.pages`, `.numbers`, `.key`, `.keynote` | L2 DocToText |
 | **富文本与电子邮件** | `.rtf`, `.eml` | L2 DocToText |
 | **独立图像与矢量图** | `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tiff`, `.tif`, `.jfif`, `.pnm`, `.svg` | L3 PP-OCRv6 深度学习 OCR + SVG 原生解析 |
-
-> 📌 **路线图规划**：压缩归档文件（`.zip`, `.tar`, `.gz`, `.7z`, `.rar`, `.bz2`, `.xz`）递归解包与流式检索功能排期演进中（当前设置界面中呈置灰禁用状态）。
+| **压缩归档文件** *（可在设置中按需开启）* | `.zip`, `.tar`, `.rar` (RAR4/RAR5), `.7z`, `.gz`, `.tgz`, `.bz2`, `.tbz2`, `.xz`, `.txz`, `.lzma` | LibArchive 零 Spill 流式解包遍历 + 嵌套 L1/L2/L3 沙箱解析 |
 
 ---
 
@@ -165,24 +167,25 @@ flowchart TD
 
 为满足无图形界面的服务器、后台守护脚本及终端极客的高效使用需求，SoEasy 提供了完全独立的 Headless 原生命令行工具 `soeasy-cli`。
 
-- **零 GUI 依赖**：纯 C++17 标准库与核心服务构建，不链接任何 Qt 库；
+- **零 GUI 依赖**：纯 C++17 标准库与核心服务构建，不链接任何 Qt 库（支持 `-DBUILD_GUI=OFF` 纯无头编译）；
+- **共享配置与统一引擎**：通过 `AppPaths` 默认与 `soeasy-gui` 共用 `config.json` 与密态 `soeasy_index.db`（指定自定义 `--db` 且未显式传入 `--config` 时，配置隔离于该数据库同级目录），并直接复用同一套 `SearchCoordinator`（`--mode fts|filename|hybrid`）与 `IndexPipeline` + `WorkerGuard` 沙箱管线；
 - **Unix 管道友好**：严格分离业务输出与诊断日志（业务数据与 JSON 走 `stdout`，进度与排障信息走 `stderr`）；
 - **标准退出码**：`0`（成功/命中）、`1`（未命中或执行错误）、`2`（参数解析错误）。
 
 ```bash
-# 1. 基础关键词检索 (默认返回前 50 条)
+# 1. 基础关键词检索（默认 fts 模式，返回前 50 条）
 soeasy-cli search "并发编程" --limit 10
 
-# 2. 携带正文高亮摘要并输出标准 JSON (便于管道拼装给 jq 等工具)
-soeasy-cli search "algorithm" --json --snippet | jq '.results[0]'
+# 2. 切换检索模式 (fts | filename | hybrid) 并输出带正文摘要的 JSON
+soeasy-cli search "algorithm" --mode hybrid --json --snippet | jq '.results[0]'
 
-# 3. 指定前缀路径过滤检索
-soeasy-cli search "CMakeLists" --path "/home/peanut/project"
+# 3. 前缀路径过滤与分页控制
+soeasy-cli search "CMakeLists" --path "/path/to/workspace" --offset 10 --limit 20
 
 # 4. 查看当前索引库状态与磁盘碎片率
 soeasy-cli stats --json
 
-# 5. 快速对单个文件或目录建立索引
+# 5. 将目录或文件加入共享配置并通过 worker 沙箱建立索引
 soeasy-cli index /path/to/documents -v
 ```
 
@@ -203,16 +206,23 @@ soeasy-cli index /path/to/documents -v
 - **源码克隆**：请使用 `git clone --recursive` 拉取完整子模块
 - **编译器**：支持 C++17 的 GCC 8+ 或 Clang 9+（Windows 推荐 MSYS2 MinGW-w64 环境）
 - **CMake**：3.16 及以上版本
-- **核心依赖**：Qt5 (`Widgets`, `Gui`, `Core`)、Cap'n Proto、uchardet、zlib、libxml2、libiconv、OpenCV、Boost
+- **核心依赖**：Qt5 (`Widgets`, `Gui`, `Core`，仅 `BUILD_GUI=ON` 时需要)、Cap'n Proto、uchardet、zlib、libxml2、libiconv、OpenCV、Boost (`nowide`)
+
+### CMake 构建选项
+- `BUILD_GUI`（默认 `ON`）：构建 `soeasy-gui` 桌面客户端、排版库与 Qt 相关测试；设为 `-DBUILD_GUI=OFF` 可执行完全无 Qt 依赖的无头构建（仅编出 `soeasy-cli`、`soeasy-worker`、核心库与非 GUI 测试）。
+- `BUILD_TESTS`（默认 `ON`）：构建 CTest / GoogleTest 自动化测试集。
+- `BUILD_TOOLS`（默认 `OFF`）：构建截图与展示辅助工具（`render_hero_shot`、`capture_real_search_screenshot`，需 `BUILD_GUI=ON`）。
+- `ENABLE_SANITY`（默认 `OFF`）：开启 AddressSanitizer 与 UndefinedBehaviorSanitizer 运行时检测。
 
 ### Linux 构建与运行
 
 ```bash
-# 生成 Release 构建配置
+# 完整桌面端 + CLI Release 构建
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-
-# 并行编译
 cmake --build build -j$(nproc)
+
+# 无头服务器 / 纯 CLI 构建（无需 Qt5 依赖）
+# cmake -B build_headless -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=OFF
 
 # 运行全量单元测试与组件自测
 ctest --test-dir build --output-on-failure
