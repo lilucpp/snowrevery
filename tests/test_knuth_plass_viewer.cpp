@@ -8,12 +8,17 @@
 #include <QImage>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QStandardPaths>
+#include <QTextBlock>
+#include <QTextFormat>
+#include <QTextLayout>
 #include <cmath>
 #include <iostream>
+#include <set>
 
 #include "gui/document_viewer_widget.h"
 #include "gui/knuth_plass_viewer.h"
@@ -79,7 +84,7 @@ void TestBundledFontsLoad() {
 }
 
 void TestCodeVsProseRoutingAndToggle() {
-  std::cout << "[2/5] Testing code vs prose viewer routing and KP cancel/re-enable...\n";
+  std::cout << "[2/7] Testing 3-mode viewer routing and KP cancel/re-enable...\n";
   auto &store = PreviewTypographyStore::Instance();
   store.ResetDefaults();
 
@@ -88,32 +93,33 @@ void TestCodeVsProseRoutingAndToggle() {
   viewer.show();
   QApplication::processEvents();
 
-  // Prose files -> KP active by default
+  // Prose files (.txt, Office, PDF, RTF) -> KP active by default
   const QString sample_prose =
       "SoEasy 全文检索引擎支持 Knuth-Plass 段落断行精排。\n\n"
       "第二段包含 English typography 与中文标点：“引号、顿号、句号。”";
-  viewer.LoadContent(sample_prose, {"Knuth-Plass", "精排"}, "/tmp/report.md");
+  viewer.LoadContent(sample_prose, {"Knuth-Plass", "精排"}, "/tmp/report.txt");
   QApplication::processEvents();
+  CHECK(viewer.display_mode() == PreviewDisplayMode::kProseTypeset);
   CHECK(!viewer.is_code_document());
   CHECK(viewer.is_kp_active());
+  CHECK(!viewer.is_syntax_highlighted());
   CHECK(viewer.match_count() == 2);
 
   // Clicking KP toggle turns KP off -> switches to QTextBrowser AND preserves matches
-  auto buttons = viewer.findChildren<QPushButton *>();
-  QPushButton *kp_btn = nullptr;
-  for (auto *btn : buttons) {
-    if (btn->isCheckable()) {
-      kp_btn = btn;
-      break;
-    }
-  }
-  CHECK(kp_btn != nullptr && kp_btn->isChecked());
+  auto *kp_btn = viewer.findChild<QPushButton *>("btn_kp_toggle");
+  auto *type_btn = viewer.findChild<QPushButton *>("btn_typography");
+  auto *hl_btn = viewer.findChild<QPushButton *>("btn_highlight_toggle");
+  CHECK(kp_btn != nullptr && kp_btn->isEnabled() && kp_btn->isChecked());
+  CHECK(type_btn != nullptr && type_btn->isEnabled());
+  CHECK(hl_btn != nullptr && !hl_btn->isEnabled() && !hl_btn->isChecked());
   if (kp_btn) {
     kp_btn->click();
     QApplication::processEvents();
     CHECK(!viewer.is_kp_active());
     CHECK(!store.config().kp_enabled);
     CHECK(viewer.text_viewer()->toPlainText().contains("Knuth-Plass"));
+    CHECK(!viewer.text_viewer()->textCursor().hasSelection());
+    CHECK(viewer.text_viewer()->styleSheet().contains("selection-color:"));
     CHECK(viewer.match_count() == 2);
 
     // Re-enable KP
@@ -123,23 +129,56 @@ void TestCodeVsProseRoutingAndToggle() {
     CHECK(store.config().kp_enabled);
   }
 
-  // Code / config / CSV / log files -> monospace QTextBrowser by default WITHOUT disabling global KP
-  const std::vector<QString> code_paths = {"/tmp/main.cpp", "/tmp/script.py", "/tmp/config.json",
-                                           "/tmp/data.csv", "/tmp/server.log"};
-  for (const QString &p : code_paths) {
+  // Code, config, CMakeLists, and Markdown files -> syntax highlighted QPlainTextEdit
+  const std::vector<QString> highlight_paths = {"/tmp/main.cpp", "/tmp/script.py", "/tmp/config.json",
+                                                "/tmp/CMakeLists.txt", "/tmp/README.md"};
+  for (const QString &p : highlight_paths) {
     viewer.LoadContent("int value = 42;\nreturn value;", {"value"}, p);
     QApplication::processEvents();
+    CHECK(viewer.display_mode() == PreviewDisplayMode::kCodeHighlight);
     CHECK(viewer.is_code_document());
     CHECK(!viewer.is_kp_active());
+    CHECK(viewer.is_syntax_highlighted());
     CHECK(store.config().kp_enabled);
+    CHECK(viewer.code_viewer() != nullptr);
+    CHECK(viewer.code_viewer()->toPlainText().contains("value"));
     CHECK(viewer.match_count() == 2);
+    CHECK(kp_btn != nullptr && !kp_btn->isEnabled());
+    CHECK(type_btn != nullptr && !type_btn->isEnabled());
+    CHECK(hl_btn != nullptr && hl_btn->isEnabled() && hl_btn->isChecked());
   }
 
-  // Loading prose again restores KP automatically
-  viewer.LoadContent(sample_prose, {"全文"}, "/tmp/notes.txt");
-  QApplication::processEvents();
-  CHECK(!viewer.is_code_document());
-  CHECK(viewer.is_kp_active());
+  // CSV, logs, OCR images, and extensionless files -> verbatim plain monospace
+  const std::vector<QString> plain_paths = {"/tmp/data.csv", "/tmp/server.log", "/tmp/scan.png", "/tmp/LICENSE"};
+  for (const QString &p : plain_paths) {
+    viewer.LoadContent("int value = 42;\nreturn value;", {"value"}, p);
+    QApplication::processEvents();
+    CHECK(viewer.display_mode() == PreviewDisplayMode::kPlainMonospace);
+    CHECK(viewer.is_code_document());
+    CHECK(!viewer.is_kp_active());
+    CHECK(!viewer.is_syntax_highlighted());
+    CHECK(store.config().kp_enabled);
+    CHECK(viewer.code_viewer() != nullptr);
+    CHECK(viewer.code_viewer()->toPlainText().contains("value"));
+    CHECK(viewer.match_count() == 2);
+    CHECK(kp_btn != nullptr && !kp_btn->isEnabled());
+    CHECK(type_btn != nullptr && !type_btn->isEnabled());
+    CHECK(hl_btn != nullptr && !hl_btn->isEnabled() && !hl_btn->isChecked());
+  }
+
+  // Office / PDF / RTF / .txt paths restore KP automatically
+  const std::vector<QString> prose_paths = {"/tmp/notes.txt", "/tmp/spec.docx", "/tmp/annual.pdf", "/tmp/memo.rtf"};
+  for (const QString &p : prose_paths) {
+    viewer.LoadContent(sample_prose, {"全文"}, p);
+    QApplication::processEvents();
+    CHECK(viewer.display_mode() == PreviewDisplayMode::kProseTypeset);
+    CHECK(!viewer.is_code_document());
+    CHECK(viewer.is_kp_active());
+    CHECK(!viewer.is_syntax_highlighted());
+    CHECK(kp_btn != nullptr && kp_btn->isEnabled());
+    CHECK(type_btn != nullptr && type_btn->isEnabled());
+    CHECK(hl_btn != nullptr && !hl_btn->isEnabled() && !hl_btn->isChecked());
+  }
 
   store.ResetDefaults();
 }
@@ -260,6 +299,125 @@ void TestSurrogatePairAtomicSelection() {
   }
 }
 
+void TestSyntaxHighlightingAndSearchOverlay() {
+  std::cout << "[7/7] Testing syntax highlighting, markdown, verbatim fallback & search overlay...\n";
+  DocumentViewerWidget viewer;
+  viewer.resize(600, 480);
+  viewer.show();
+
+  // 1. C++ code highlighting via QSourceHighlite (Light theme)
+  const QString cpp_code =
+      "int main() {\n"
+      "  // Searchable comment\n"
+      "  return 42;\n"
+      "}\n";
+  viewer.LoadContent(cpp_code, {"return"}, "/tmp/example.cpp");
+  QApplication::processEvents();
+  CHECK(viewer.display_mode() == PreviewDisplayMode::kCodeHighlight);
+  CHECK(viewer.is_syntax_highlighted());
+  CHECK(viewer.code_viewer() != nullptr);
+  CHECK(viewer.code_viewer()->lineWrapMode() == QPlainTextEdit::NoWrap);
+  std::set<QRgb> cpp_fg_colors;
+  for (QTextBlock blk = viewer.code_viewer()->document()->begin(); blk.isValid(); blk = blk.next()) {
+    for (const auto &range : blk.layout()->formats()) {
+      cpp_fg_colors.insert(range.format.foreground().color().rgb());
+    }
+  }
+  CHECK(cpp_fg_colors.size() >= 2);
+
+  // 2. Markdown highlighting + yellow search overlay preserving syntax foreground
+  const QString md_doc =
+      "# Overview\n"
+      "> Quoted line\n"
+      "- Item with **bold** and `inline_code`\n"
+      "```cpp\n"
+      "int x = 1;\n"
+      "```\n"
+      "[Docs](https://example.com)\n";
+  viewer.LoadContent(md_doc, {"Overview", "inline_code"}, "/tmp/guide.md");
+  QApplication::processEvents();
+  CHECK(viewer.display_mode() == PreviewDisplayMode::kCodeHighlight);
+  CHECK(viewer.is_syntax_highlighted());
+  CHECK(viewer.code_viewer()->lineWrapMode() == QPlainTextEdit::WidgetWidth);
+  CHECK(!viewer.code_viewer()->document()->begin().layout()->formats().isEmpty());
+  CHECK(viewer.match_count() == 2);
+
+  auto selections = viewer.code_viewer()->extraSelections();
+  CHECK(selections.size() == 2);
+  CHECK(!viewer.code_viewer()->textCursor().hasSelection());
+  CHECK(viewer.code_viewer()->styleSheet().contains("selection-color:"));
+  if (selections.size() == 2) {
+    // Active match #0 uses high-contrast orange/white; non-focused #1 preserves syntax foreground.
+    CHECK(selections[0].format.background().color() == QColor("#EA580C"));
+    CHECK(selections[0].format.foreground().color() == QColor("#FFFFFF"));
+    CHECK(selections[1].format.background().color() == QColor("#FDE047"));
+    CHECK(!selections[1].format.hasProperty(QTextFormat::ForegroundBrush));
+  }
+
+  viewer.FindNext();
+  QApplication::processEvents();
+  selections = viewer.code_viewer()->extraSelections();
+  CHECK(!viewer.code_viewer()->textCursor().hasSelection());
+  if (selections.size() == 2) {
+    CHECK(selections[0].format.background().color() == QColor("#FDE047"));
+    CHECK(!selections[0].format.hasProperty(QTextFormat::ForegroundBrush));
+    CHECK(selections[1].format.background().color() == QColor("#EA580C"));
+    CHECK(selections[1].format.foreground().color() == QColor("#FFFFFF"));
+  }
+
+  // 2b. Toggling syntax highlight OFF switches code/Markdown to verbatim plain monospace & back ON
+  auto *hl_btn = viewer.findChild<QPushButton *>("btn_highlight_toggle");
+  CHECK(hl_btn != nullptr && hl_btn->isEnabled() && hl_btn->isChecked());
+  if (hl_btn) {
+    hl_btn->click();
+    QApplication::processEvents();
+    CHECK(viewer.display_mode() == PreviewDisplayMode::kPlainMonospace);
+    CHECK(!viewer.is_syntax_highlighted());
+    CHECK(viewer.code_viewer()->document()->begin().layout()->formats().isEmpty());
+    CHECK(viewer.match_count() == 2);
+    selections = viewer.code_viewer()->extraSelections();
+    CHECK(selections.size() == 2);
+    if (selections.size() == 2) {
+      CHECK(selections[1].format.background().color() == QColor("#FDE047"));
+      CHECK(selections[1].format.foreground().color() == QColor("#713F12"));
+    }
+
+    // Toggle back ON for subsequent tests
+    hl_btn->click();
+    QApplication::processEvents();
+    CHECK(viewer.display_mode() == PreviewDisplayMode::kCodeHighlight);
+    CHECK(viewer.is_syntax_highlighted());
+    CHECK(!viewer.code_viewer()->document()->begin().layout()->formats().isEmpty());
+  }
+
+  // 3. Switching from highlighted .cpp/.md to .log detaches syntax highlighter cleanly
+  viewer.LoadContent("[INFO] started\nint value = 1;\n", {"value"}, "/tmp/runtime.log");
+  QApplication::processEvents();
+  CHECK(viewer.display_mode() == PreviewDisplayMode::kPlainMonospace);
+  CHECK(!viewer.is_syntax_highlighted());
+  CHECK(viewer.code_viewer()->lineWrapMode() == QPlainTextEdit::NoWrap);
+  CHECK(viewer.code_viewer()->document()->begin().layout()->formats().isEmpty());
+
+  // 4. Oversized file (>512KB) & long single-line minified JS (including after >64 header lines) fall back to plain
+  const QString huge_cpp(600 * 1024, QLatin1Char('a'));
+  viewer.LoadContent(huge_cpp, {}, "/tmp/huge.cpp");
+  QApplication::processEvents();
+  CHECK(viewer.display_mode() == PreviewDisplayMode::kPlainMonospace);
+  CHECK(!viewer.is_syntax_highlighted());
+  CHECK(hl_btn != nullptr && !hl_btn->isEnabled() && !hl_btn->isChecked());
+
+  QString header_plus_minified;
+  for (int i = 0; i < 80; ++i) {
+    header_plus_minified += "// header comment line\n";
+  }
+  header_plus_minified += QString(6000, QLatin1Char('x'));
+  viewer.LoadContent(header_plus_minified, {}, "/tmp/bundle.min.js");
+  QApplication::processEvents();
+  CHECK(viewer.display_mode() == PreviewDisplayMode::kPlainMonospace);
+  CHECK(!viewer.is_syntax_highlighted());
+  CHECK(hl_btn != nullptr && !hl_btn->isEnabled() && !hl_btn->isChecked());
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -272,6 +430,7 @@ int main(int argc, char **argv) {
   TestHtmlNoticeResetsKpMode();
   TestLargeDocumentLazyLayoutPerf();
   TestSurrogatePairAtomicSelection();
+  TestSyntaxHighlightingAndSearchOverlay();
 
   if (g_failures > 0) {
     std::cerr << "test_knuth_plass_viewer FAILED with " << g_failures << " error(s).\n";

@@ -561,11 +561,26 @@ target_include_directories(soeasy_hyphen PUBLIC
     third_party/hyphen
 )
 
+add_library(soeasy_qsourcehighlite STATIC
+    third_party/QSourceHighlite/languagedata.cpp
+    third_party/QSourceHighlite/qsourcehighliter.cpp
+    third_party/QSourceHighlite/qsourcehighliterthemes.cpp
+)
+set_target_properties(soeasy_qsourcehighlite PROPERTIES AUTOMOC OFF)
+target_include_directories(soeasy_qsourcehighlite PUBLIC
+    third_party/QSourceHighlite
+)
+target_link_libraries(soeasy_qsourcehighlite PUBLIC
+    Qt5::Core
+    Qt5::Gui
+)
+
 add_library(soeasy_gui STATIC
     src/gui/gui_utils.h
     src/gui/i18n.cpp
     src/gui/icon_provider.cpp
     src/gui/hover_preview_popup.cpp
+    src/gui/code_highlighter.cpp
     src/gui/document_viewer_widget.cpp
     src/gui/knuth_plass_viewer.cpp
     src/gui/typography_popover.cpp
@@ -599,6 +614,7 @@ target_link_libraries(soeasy_gui PUBLIC
     soeasy_service
     soeasy_unibreak
     soeasy_hyphen
+    soeasy_qsourcehighlite
 )
 
 set(SOEASY_GUI_WIN32_RESOURCES "")

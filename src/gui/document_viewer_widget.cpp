@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QPlainTextEdit>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QTextBlockFormat>
@@ -91,11 +92,7 @@ void DocumentViewerWidget::SetupUi() {
   match_count_label_ = new QLabel("匹配: 0 / 0", this);
   match_count_label_->setStyleSheet("font-size: 11px; color: #64748B;");
 
-  btn_kp_toggle_ = new QPushButton("KP 精排", this);
-  btn_kp_toggle_->setCheckable(true);
-  btn_kp_toggle_->setChecked(typesetting::PreviewTypographyStore::Instance().config().kp_enabled);
-  btn_kp_toggle_->setEnabled(false);
-  btn_kp_toggle_->setStyleSheet(
+  const QString toggle_btn_qss =
       "QPushButton {"
       "  font-size: 11px;"
       "  padding: 3px 8px;"
@@ -111,9 +108,25 @@ void DocumentViewerWidget::SetupUi() {
       "  color: #1D4ED8;"
       "  font-weight: 600;"
       "}"
-      "QPushButton:disabled { color: #94A3B8; background-color: #F8FAFC; border-color: #E2E8F0; }");
+      "QPushButton:disabled { color: #94A3B8; background-color: #F8FAFC; border-color: #E2E8F0; }";
+
+  btn_kp_toggle_ = new QPushButton("KP 精排", this);
+  btn_kp_toggle_->setObjectName("btn_kp_toggle");
+  btn_kp_toggle_->setCheckable(true);
+  btn_kp_toggle_->setChecked(typesetting::PreviewTypographyStore::Instance().config().kp_enabled);
+  btn_kp_toggle_->setEnabled(false);
+  btn_kp_toggle_->setStyleSheet(toggle_btn_qss);
+
+  btn_highlight_toggle_ = new QPushButton("语法高亮", this);
+  btn_highlight_toggle_->setObjectName("btn_highlight_toggle");
+  btn_highlight_toggle_->setCheckable(true);
+  btn_highlight_toggle_->setChecked(false);
+  btn_highlight_toggle_->setEnabled(false);
+  btn_highlight_toggle_->setStyleSheet(toggle_btn_qss);
 
   btn_typography_ = new QPushButton("⚙ 排版", this);
+  btn_typography_->setObjectName("btn_typography");
+  btn_typography_->setEnabled(false);
   btn_typography_->setStyleSheet(
       "QPushButton {"
       "  font-size: 11px;"
@@ -124,7 +137,8 @@ void DocumentViewerWidget::SetupUi() {
       "  color: #334155;"
       "}"
       "QPushButton:hover { background-color: #F1F5F9; border-color: #94A3B8; color: #0F172A; }"
-      "QPushButton:pressed { background-color: #E2E8F0; }");
+      "QPushButton:pressed { background-color: #E2E8F0; }"
+      "QPushButton:disabled { color: #94A3B8; background-color: #F8FAFC; border-color: #E2E8F0; }");
 
   nav_layout->addWidget(label_jump_);
   nav_layout->addWidget(keyword_tag_label_);
@@ -139,20 +153,27 @@ void DocumentViewerWidget::SetupUi() {
   kp_toolbar_layout->setSpacing(6);
   kp_toolbar_layout->addWidget(btn_kp_toggle_);
   kp_toolbar_layout->addWidget(btn_typography_);
+  kp_toolbar_layout->addWidget(btn_highlight_toggle_);
   kp_toolbar_layout->addStretch();
   layout->addLayout(kp_toolbar_layout);
 
-  // 2. Document Content Viewer Stack (QTextBrowser + KnuthPlassViewer)
+  // 2. Document Content Viewer Stack (QTextBrowser + QPlainTextEdit + KnuthPlassViewer)
   viewer_stack_ = new QStackedWidget(this);
 
   text_viewer_ = new QTextBrowser(this);
   text_viewer_->setReadOnly(true);
-  ApplyBrowserStyle(true);
+  ApplyBrowserStyle(false);
+
+  code_viewer_ = new QPlainTextEdit(this);
+  code_viewer_->setReadOnly(true);
+  code_viewer_->setLineWrapMode(QPlainTextEdit::NoWrap);
+  ApplyCodeViewerStyle();
 
   kp_viewer_ = new KnuthPlassViewer(this);
   kp_viewer_->SetTypographyConfig(typesetting::PreviewTypographyStore::Instance().config());
 
   viewer_stack_->addWidget(text_viewer_);
+  viewer_stack_->addWidget(code_viewer_);
   viewer_stack_->addWidget(kp_viewer_);
   viewer_stack_->setCurrentWidget(text_viewer_);
   layout->addWidget(viewer_stack_, 1);
@@ -160,16 +181,22 @@ void DocumentViewerWidget::SetupUi() {
   connect(btn_next_, &QPushButton::clicked, this, &DocumentViewerWidget::FindNext);
   connect(btn_prev_, &QPushButton::clicked, this, &DocumentViewerWidget::FindPrev);
   connect(btn_kp_toggle_, &QPushButton::clicked, this, [this](bool checked) {
-    if (!has_plain_text_ || html_mode_) {
-      return;
-    }
-    if (is_code_document_) {
-      ApplyActiveViewerMode(checked);
+    if (!has_plain_text_ || html_mode_ || base_display_mode_ != PreviewDisplayMode::kProseTypeset) {
       return;
     }
     auto cfg = typesetting::PreviewTypographyStore::Instance().config();
     cfg.kp_enabled = checked;
     typesetting::PreviewTypographyStore::Instance().UpdateConfig(cfg);
+  });
+  connect(btn_highlight_toggle_, &QPushButton::clicked, this, [this](bool checked) {
+    if (!has_plain_text_ || html_mode_ || base_display_mode_ != PreviewDisplayMode::kCodeHighlight) {
+      return;
+    }
+    if (ShouldSkipSyntaxHighlighting(current_plain_text_)) {
+      return;
+    }
+    code_highlight_enabled_ = checked;
+    ApplyActiveViewerMode(false);
   });
   connect(btn_typography_, &QPushButton::clicked, this, [this]() {
     if (!typography_popover_) {
@@ -188,7 +215,7 @@ void DocumentViewerWidget::SetupUi() {
               btn_kp_toggle_->setChecked(cfg.kp_enabled);
               return;
             }
-            if (!is_code_document_) {
+            if (base_display_mode_ == PreviewDisplayMode::kProseTypeset) {
               if (cfg.kp_enabled != kp_active_for_doc_) {
                 ApplyActiveViewerMode(cfg.kp_enabled);
               } else if (kp_active_for_doc_) {
@@ -203,44 +230,84 @@ void DocumentViewerWidget::SetupUi() {
   RetranslateUi();
 }
 
+namespace {
+
+QString BuildScrollableEditorQss(const QString &selector, const QString &font_family, const QString &font_size,
+                                 const QString &padding, const QString &text_color) {
+  return QString(
+             "%1 {"
+             "  font-family: %2;"
+             "  font-size: %3;"
+             "  background-color: #FFFFFF;"
+             "  border: 1px solid #CBD5E1;"
+             "  border-radius: 6px;"
+             "  padding: %4;"
+             "  color: %5;"
+             "  selection-background-color: #BFDBFE;"
+             "  selection-color: %5;"
+             "}"
+             "QScrollBar:vertical {"
+             "  width: 6px;"
+             "  background: transparent;"
+             "  margin: 0px;"
+             "  padding: 0px;"
+             "}"
+             "QScrollBar::handle:vertical {"
+             "  background: #CBD5E1;"
+             "  min-height: 24px;"
+             "  border-radius: 3px;"
+             "}"
+             "QScrollBar::handle:vertical:hover {"
+             "  background: #94A3B8;"
+             "}"
+             "QScrollBar:horizontal {"
+             "  height: 6px;"
+             "  background: transparent;"
+             "  margin: 0px;"
+             "  padding: 0px;"
+             "}"
+             "QScrollBar::handle:horizontal {"
+             "  background: #CBD5E1;"
+             "  min-width: 24px;"
+             "  border-radius: 3px;"
+             "}"
+             "QScrollBar::handle:horizontal:hover {"
+             "  background: #94A3B8;"
+             "}"
+             "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,"
+             "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {"
+             "  width: 0px;"
+             "  height: 0px;"
+             "  background: transparent;"
+             "}"
+             "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical,"
+             "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {"
+             "  background: transparent;"
+             "}")
+      .arg(selector, font_family, font_size, padding, text_color);
+}
+
+}  // namespace
+
 void DocumentViewerWidget::ApplyBrowserStyle(bool code_mode) {
-  if (!text_viewer_) return;
+  if (text_viewer_ == nullptr) {
+    return;
+  }
   const QString font_family =
       code_mode ? "'Consolas', 'JetBrains Mono', 'Noto Sans Mono CJK SC', 'Courier New', monospace"
                 : "'WenYuan Sans SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif";
   const QString font_size = code_mode ? "12px" : "13px";
   const QString padding = code_mode ? "10px 12px" : "14px 18px";
-  text_viewer_->setStyleSheet(QString(
-      "QTextBrowser {"
-      "  font-family: %1;"
-      "  font-size: %2;"
-      "  background-color: #FFFFFF;"
-      "  border: 1px solid #CBD5E1;"
-      "  border-radius: 6px;"
-      "  padding: %3;"
-      "  color: #1E293B;"
-      "}"
-      "QScrollBar:vertical {"
-      "  width: 6px;"
-      "  background: transparent;"
-      "  margin: 0px;"
-      "  padding: 0px;"
-      "}"
-      "QScrollBar::handle:vertical {"
-      "  background: #CBD5E1;"
-      "  min-height: 24px;"
-      "  border-radius: 3px;"
-      "}"
-      "QScrollBar::handle:vertical:hover {"
-      "  background: #94A3B8;"
-      "}"
-      "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {"
-      "  height: 0px;"
-      "  background: transparent;"
-      "}"
-      "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {"
-      "  background: transparent;"
-      "}").arg(font_family, font_size, padding));
+  text_viewer_->setStyleSheet(BuildScrollableEditorQss("QTextBrowser", font_family, font_size, padding, "#1E293B"));
+}
+
+void DocumentViewerWidget::ApplyCodeViewerStyle() {
+  if (code_viewer_ == nullptr) {
+    return;
+  }
+  const QString font_family =
+      "'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', 'Noto Sans Mono CJK SC', monospace";
+  code_viewer_->setStyleSheet(BuildScrollableEditorQss("QPlainTextEdit", font_family, "13px", "12px 14px", "#1F2328"));
 }
 
 void DocumentViewerWidget::ApplyBrowserBlockSpacing(double line_height_pct) {
@@ -253,18 +320,10 @@ void DocumentViewerWidget::ApplyBrowserBlockSpacing(double line_height_pct) {
 }
 
 bool DocumentViewerWidget::IsCodeOrStructuredFile(const QString &file_path) {
-  if (file_path.isEmpty()) return false;
-  const QString suffix = QFileInfo(file_path).suffix().toLower();
-  if (suffix.isEmpty()) return false;
-  static const std::unordered_set<std::string> kCodeExts = {
-      "c",     "cpp",  "cc",   "cxx",  "h",    "hpp",  "hxx",  "py",    "java",
-      "go",    "rs",   "js",   "ts",   "jsx",  "tsx",  "sh",   "bat",   "cmd",
-      "ps1",   "sql",  "php",  "rb",   "swift","kt",   "scala","lua",   "r",
-      "pl",    "perl", "asm",  "asp",  "aspx", "bas",  "cmake","cs",    "d",
-      "f",     "fpp",  "fs",   "jsp",  "pas",  "tcl",  "vb",   "vbs",   "ws",
-      "css",   "xml",  "xsd",  "xsl",  "csv",  "json", "yml",  "yaml",  "toml",
-      "ini",   "conf", "cfg",  "rss",  "log"};
-  return kCodeExts.find(suffix.toStdString()) != kCodeExts.end();
+  if (file_path.isEmpty()) {
+    return false;
+  }
+  return ResolvePreviewMode(file_path) != PreviewDisplayMode::kProseTypeset;
 }
 
 void DocumentViewerWidget::RetranslateUi() {
@@ -274,6 +333,10 @@ void DocumentViewerWidget::RetranslateUi() {
   if (btn_kp_toggle_) {
     btn_kp_toggle_->setText(Tr("btn_kp_toggle"));
     btn_kp_toggle_->setToolTip(Tr("tip_kp_toggle"));
+  }
+  if (btn_highlight_toggle_) {
+    btn_highlight_toggle_->setText(Tr("btn_code_highlight_toggle"));
+    btn_highlight_toggle_->setToolTip(Tr("tip_code_highlight_toggle"));
   }
   if (btn_typography_) {
     btn_typography_->setText(Tr("btn_kp_settings"));
@@ -364,18 +427,25 @@ void DocumentViewerWidget::Clear() {
   highlights_truncated_ = false;
   current_plain_text_.clear();
   current_file_path_.clear();
+  base_display_mode_ = PreviewDisplayMode::kPlainMonospace;
+  display_mode_ = PreviewDisplayMode::kPlainMonospace;
   has_plain_text_ = false;
   html_mode_ = false;
   is_code_document_ = false;
   kp_active_for_doc_ = false;
 
+  highlighter_manager_.Clear();
   if (kp_viewer_) {
     kp_viewer_->Clear();
   }
   if (text_viewer_) {
-    ApplyBrowserStyle(true);
+    ApplyBrowserStyle(false);
     text_viewer_->clear();
     text_viewer_->setExtraSelections({});
+  }
+  if (code_viewer_) {
+    code_viewer_->clear();
+    code_viewer_->setExtraSelections({});
   }
   if (viewer_stack_ && text_viewer_) {
     viewer_stack_->setCurrentWidget(text_viewer_);
@@ -385,6 +455,14 @@ void DocumentViewerWidget::Clear() {
     QSignalBlocker blocker(btn_kp_toggle_);
     btn_kp_toggle_->setEnabled(false);
     btn_kp_toggle_->setChecked(typesetting::PreviewTypographyStore::Instance().config().kp_enabled);
+  }
+  if (btn_typography_) {
+    btn_typography_->setEnabled(false);
+  }
+  if (btn_highlight_toggle_) {
+    QSignalBlocker blocker(btn_highlight_toggle_);
+    btn_highlight_toggle_->setEnabled(false);
+    btn_highlight_toggle_->setChecked(false);
   }
 
   UpdateKeywordBadge({});
@@ -403,20 +481,47 @@ void DocumentViewerWidget::SetHtml(const QString &html) {
 }
 
 void DocumentViewerWidget::ApplyActiveViewerMode(bool use_kp) {
-  kp_active_for_doc_ = use_kp;
-  if (btn_kp_toggle_) {
-    QSignalBlocker blocker(btn_kp_toggle_);
-    btn_kp_toggle_->setEnabled(has_plain_text_);
-    btn_kp_toggle_->setChecked(use_kp);
+  const bool allow_kp = has_plain_text_ && !html_mode_ && base_display_mode_ == PreviewDisplayMode::kProseTypeset;
+  const bool effective_kp = allow_kp && use_kp;
+  kp_active_for_doc_ = effective_kp;
+
+  const bool can_toggle_highlight = has_plain_text_ && !html_mode_ &&
+                                    base_display_mode_ == PreviewDisplayMode::kCodeHighlight &&
+                                    !ShouldSkipSyntaxHighlighting(current_plain_text_);
+  const bool effective_highlight = can_toggle_highlight && code_highlight_enabled_;
+
+  if (base_display_mode_ == PreviewDisplayMode::kProseTypeset) {
+    display_mode_ = PreviewDisplayMode::kProseTypeset;
+  } else {
+    display_mode_ = effective_highlight ? PreviewDisplayMode::kCodeHighlight : PreviewDisplayMode::kPlainMonospace;
   }
 
-  if (use_kp && kp_viewer_) {
+  if (btn_kp_toggle_) {
+    QSignalBlocker blocker(btn_kp_toggle_);
+    btn_kp_toggle_->setEnabled(allow_kp);
+    btn_kp_toggle_->setChecked(effective_kp);
+  }
+  if (btn_typography_) {
+    btn_typography_->setEnabled(allow_kp);
+  }
+  if (btn_highlight_toggle_) {
+    QSignalBlocker blocker(btn_highlight_toggle_);
+    btn_highlight_toggle_->setEnabled(can_toggle_highlight);
+    btn_highlight_toggle_->setChecked(effective_highlight);
+  }
+
+  if (effective_kp && kp_viewer_) {
     match_ranges_.clear();
     current_match_idx_ = -1;
     highlights_truncated_ = false;
+    highlighter_manager_.Clear();
     if (text_viewer_) {
       text_viewer_->clear();
       text_viewer_->setExtraSelections({});
+    }
+    if (code_viewer_) {
+      code_viewer_->clear();
+      code_viewer_->setExtraSelections({});
     }
     kp_viewer_->SetTypographyConfig(typesetting::PreviewTypographyStore::Instance().config());
     kp_viewer_->SetContent(current_plain_text_, current_keywords_);
@@ -432,10 +537,35 @@ void DocumentViewerWidget::ApplyActiveViewerMode(bool use_kp) {
   if (kp_viewer_) {
     kp_viewer_->Clear();
   }
-  ApplyBrowserStyle(is_code_document_);
+
+  if (display_mode_ != PreviewDisplayMode::kProseTypeset && code_viewer_) {
+    if (text_viewer_) {
+      text_viewer_->clear();
+      text_viewer_->setExtraSelections({});
+    }
+    highlighter_manager_.Clear();
+    code_viewer_->setLineWrapMode(IsMarkdownFile(current_file_path_) ? QPlainTextEdit::WidgetWidth
+                                                                     : QPlainTextEdit::NoWrap);
+    code_viewer_->setPlainText(current_plain_text_);
+    if (display_mode_ == PreviewDisplayMode::kCodeHighlight) {
+      highlighter_manager_.ApplyForFile(code_viewer_->document(), current_file_path_, current_plain_text_);
+    }
+    if (viewer_stack_) {
+      viewer_stack_->setCurrentWidget(code_viewer_);
+    }
+    HighlightOccurrences();
+    return;
+  }
+
+  highlighter_manager_.Clear();
+  if (code_viewer_) {
+    code_viewer_->clear();
+    code_viewer_->setExtraSelections({});
+  }
+  ApplyBrowserStyle(false);
   if (text_viewer_) {
     text_viewer_->setPlainText(current_plain_text_);
-    ApplyBrowserBlockSpacing(is_code_document_ ? 145.0 : 160.0);
+    ApplyBrowserBlockSpacing(160.0);
   }
   if (viewer_stack_ && text_viewer_) {
     viewer_stack_->setCurrentWidget(text_viewer_);
@@ -450,7 +580,8 @@ void DocumentViewerWidget::LoadContent(const QString &text, const std::vector<st
   current_file_path_ = file_path;
   has_plain_text_ = true;
   html_mode_ = false;
-  is_code_document_ = IsCodeOrStructuredFile(file_path);
+  base_display_mode_ = file_path.isEmpty() ? PreviewDisplayMode::kProseTypeset : ResolvePreviewMode(file_path);
+  is_code_document_ = (base_display_mode_ != PreviewDisplayMode::kProseTypeset);
   match_ranges_.clear();
   current_match_idx_ = -1;
 
@@ -461,20 +592,53 @@ void DocumentViewerWidget::LoadContent(const QString &text, const std::vector<st
   ApplyActiveViewerMode(want_kp);
 }
 
+bool DocumentViewerWidget::IsCodeViewerActive() const {
+  return viewer_stack_ != nullptr && viewer_stack_->currentWidget() == code_viewer_ && code_viewer_ != nullptr;
+}
+
+QTextDocument *DocumentViewerWidget::ActiveTextDocument() const {
+  if (IsCodeViewerActive()) {
+    return code_viewer_->document();
+  }
+  return (text_viewer_ != nullptr) ? text_viewer_->document() : nullptr;
+}
+
+void DocumentViewerWidget::ApplyExtraSelections(const QList<QTextEdit::ExtraSelection> &selections) {
+  if (IsCodeViewerActive()) {
+    code_viewer_->setExtraSelections(selections);
+    return;
+  }
+  if (text_viewer_ != nullptr) {
+    text_viewer_->setExtraSelections(selections);
+  }
+}
+
+void DocumentViewerWidget::ScrollActiveTextWidgetToCursor(const QTextCursor &cursor) {
+  if (IsCodeViewerActive()) {
+    code_viewer_->setTextCursor(cursor);
+    code_viewer_->centerCursor();
+    return;
+  }
+  if (text_viewer_ != nullptr) {
+    text_viewer_->setTextCursor(cursor);
+    text_viewer_->ensureCursorVisible();
+  }
+}
+
 void DocumentViewerWidget::HighlightOccurrences() {
   match_ranges_.clear();
   current_match_idx_ = -1;
   highlights_truncated_ = false;
 
-  if (current_keywords_.empty() || text_viewer_->toPlainText().isEmpty()) {
-    text_viewer_->setExtraSelections({});
+  QTextDocument *doc = ActiveTextDocument();
+  if (current_keywords_.empty() || doc == nullptr || doc->isEmpty()) {
+    ApplyExtraSelections({});
     UpdateMatchCountLabel();
     btn_prev_->setEnabled(false);
     btn_next_->setEnabled(false);
     return;
   }
 
-  QTextDocument *doc = text_viewer_->document();
   const size_t kMaxHighlights = 100;
 
   for (const auto &kw : current_keywords_) {
@@ -509,7 +673,7 @@ void DocumentViewerWidget::HighlightOccurrences() {
     btn_next_->setEnabled(true);
     JumpToMatch(0);
   } else {
-    text_viewer_->setExtraSelections({});
+    ApplyExtraSelections({});
     btn_prev_->setEnabled(false);
     btn_next_->setEnabled(false);
     UpdateMatchCountLabel();
@@ -518,17 +682,21 @@ void DocumentViewerWidget::HighlightOccurrences() {
 
 void DocumentViewerWidget::UpdateHighlightSelections() {
   QList<QTextEdit::ExtraSelection> selections;
-  QTextDocument *doc = text_viewer_->document();
+  QTextDocument *doc = ActiveTextDocument();
   if (!doc || match_ranges_.empty()) {
-    text_viewer_->setExtraSelections(selections);
+    ApplyExtraSelections(selections);
     return;
   }
 
-  // 1. 普通匹配项样式：浅黄色背景 + 深琥珀色文字
+  const bool preserve_syntax_fg = IsCodeViewerActive() && highlighter_manager_.is_highlighting();
+
+  // 1. 普通匹配项样式：明黄色高对比背景（语法高亮模式下保留词法前景色）
   QTextCharFormat normal_fmt;
-  normal_fmt.setBackground(QColor("#FEF08A"));
-  normal_fmt.setForeground(QColor("#854D0E"));
-  normal_fmt.setFontWeight(QFont::DemiBold);
+  normal_fmt.setBackground(QColor("#FDE047"));
+  if (!preserve_syntax_fg) {
+    normal_fmt.setForeground(QColor("#713F12"));
+    normal_fmt.setFontWeight(QFont::DemiBold);
+  }
 
   // 2. 当前激活焦点项样式：高对比橙色背景 + 纯白粗体文字
   QTextCharFormat active_fmt;
@@ -549,7 +717,7 @@ void DocumentViewerWidget::UpdateHighlightSelections() {
     selections.append(sel);
   }
 
-  text_viewer_->setExtraSelections(selections);
+  ApplyExtraSelections(selections);
 }
 
 void DocumentViewerWidget::JumpToMatch(int index) {
@@ -563,7 +731,8 @@ void DocumentViewerWidget::JumpToMatch(int index) {
     return;
   }
 
-  if (match_ranges_.empty()) {
+  QTextDocument *doc = ActiveTextDocument();
+  if (match_ranges_.empty() || doc == nullptr) {
     match_count_label_->setText(Tr("match_count").arg(0).arg(0));
     return;
   }
@@ -580,11 +749,11 @@ void DocumentViewerWidget::JumpToMatch(int index) {
   UpdateHighlightSelections();
 
   const auto &range = match_ranges_[current_match_idx_];
-  QTextCursor cursor(text_viewer_->document());
+  // Do NOT select the matched range with KeepAnchor: a widget cursor selection
+  // would paint over ExtraSelection's active orange/white highlight.
+  QTextCursor cursor(doc);
   cursor.setPosition(range.start);
-  cursor.setPosition(range.end, QTextCursor::KeepAnchor);
-  text_viewer_->setTextCursor(cursor);
-  text_viewer_->ensureCursorVisible();
+  ScrollActiveTextWidgetToCursor(cursor);
 }
 
 void DocumentViewerWidget::FindNext() {

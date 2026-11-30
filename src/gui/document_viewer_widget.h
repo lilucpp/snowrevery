@@ -15,8 +15,11 @@
 #include <vector>
 
 #include "common/parse_status.h"
+#include "gui/code_highlighter.h"
 #include "gui/gui_utils.h"
 #include "service/isearch_coordinator.h"
+
+class QPlainTextEdit;
 
 namespace soeasy {
 namespace gui {
@@ -51,9 +54,12 @@ class DocumentViewerWidget : public QWidget {
   void RetranslateUi();
 
   [[nodiscard]] QTextBrowser *text_viewer() const { return text_viewer_; }
+  [[nodiscard]] QPlainTextEdit *code_viewer() const { return code_viewer_; }
   [[nodiscard]] KnuthPlassViewer *kp_viewer() const { return kp_viewer_; }
+  [[nodiscard]] PreviewDisplayMode display_mode() const { return display_mode_; }
   [[nodiscard]] bool is_kp_active() const { return kp_active_for_doc_; }
   [[nodiscard]] bool is_code_document() const { return is_code_document_; }
+  [[nodiscard]] bool is_syntax_highlighted() const { return highlighter_manager_.is_highlighting(); }
   [[nodiscard]] int match_count() const;
 
   static bool IsCodeOrStructuredFile(const QString &file_path);
@@ -92,12 +98,17 @@ class DocumentViewerWidget : public QWidget {
   void SetupUi();
   void ApplyActiveViewerMode(bool use_kp);
   void ApplyBrowserStyle(bool code_mode);
+  void ApplyCodeViewerStyle();
   void ApplyBrowserBlockSpacing(double line_height_pct);
   void UpdateKeywordBadge(const std::vector<std::string> &keywords);
   void HighlightOccurrences();
   void UpdateHighlightSelections();
   void UpdateMatchCountLabel();
   void JumpToMatch(int index);
+  [[nodiscard]] QTextDocument *ActiveTextDocument() const;
+  [[nodiscard]] bool IsCodeViewerActive() const;
+  void ApplyExtraSelections(const QList<QTextEdit::ExtraSelection> &selections);
+  void ScrollActiveTextWidgetToCursor(const QTextCursor &cursor);
 
   struct MatchRange {
     int start = 0;
@@ -110,11 +121,14 @@ class DocumentViewerWidget : public QWidget {
   QPushButton *btn_next_ = nullptr;
   QLabel *match_count_label_ = nullptr;
   QPushButton *btn_kp_toggle_ = nullptr;
+  QPushButton *btn_highlight_toggle_ = nullptr;
   QPushButton *btn_typography_ = nullptr;
   QStackedWidget *viewer_stack_ = nullptr;
   QTextBrowser *text_viewer_ = nullptr;
+  QPlainTextEdit *code_viewer_ = nullptr;
   KnuthPlassViewer *kp_viewer_ = nullptr;
   TypographyPopover *typography_popover_ = nullptr;
+  PreviewHighlighterManager highlighter_manager_;
 
   std::vector<std::string> current_keywords_;
   std::vector<MatchRange> match_ranges_;
@@ -122,10 +136,13 @@ class DocumentViewerWidget : public QWidget {
   bool highlights_truncated_ = false;
   QString current_plain_text_;
   QString current_file_path_;
+  PreviewDisplayMode base_display_mode_ = PreviewDisplayMode::kPlainMonospace;
+  PreviewDisplayMode display_mode_ = PreviewDisplayMode::kPlainMonospace;
   bool has_plain_text_ = false;
   bool html_mode_ = false;
   bool is_code_document_ = false;
   bool kp_active_for_doc_ = false;
+  bool code_highlight_enabled_ = true;
 };
 
 }  // namespace gui

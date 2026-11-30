@@ -139,8 +139,10 @@ void I18n::InitDictionary() {
       {"guide_kbd_settings", "打开系统设置"},
       {"guide_kbd_esc", "清空搜索词 / 最小化至托盘"},
       {"guide_tips_html",
-       "<li><b>基础检索</b>：空格表“与”（<code>报告 2026</code>）、<code>\"精确短语\"</code>、前缀 <code>data*</code></li>"
-       "<li><b>高级语法</b>：大写 <code>AND / OR / NOT</code>、<code>file_name:</code> / <code>body:</code>、<code>NEAR(词1 词2, 5)</code></li>"
+       "<li><b>基础检索</b>：空格表“与”（<code>报告 2026</code>）、<code>\"精确短语\"</code>、前缀 "
+       "<code>data*</code></li>"
+       "<li><b>高级语法</b>：大写 <code>AND / OR / NOT</code>、<code>file_name:</code> / "
+       "<code>body:</code>、<code>NEAR(词1 词2, 5)</code></li>"
        "<li><b>模式与目录</b>：左上切换全文/文件名秒搜，右上【系统设置】管理目录</li>"},
 
       // Status Bar
@@ -174,9 +176,11 @@ void I18n::InitDictionary() {
       {"status_task_cancelled_msg",
        "<span style=\"color:#D97706; font-weight:bold;\">! 索引任务已取消</span> 已保留已解析的数据"},
       {"status_incomplete_rebuild",
-       "<span style=\"color:#D97706; font-weight:bold;\">! 索引重建未完成</span> 索引未完整覆盖，建议重新触发「重建索引」或增量扫描"},
+       "<span style=\"color:#D97706; font-weight:bold;\">! 索引重建未完成</span> "
+       "索引未完整覆盖，建议重新触发「重建索引」或增量扫描"},
       {"status_incomplete_scan",
-       "<span style=\"color:#D97706; font-weight:bold;\">! 索引扫描未完成</span> 索引可能未完整覆盖，建议重新触发增量扫描或重建索引"},
+       "<span style=\"color:#D97706; font-weight:bold;\">! 索引扫描未完成</span> "
+       "索引可能未完整覆盖，建议重新触发增量扫描或重建索引"},
       {"status_stats_incomplete",
        "<span style=\"color:#D97706; font-weight:bold;\">! 索引未完成</span> | 在索引文件: %1 个 | 当前匹配: %2 条"},
       {"status_latency_incomplete", "<span style=\"color: #D97706; font-size: 13px;\">●</span> 索引未完成"},
@@ -208,6 +212,8 @@ void I18n::InitDictionary() {
       {"ctx_select_all", "全选"},
       {"btn_kp_toggle", "KP 精排"},
       {"tip_kp_toggle", "开启/取消 Knuth-Plass 高质量段落断行排版"},
+      {"btn_code_highlight_toggle", "语法高亮"},
+      {"tip_code_highlight_toggle", "开启/取消代码与 Markdown 语法高亮（取消后原样显示）"},
       {"btn_kp_settings", "⚙ 排版"},
       {"tip_kp_settings", "自定义字体、字号、行宽、缩进、断词与配色"},
       {"kp_settings_title", "排版设置"},
@@ -349,9 +355,13 @@ void I18n::InitDictionary() {
       {"btn_rebuild", "清空并重建索引..."},
       {"btn_stop_indexing", "停止当前索引"},
       {"settings_indexing_lock_banner",
-       "⚠ 正在执行后台索引/重建：监控目录、排除规则、文件类型、单文件上限等结构设置已锁定为只读；界面语言、防抖、资源策略及日志设置仍可保存。"},
+       "⚠ "
+       "正在执行后台索引/"
+       "重建：监控目录、排除规则、文件类型、单文件上限等结构设置已锁定为只读；界面语言、防抖、资源策略及日志设置仍可保"
+       "存。"},
       {"settings_locked_no_runtime_changes",
-       "当前正在后台索引或重建，结构性索引设置处于只读锁定状态，且未检测到运行时设置修改。\n\n如需修改目录或文件类型规则，请先点击顶部「停止当前索引」。"},
+       "当前正在后台索引或重建，结构性索引设置处于只读锁定状态，且未检测到运行时设置修改。\n\n如需修改目录或文件类型规"
+       "则，请先点击顶部「停止当前索引」。"},
       {"btn_save", "保存并应用"},
       {"btn_cancel", "取消"},
       {"btn_browse", "浏览..."},
@@ -574,9 +584,12 @@ void I18n::InitDictionary() {
       {"guide_kbd_settings", "Open System Settings"},
       {"guide_kbd_esc", "Clear query / hide to tray"},
       {"guide_tips_html",
-       "<li><b>Basics</b>: Space = AND (<code>report 2026</code>), <code>\"exact phrase\"</code>, prefix <code>data*</code></li>"
-       "<li><b>Advanced</b>: Uppercase <code>AND / OR / NOT</code>, <code>file_name:</code> / <code>body:</code>, <code>NEAR(a b, 5)</code></li>"
-       "<li><b>Modes &amp; Scope</b>: Switch Hybrid / Full-text / Filename on top-left; manage folders in Settings</li>"},
+       "<li><b>Basics</b>: Space = AND (<code>report 2026</code>), <code>\"exact phrase\"</code>, prefix "
+       "<code>data*</code></li>"
+       "<li><b>Advanced</b>: Uppercase <code>AND / OR / NOT</code>, <code>file_name:</code> / <code>body:</code>, "
+       "<code>NEAR(a b, 5)</code></li>"
+       "<li><b>Modes &amp; Scope</b>: Switch Hybrid / Full-text / Filename on top-left; manage folders in "
+       "Settings</li>"},
 
       // Status Bar
       {"status_ready", "<span style=\"color: #16A34A; font-size: 13px;\">●</span> Ready"},
@@ -609,9 +622,11 @@ void I18n::InitDictionary() {
       {"status_task_cancelled_msg",
        "<span style=\"color:#D97706; font-weight:bold;\">! Indexing Cancelled</span> Parsed data preserved"},
       {"status_incomplete_rebuild",
-       "<span style=\"color:#D97706; font-weight:bold;\">! Rebuild Incomplete</span> Index coverage incomplete; please rebuild or scan again"},
+       "<span style=\"color:#D97706; font-weight:bold;\">! Rebuild Incomplete</span> Index coverage incomplete; please "
+       "rebuild or scan again"},
       {"status_incomplete_scan",
-       "<span style=\"color:#D97706; font-weight:bold;\">! Scan Incomplete</span> Index coverage may be partial; please scan or rebuild"},
+       "<span style=\"color:#D97706; font-weight:bold;\">! Scan Incomplete</span> Index coverage may be partial; "
+       "please scan or rebuild"},
       {"status_stats_incomplete",
        "<span style=\"color:#D97706; font-weight:bold;\">! Incomplete Index</span> | Indexed files: %1 | Matches: %2"},
       {"status_latency_incomplete", "<span style=\"color: #D97706; font-size: 13px;\">●</span> Incomplete"},
@@ -644,6 +659,8 @@ void I18n::InitDictionary() {
       {"ctx_select_all", "Select All"},
       {"btn_kp_toggle", "KP Layout"},
       {"tip_kp_toggle", "Enable/disable Knuth-Plass paragraph typesetting"},
+      {"btn_code_highlight_toggle", "Highlight"},
+      {"tip_code_highlight_toggle", "Enable/disable code & Markdown syntax highlighting (plain verbatim when off)"},
       {"btn_kp_settings", "⚙ Type"},
       {"tip_kp_settings", "Customize font, size, line width, indent, hyphenation & colors"},
       {"kp_settings_title", "Typography"},
@@ -789,9 +806,11 @@ void I18n::InitDictionary() {
       {"btn_rebuild", "Rebuild Index..."},
       {"btn_stop_indexing", "Stop Indexing"},
       {"settings_indexing_lock_banner",
-       "⚠ Background indexing/rebuild in progress: structural settings (directories, exclusions, file types, max file size) are read-only. Language, debounce, resource profile, and logging remain editable."},
+       "⚠ Background indexing/rebuild in progress: structural settings (directories, exclusions, file types, max file "
+       "size) are read-only. Language, debounce, resource profile, and logging remain editable."},
       {"settings_locked_no_runtime_changes",
-       "Indexing or rebuild is currently active. Structural settings are read-only and no runtime setting changes were detected.\n\nClick 'Stop Indexing' at the top to unlock structural settings."},
+       "Indexing or rebuild is currently active. Structural settings are read-only and no runtime setting changes were "
+       "detected.\n\nClick 'Stop Indexing' at the top to unlock structural settings."},
       {"btn_save", "Save && Apply"},
       {"btn_cancel", "Cancel"},
       {"btn_browse", "Browse..."},
@@ -813,7 +832,8 @@ void I18n::InitDictionary() {
       {"word_exists_base",
        "Keyword '%1' already exists in system base dictionary; tokenization is naturally supported."},
       {"ocr_group_title", "Advanced Parsing Capabilities"},
-      {"embedded_files_checkbox_label", "Extract && parse embedded files/attachments in documents (Office / PDF / ODF)"},
+      {"embedded_files_checkbox_label",
+       "Extract && parse embedded files/attachments in documents (Office / PDF / ODF)"},
       {"embedded_files_tip_label",
        "💡 Checked by default. Uncheck to skip embedded attachments and OLE objects and index only main text."},
       {"ocr_checkbox_label", "Extract && OCR embedded images in documents (Office / PDF / ODF)"},
@@ -1036,7 +1056,8 @@ void I18n::InitDictionary() {
       {"issues_detail_ph", "Select a row to inspect full file path and failure reason..."},
       {"issues_btn_copy", "Copy Details"},
       {"preview_partial_ocr_title", "Embedded image OCR reached budget limit; full document text preserved"},
-      {"preview_empty_content_title", "Document has no extractable text (empty body, non-text image, macro, or link only)"},
+      {"preview_empty_content_title",
+       "Document has no extractable text (empty body, non-text image, macro, or link only)"},
       {"btn_index_detail", "Details"},
       {"tip_index_detail", "View overall progress and per-worker active files"},
       {"progress_dlg_title", "Indexing Progress & Worker Details"},
