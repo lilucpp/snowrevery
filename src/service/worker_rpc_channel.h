@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_SERVICE_WORKER_RPC_CHANNEL_H_
-#define SOEASY_SRC_SERVICE_WORKER_RPC_CHANNEL_H_
+#ifndef SNOWREVERY_SRC_SERVICE_WORKER_RPC_CHANNEL_H_
+#define SNOWREVERY_SRC_SERVICE_WORKER_RPC_CHANNEL_H_
 
 #include <kj/async.h>
 
@@ -12,7 +12,7 @@
 #include <mutex>
 #include <thread>
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 struct ArchiveExtractResult;
@@ -57,6 +57,6 @@ class WorkerRpcChannel {
 };
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_SERVICE_WORKER_RPC_CHANNEL_H_
+#endif  // SNOWREVERY_SRC_SERVICE_WORKER_RPC_CHANNEL_H_

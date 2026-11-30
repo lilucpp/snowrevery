@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/content_preview_dialog.h"
@@ -14,7 +14,7 @@
 #include "gui/i18n.h"
 #include "gui/icon_provider.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 ContentPreviewDialog::ContentPreviewDialog(int64_t doc_id, QString file_name, QString file_path,
@@ -129,4 +129,4 @@ void ContentPreviewDialog::OnOpenWithDefaultApp() {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

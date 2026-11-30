@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_GUI_SEARCH_BAR_H_
-#define SOEASY_SRC_GUI_SEARCH_BAR_H_
+#ifndef SNOWREVERY_SRC_GUI_SEARCH_BAR_H_
+#define SNOWREVERY_SRC_GUI_SEARCH_BAR_H_
 
 #include <QComboBox>
 #include <QLineEdit>
@@ -8,7 +8,7 @@
 #include <QTimer>
 #include <QWidget>
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 enum SearchMode {
@@ -58,6 +58,6 @@ class SearchBar : public QWidget {
 };
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_SEARCH_BAR_H_
+#endif  // SNOWREVERY_SRC_GUI_SEARCH_BAR_H_

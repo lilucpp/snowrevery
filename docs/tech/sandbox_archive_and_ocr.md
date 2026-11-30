@@ -2,13 +2,13 @@
 
 ## 1. 解析进程沙箱管控
 - 原因：PDF、老版本 Office、恶意损坏文件极易诱发第三方解析库崩溃或死循环；若在主进程内解析，会直接拖死界面或损坏内存。
-- 设计：解析全部分离到独立子进程 soeasy-worker；WorkerGuard 用 subprocess.h 配合 RAII 句柄看护生命周期，持续缓存子进程近期 stderr 现场输出，超时或崩溃即强杀清理并重启干净实例，确保不留僵尸进程且界面不卡死。
+- 设计：解析全部分离到独立子进程 snowrevery-worker；WorkerGuard 用 subprocess.h 配合 RAII 句柄看护生命周期，持续缓存子进程近期 stderr 现场输出，超时或崩溃即强杀清理并重启干净实例，确保不留僵尸进程且界面不卡死。
 - 代码：src/service/worker_guard.h、src/service/worker_guard.cpp、src/service/worker_process_utils.cpp
 
 ## 2. 进程间高效稳定传输
 - 原因：通过临时文件传递大文本会增加额外磁盘 I/O，崩溃时还容易留下临时垃圾文件；传统套接字文件在进程强杀后也常残留孤儿句柄。
 - 设计：采用 Cap'n Proto RPC，大文档正文和压缩包内数据走 256KB 内存分片流（TextStreamReceiver）直接重组，零磁盘落地；Linux 下使用抽象命名空间域套接字，进程退出由内核自动回收。
-- 代码：schema/soeasy_ipc.capnp、src/service/worker_rpc_channel.cpp、src/worker/worker_loop.cpp
+- 代码：schema/snowrevery_ipc.capnp、src/service/worker_rpc_channel.cpp、src/worker/worker_loop.cpp
 
 ## 3. 压缩包无落盘解析与流程接入
 - 原因：把整个压缩包先解压到磁盘再扫描既慢又耗空间，面对嵌套炸弹或损坏归档还易爆内存和超时；同时需要无侵入接入现有的文件解析池与增量扫描机制。

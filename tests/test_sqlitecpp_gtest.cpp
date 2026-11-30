@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <gtest/gtest.h>
@@ -12,16 +12,18 @@
 #include "storage/fts5_jieba_tokenizer.h"
 #include "tests/test_helper.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace test {
 
 class SQLiteCppIntegrationTest : public ::testing::Test {
  protected:
   void SetUp() override {
     test_db_path_ = (std::filesystem::temp_directory_path() /
-                     ("soeasy_sqlitecpp_test_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + ".db")).string();
+                     ("snowrevery_sqlitecpp_test_" +
+                      std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + ".db"))
+                        .string();
     key_ = "SQLiteCpp_Secret_Key_2026!";
-    dict_dir_ = soeasy::test::FindDictDir();
+    dict_dir_ = snowrevery::test::FindDictDir();
     CleanUpFiles();
   }
 
@@ -174,4 +176,4 @@ TEST_F(SQLiteCppIntegrationTest, TypeSafeParameterBindingAndNullHandling) {
 }
 
 }  // namespace test
-}  // namespace soeasy
+}  // namespace snowrevery

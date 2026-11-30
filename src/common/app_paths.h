@@ -1,18 +1,18 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_COMMON_APP_PATHS_H_
-#define SOEASY_SRC_COMMON_APP_PATHS_H_
+#ifndef SNOWREVERY_SRC_COMMON_APP_PATHS_H_
+#define SNOWREVERY_SRC_COMMON_APP_PATHS_H_
 
 #include <filesystem>
 #include <string>
 
-namespace soeasy::common {
+namespace snowrevery::common {
 
 /**
  * @brief Shared application path resolution across GUI, CLI, and core services.
  *
- * Ensures soeasy-gui and soeasy-cli share a single persistent AppData directory,
+ * Ensures snowrevery-gui and snowrevery-cli share a single persistent AppData directory,
  * config.json, encrypted SQLite3MC database, Jieba dictionary directory, and
  * worker binary lookup order.
  */
@@ -27,6 +27,6 @@ class AppPaths {
   static std::string FindDefaultWorkerBinary();
 };
 
-}  // namespace soeasy::common
+}  // namespace snowrevery::common
 
-#endif  // SOEASY_SRC_COMMON_APP_PATHS_H_
+#endif  // SNOWREVERY_SRC_COMMON_APP_PATHS_H_

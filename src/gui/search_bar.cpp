@@ -7,7 +7,7 @@
 #include "gui/i18n.h"
 #include "gui/icon_provider.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 SearchBar::SearchBar(QWidget *parent) : QWidget(parent) {
@@ -207,4 +207,4 @@ void SearchBar::OnQueryImmediate() {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

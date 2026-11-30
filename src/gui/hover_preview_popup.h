@@ -1,12 +1,12 @@
-#ifndef SOEASY_SRC_GUI_HOVER_PREVIEW_POPUP_H_
-#define SOEASY_SRC_GUI_HOVER_PREVIEW_POPUP_H_
+#ifndef SNOWREVERY_SRC_GUI_HOVER_PREVIEW_POPUP_H_
+#define SNOWREVERY_SRC_GUI_HOVER_PREVIEW_POPUP_H_
 
 #include <QLabel>
 #include <QPoint>
 #include <QString>
 #include <QWidget>
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 class HoverPreviewPopup : public QWidget {
@@ -35,6 +35,6 @@ class HoverPreviewPopup : public QWidget {
 };
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_HOVER_PREVIEW_POPUP_H_
+#endif  // SNOWREVERY_SRC_GUI_HOVER_PREVIEW_POPUP_H_

@@ -1,12 +1,12 @@
-#ifndef SOEASY_SRC_SERVICE_NAME_INDEX_H_
-#define SOEASY_SRC_SERVICE_NAME_INDEX_H_
+#ifndef SNOWREVERY_SRC_SERVICE_NAME_INDEX_H_
+#define SNOWREVERY_SRC_SERVICE_NAME_INDEX_H_
 
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 struct NameRecord {
@@ -119,6 +119,6 @@ class NameIndex {
 };
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_SERVICE_NAME_INDEX_H_
+#endif  // SNOWREVERY_SRC_SERVICE_NAME_INDEX_H_

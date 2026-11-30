@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <cassert>
@@ -19,8 +19,8 @@
 #include "worker/ocr/ocr_engine_factory.h"
 #include "worker/ocr/ppocr_v6_engine.h"
 
-using namespace soeasy::worker;
-using namespace soeasy::worker::ocr;
+using namespace snowrevery::worker;
+using namespace snowrevery::worker::ocr;
 
 struct SyntheticDataset {
   std::string dir;
@@ -34,7 +34,9 @@ struct SyntheticDataset {
 
   SyntheticDataset() {
     auto tmp = std::filesystem::temp_directory_path();
-    dir = (tmp / ("soeasy_synthetic_ocr_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()))).string();
+    dir = (tmp /
+           ("snowrevery_synthetic_ocr_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count())))
+              .string();
     std::filesystem::create_directories(dir);
 
     icon_path = (std::filesystem::path(dir) / "icon_16x16.png").string();
@@ -58,7 +60,7 @@ struct SyntheticDataset {
 
     // 4. Document image with text (600x800 white background with black text)
     cv::Mat doc(600, 800, CV_8UC3, cv::Scalar(255, 255, 255));
-    cv::putText(doc, "SoEasy AI OCR Engine 2026", cv::Point(50, 120), cv::FONT_HERSHEY_SIMPLEX, 1.0,
+    cv::putText(doc, "Snowrevery AI OCR Engine 2026", cv::Point(50, 120), cv::FONT_HERSHEY_SIMPLEX, 1.0,
                 cv::Scalar(0, 0, 0), 2);
     cv::putText(doc, "Natural Language Processing", cv::Point(50, 240), cv::FONT_HERSHEY_SIMPLEX, 1.0,
                 cv::Scalar(0, 0, 0), 2);
@@ -90,7 +92,7 @@ void TestImageFilter() {
 
   ImageFilter filter;
   SyntheticDataset syn;
-  std::string img_dataset = soeasy::test::FindTestDatasetDir() + "/img";
+  std::string img_dataset = snowrevery::test::FindTestDatasetDir() + "/img";
 
   // 1. Test icon filtering
   std::string icon_path = img_dataset + "/icon_small_121.png";
@@ -197,12 +199,12 @@ void TestPPOCRv6Engine() {
   std::cout << "[Test 2/4] Testing PP-OCRv6 Engine (Normal & HighPerf)...\n";
   std::cout << "======================================================\n";
 
-  auto engine = OcrEngineFactory::CreateDefaultEngine(soeasy::test::FindModelsDir(), OcrMode::kNormal);
+  auto engine = OcrEngineFactory::CreateDefaultEngine(snowrevery::test::FindModelsDir(), OcrMode::kNormal);
   assert(engine != nullptr);
   std::cout << "  PP-OCRv6 Engine instantiated and initialized successfully.\n";
 
   SyntheticDataset syn;
-  std::string img_dataset = soeasy::test::FindTestDatasetDir() + "/img";
+  std::string img_dataset = snowrevery::test::FindTestDatasetDir() + "/img";
   std::string test_img = img_dataset + "/doc_standard_025.jpg";
   bool is_synthetic = false;
   if (!std::filesystem::exists(test_img)) {
@@ -219,7 +221,7 @@ void TestPPOCRv6Engine() {
   assert(res_normal.success);
   assert(!res_normal.lines.empty());
   if (is_synthetic) {
-    assert(res_normal.full_text.find("SoEasy") != std::string::npos ||
+    assert(res_normal.full_text.find("Snowrevery") != std::string::npos ||
            res_normal.full_text.find("Engine") != std::string::npos ||
            res_normal.full_text.find("Language") != std::string::npos);
   } else {
@@ -275,7 +277,7 @@ void TestL3ImageParser() {
   std::cout << "[Test 3/4] Testing L3 Image Parser & Diverse Formats...\n";
   std::cout << "======================================================\n";
 
-  L3ImageParser parser(OcrMode::kNormal, soeasy::test::FindModelsDir());
+  L3ImageParser parser(OcrMode::kNormal, snowrevery::test::FindModelsDir());
 
   // Check supported extensions
   std::vector<std::string> exts = {"png", "jpg", "jpeg", "jfif", "bmp", "webp", "tiff", "tif", "pnm", "svg"};
@@ -289,7 +291,7 @@ void TestL3ImageParser() {
   std::cout << "  Format support validated: png, jpg, jpeg, jfif, bmp, webp, tiff, tif, pnm, svg (gif/tga excluded).\n";
 
   SyntheticDataset syn;
-  std::string img_dataset = soeasy::test::FindTestDatasetDir() + "/img";
+  std::string img_dataset = snowrevery::test::FindTestDatasetDir() + "/img";
 
   // Test SVG text extraction (0 OCR overhead)
   std::string svg_path = img_dataset + "/vector_badge_181.svg";
@@ -346,7 +348,7 @@ void TestL3ImageParser() {
   // Test OCR Engine Lazy Loading and Idle Unload / Reload
   {
     std::cout << "  Testing OCR Lazy Loading & Idle Eviction...\n";
-    L3ImageParser lazy_parser(OcrMode::kNormal, soeasy::test::FindModelsDir());
+    L3ImageParser lazy_parser(OcrMode::kNormal, snowrevery::test::FindModelsDir());
     assert(!lazy_parser.is_ocr_loaded());
     std::cout << "    • Lazy state before parse: is_ocr_loaded = false (0 MB overhead)\n";
 
@@ -378,12 +380,13 @@ void TestStorageFts5ImageSearch() {
   std::cout << "======================================================\n";
 
   std::string test_db = (std::filesystem::temp_directory_path() /
-                         ("test_image_ocr_fts_" + std::to_string(soeasy::test::GetProcessIdCompat()) + "_" +
-                          std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + ".db")).string();
+                         ("test_image_ocr_fts_" + std::to_string(snowrevery::test::GetProcessIdCompat()) + "_" +
+                          std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + ".db"))
+                            .string();
   std::filesystem::remove(test_db);
 
-  const std::string dict_dir = soeasy::test::FindDictDir();
-  soeasy::storage::StorageEngine storage;
+  const std::string dict_dir = snowrevery::test::FindDictDir();
+  snowrevery::storage::StorageEngine storage;
   bool open_ok = storage.Open(test_db, "test_password", dict_dir);
   if (!open_ok) {
     std::cerr << "[-] Failed to open StorageEngine: " << storage.GetLastError() << "\n";
@@ -391,9 +394,9 @@ void TestStorageFts5ImageSearch() {
   }
   std::cout << "  StorageEngine opened encrypted DB with FTS5 jieba tokenizer.\n";
 
-  L3ImageParser parser(OcrMode::kNormal, soeasy::test::FindModelsDir());
+  L3ImageParser parser(OcrMode::kNormal, snowrevery::test::FindModelsDir());
 
-  std::string img_dataset = soeasy::test::FindTestDatasetDir() + "/img";
+  std::string img_dataset = snowrevery::test::FindTestDatasetDir() + "/img";
   std::vector<std::pair<std::string, std::string>> test_docs = {{img_dataset + "/doc_standard_013.png", "png"},
                                                                 {img_dataset + "/receipt_angled_093.png", "png"},
                                                                 {img_dataset + "/vector_badge_181.svg", "svg"}};
@@ -459,7 +462,7 @@ void TestStorageFts5ImageSearch() {
 
 int main() {
   std::string log_file = (std::filesystem::temp_directory_path() / "test_image_ocr.log").string();
-  soeasy::common::Logger::Init(log_file, 10 * 1024 * 1024, 1, false);
+  snowrevery::common::Logger::Init(log_file, 10 * 1024 * 1024, 1, false);
 
   TestImageFilter();
   TestPPOCRv6Engine();

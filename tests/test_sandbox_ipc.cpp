@@ -37,16 +37,16 @@ int main(int argc, char *argv[]) {
   }
 
   std::cout << "========================================================\n";
-  std::cout << "   SoEasy (Sou Easy) Cap'n Proto RPC 沙箱独立实证 Demo\n";
+  std::cout << "   Snowrevery Cap'n Proto RPC 沙箱独立实证 Demo\n";
   std::cout << "   Cap'n Proto RPC + 多进程沙箱守卫 (熔断/自愈/流式)\n";
   std::cout << "========================================================\n\n";
 
-  soeasy::service::WorkerGuard guard;
+  snowrevery::service::WorkerGuard guard;
 
   // Initialize WorkerGuard with 2 workers, 1500ms timeout for tests
   std::cout << "[Step 1] 初始化 Worker 进程池 (2 workers, 1500ms timeout)...\n";
   auto t0 = std::chrono::high_resolution_clock::now();
-  std::string worker_bin = soeasy::test::FindWorkerBin();
+  std::string worker_bin = snowrevery::test::FindWorkerBin();
   bool init_ok = guard.Init(worker_bin, /*worker_count=*/2, /*timeout_ms=*/1500);
   auto t1 = std::chrono::high_resolution_clock::now();
   double init_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
@@ -63,23 +63,23 @@ int main(int argc, char *argv[]) {
   // Test 1: Normal large document extraction via Cap'n Proto RPC
   // -------------------------------------------------------------
   std::cout << "[Step 2] 验证大文档跨进程 Cap'n Proto RPC 解析与数据保真度...\n";
-  std::string large_doc_path = (std::filesystem::temp_directory_path() / "soeasy_test_large.txt").string();
+  std::string large_doc_path = (std::filesystem::temp_directory_path() / "snowrevery_test_large.txt").string();
   std::string expected_content;
   expected_content.reserve(2 * 1024 * 1024);
   for (int i = 0; i < 5000; ++i) {
-    expected_content += "第 " + std::to_string(i) + " 行：SoEasy 桌面搜索引擎 Cap'n Proto RPC 传输验证。\n";
+    expected_content += "第 " + std::to_string(i) + " 行：Snowrevery 桌面搜索引擎 Cap'n Proto RPC 传输验证。\n";
   }
   WriteFile(large_doc_path, expected_content);
 
-  soeasy::service::ParseTask task1{101, large_doc_path, "txt", 1};
-  soeasy::service::ParseTaskResult res1;
+  snowrevery::service::ParseTask task1{101, large_doc_path, "txt", 1};
+  snowrevery::service::ParseTaskResult res1;
 
   auto t_start = std::chrono::high_resolution_clock::now();
   guard.ExecuteTask(task1, &res1);
   auto t_end = std::chrono::high_resolution_clock::now();
   double cost_ms = std::chrono::duration<double, std::milli>(t_end - t_start).count();
 
-  if (res1.status != soeasy::service::TaskStatus::kSuccess) {
+  if (res1.status != snowrevery::service::TaskStatus::kSuccess) {
     std::cerr << "[-] 任务执行失败: " << res1.error_message << "\n";
     return 1;
   }
@@ -100,18 +100,18 @@ int main(int argc, char *argv[]) {
   // Test 2: Multi-encoding and HTML tag stripping
   // -------------------------------------------------------------
   std::cout << "[Step 3] 验证字符集自动探测、转码与 HTML 标签剥离...\n";
-  std::string html_doc_path = (std::filesystem::temp_directory_path() / "soeasy_test_page.html").string();
+  std::string html_doc_path = (std::filesystem::temp_directory_path() / "snowrevery_test_page.html").string();
   std::string html_content =
       "<!DOCTYPE html><html><head><title>测试标题</title></head>"
-      "<body><h1>SoEasy 全文检索</h1><p>这是一段包含<b>加粗</b>和<i>斜体</i>的 HTML 正文内容。</p>"
+      "<body><h1>Snowrevery 全文检索</h1><p>这是一段包含<b>加粗</b>和<i>斜体</i>的 HTML 正文内容。</p>"
       "</body></html>";
   WriteFile(html_doc_path, html_content);
 
-  soeasy::service::ParseTask task2{102, html_doc_path, "html", 1};
-  soeasy::service::ParseTaskResult res2;
+  snowrevery::service::ParseTask task2{102, html_doc_path, "html", 1};
+  snowrevery::service::ParseTaskResult res2;
   guard.ExecuteTask(task2, &res2);
 
-  if (res2.status != soeasy::service::TaskStatus::kSuccess) {
+  if (res2.status != snowrevery::service::TaskStatus::kSuccess) {
     std::cerr << "[-] HTML 解析失败: " << res2.error_message << "\n";
     return 1;
   }
@@ -130,15 +130,15 @@ int main(int argc, char *argv[]) {
   std::cout << "[Step 4] 验证死循环文档超时熔断强杀与自愈 (Watchdog SIGKILL)...\n";
   std::cout << "    (向 Worker 下发死循环恶意任务，设定熔断阈值: 1500 ms)...\n";
   std::string hang_doc_path = (std::filesystem::temp_directory_path() / "TEST_TRIGGER_HANG_malicious.txt").string();
-  soeasy::service::ParseTask task_hang{103, hang_doc_path, "txt", 1, 1500};
-  soeasy::service::ParseTaskResult res_hang;
+  snowrevery::service::ParseTask task_hang{103, hang_doc_path, "txt", 1, 1500};
+  snowrevery::service::ParseTaskResult res_hang;
 
   auto t_hang_start = std::chrono::high_resolution_clock::now();
   guard.ExecuteTask(task_hang, &res_hang);
   auto t_hang_end = std::chrono::high_resolution_clock::now();
   double hang_ms = std::chrono::duration<double, std::milli>(t_hang_end - t_hang_start).count();
 
-  if (res_hang.status != soeasy::service::TaskStatus::kTimeout) {
+  if (res_hang.status != snowrevery::service::TaskStatus::kTimeout) {
     std::cerr << "[-] 预期超时熔断未触发! 实际状态: " << static_cast<int>(res_hang.status) << "\n";
     return 1;
   }
@@ -150,10 +150,10 @@ int main(int argc, char *argv[]) {
   // Test 3b: Watchdog Stall Kill
   // -------------------------------------------------------------
   std::cout << "[Step 4b] 验证 Watchdog 超时熔断拦截 (2000ms timeout) 状态保真...\n";
-  soeasy::service::ParseTask task_stall{1030, hang_doc_path, "txt", 1, 2000};
-  soeasy::service::ParseTaskResult res_stall;
+  snowrevery::service::ParseTask task_stall{1030, hang_doc_path, "txt", 1, 2000};
+  snowrevery::service::ParseTaskResult res_stall;
   guard.ExecuteTask(task_stall, &res_stall);
-  if (res_stall.status != soeasy::service::TaskStatus::kTimeout) {
+  if (res_stall.status != snowrevery::service::TaskStatus::kTimeout) {
     std::cerr << "[-] Watchdog 超时状态误判! 期望 kTimeout(3), 实际状态: " << static_cast<int>(res_stall.status)
               << " (" << res_stall.error_message << ")\n";
     return 1;
@@ -166,11 +166,11 @@ int main(int argc, char *argv[]) {
   std::cout << "[Step 5] 验证段错误异常崩溃自愈与 Worker 自动拉起...\n";
   std::cout << "    (向 Worker 下发触发 SIGSEGV 的畸形任务)...\n";
   std::string crash_doc_path = (std::filesystem::temp_directory_path() / "TEST_TRIGGER_CRASH_exploit.bin").string();
-  soeasy::service::ParseTask task_crash{104, crash_doc_path, "bin", 1};
-  soeasy::service::ParseTaskResult res_crash;
+  snowrevery::service::ParseTask task_crash{104, crash_doc_path, "bin", 1};
+  snowrevery::service::ParseTaskResult res_crash;
 
   guard.ExecuteTask(task_crash, &res_crash);
-  if (res_crash.status != soeasy::service::TaskStatus::kCrashed) {
+  if (res_crash.status != snowrevery::service::TaskStatus::kCrashed) {
     std::cerr << "[-] 预期崩溃捕获失败! 实际状态: " << static_cast<int>(res_crash.status) << "\n";
     return 1;
   }
@@ -181,11 +181,11 @@ int main(int argc, char *argv[]) {
   // Test 5: Verify Pool Functionality After Crash & Timeout
   // -------------------------------------------------------------
   std::cout << "[Step 6] 验证经历熔断与崩溃后，进程池完全自愈并正常处理新任务...\n";
-  soeasy::service::ParseTask task_verify{105, large_doc_path, "txt", 1};
-  soeasy::service::ParseTaskResult res_verify;
+  snowrevery::service::ParseTask task_verify{105, large_doc_path, "txt", 1};
+  snowrevery::service::ParseTaskResult res_verify;
 
   guard.ExecuteTask(task_verify, &res_verify);
-  if (res_verify.status != soeasy::service::TaskStatus::kSuccess) {
+  if (res_verify.status != snowrevery::service::TaskStatus::kSuccess) {
     std::cerr << "[-] 自愈验证失败: 无法处理后续正常任务!\n";
     return 1;
   }
@@ -200,10 +200,10 @@ int main(int argc, char *argv[]) {
   int success_count = 0;
 
   for (int i = 0; i < kBurstCount; ++i) {
-    soeasy::service::ParseTask burst_task{200 + i, (i % 2 == 0) ? large_doc_path : html_doc_path,
-                                          (i % 2 == 0) ? "txt" : "html", 1};
-    soeasy::service::ParseTaskResult burst_res;
-    if (guard.ExecuteTask(burst_task, &burst_res) && burst_res.status == soeasy::service::TaskStatus::kSuccess) {
+    snowrevery::service::ParseTask burst_task{200 + i, (i % 2 == 0) ? large_doc_path : html_doc_path,
+                                              (i % 2 == 0) ? "txt" : "html", 1};
+    snowrevery::service::ParseTaskResult burst_res;
+    if (guard.ExecuteTask(burst_task, &burst_res) && burst_res.status == snowrevery::service::TaskStatus::kSuccess) {
       success_count++;
     }
   }
@@ -222,29 +222,29 @@ int main(int argc, char *argv[]) {
   const size_t kSlotCap = 2 * 1024 * 1024;
 
   // Boundary 1: Exactly 2MB
-  std::string exact_doc_path = (std::filesystem::temp_directory_path() / "soeasy_test_exact_2mb.txt").string();
+  std::string exact_doc_path = (std::filesystem::temp_directory_path() / "snowrevery_test_exact_2mb.txt").string();
   {
     std::string exact_content(kSlotCap, 'A');
     WriteFile(exact_doc_path, exact_content);
   }
-  soeasy::service::ParseTask exact_task{299, exact_doc_path, "txt", 1};
-  soeasy::service::ParseTaskResult exact_res;
+  snowrevery::service::ParseTask exact_task{299, exact_doc_path, "txt", 1};
+  snowrevery::service::ParseTaskResult exact_res;
   guard.ExecuteTask(exact_task, &exact_res);
-  assert(exact_res.status == soeasy::service::TaskStatus::kSuccess);
+  assert(exact_res.status == snowrevery::service::TaskStatus::kSuccess);
   assert(exact_res.extracted_text.size() == kSlotCap);
   std::remove(exact_doc_path.c_str());
   std::cout << "    • 边界 1 (恰好 2MB): 成功获取完整文本 (大小: " << exact_res.extracted_text.size() << " 字节)!\n";
 
   // Boundary 2: 2MB + 1 Byte
-  std::string overflow_doc_path = (std::filesystem::temp_directory_path() / "soeasy_test_overflow.txt").string();
+  std::string overflow_doc_path = (std::filesystem::temp_directory_path() / "snowrevery_test_overflow.txt").string();
   {
     std::string overflow_content(kSlotCap + 1, 'B');
     WriteFile(overflow_doc_path, overflow_content);
   }
-  soeasy::service::ParseTask overflow_task{300, overflow_doc_path, "txt", 1};
-  soeasy::service::ParseTaskResult overflow_res;
+  snowrevery::service::ParseTask overflow_task{300, overflow_doc_path, "txt", 1};
+  snowrevery::service::ParseTaskResult overflow_res;
   guard.ExecuteTask(overflow_task, &overflow_res);
-  assert(overflow_res.status == soeasy::service::TaskStatus::kSuccess);
+  assert(overflow_res.status == snowrevery::service::TaskStatus::kSuccess);
   assert(overflow_res.extracted_text.size() == kSlotCap + 1);
   assert(overflow_res.stream_chunk_count > 0);
   std::cout << "    • 边界 2 (2MB + 1 字节): 成功触发流式分片，零磁盘溢出! 接收大小: "
@@ -266,12 +266,12 @@ int main(int argc, char *argv[]) {
   assert(guard.active_worker_count() == 0);      // All workers evicted to 0 RAM!
 
   // Send new task to test seamless respawn
-  soeasy::service::ParseTask resume_task{301, large_doc_path, "txt", 1};
-  soeasy::service::ParseTaskResult resume_res;
+  snowrevery::service::ParseTask resume_task{301, large_doc_path, "txt", 1};
+  snowrevery::service::ParseTaskResult resume_res;
   bool resume_ok = guard.ExecuteTask(resume_task, &resume_res);
   assert(resume_ok);
   (void)resume_ok;
-  assert(resume_res.status == soeasy::service::TaskStatus::kSuccess);
+  assert(resume_res.status == snowrevery::service::TaskStatus::kSuccess);
   std::cout << "    • 唤醒新任务后活跃 Worker 数: " << guard.active_worker_count()
             << " (成功瞬时拉起)!\n";
   assert(guard.active_worker_count() > 0);
@@ -317,12 +317,12 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "[Step 11] 验证高并发崩溃风暴下多 Worker 状态稳定隔离 (8 线程 x 4 Worker)...\n";
   {
-    const std::filesystem::path storm_dir = std::filesystem::temp_directory_path() / "soeasy_crash_storm_test";
+    const std::filesystem::path storm_dir = std::filesystem::temp_directory_path() / "snowrevery_crash_storm_test";
     std::error_code ec_storm;
     std::filesystem::remove_all(storm_dir, ec_storm);
     std::filesystem::create_directories(storm_dir / "logs", ec_storm);
 
-    soeasy::service::WorkerGuard storm_guard;
+    snowrevery::service::WorkerGuard storm_guard;
     storm_guard.SetLoggingOptions("debug", false, true, false, "", false, (storm_dir / "logs").string());
     if (!storm_guard.Init(worker_bin, /*worker_count=*/4, /*timeout_ms=*/8000)) {
       std::cerr << "[-] storm_guard Init failed!\n";
@@ -341,9 +341,9 @@ int main(int argc, char *argv[]) {
       workers_threads.emplace_back([&, t]() {
         for (int k = 0; k < kItersPerThread; ++k) {
           if (k % 3 == 0) {
-            soeasy::service::ParseTask ctask{10000 + t * 100 + k, crash_doc_path, "bin", 1};
-            soeasy::service::ParseTaskResult cres;
-            if (!storm_guard.ExecuteTask(ctask, &cres) || cres.status != soeasy::service::TaskStatus::kCrashed) {
+            snowrevery::service::ParseTask ctask{10000 + t * 100 + k, crash_doc_path, "bin", 1};
+            snowrevery::service::ParseTaskResult cres;
+            if (!storm_guard.ExecuteTask(ctask, &cres) || cres.status != snowrevery::service::TaskStatus::kCrashed) {
               std::cerr << "[-] Crash task unexpected status=" << static_cast<int>(cres.status)
                         << " err=" << cres.error_message << "\n";
               anomalies.fetch_add(1, std::memory_order_relaxed);
@@ -355,9 +355,9 @@ int main(int argc, char *argv[]) {
             const std::string p =
                 (storm_dir / ("doc_" + std::to_string(t) + "_" + std::to_string(k) + ".txt")).string();
             WriteFile(p, token);
-            soeasy::service::ParseTask ntask{20000 + t * 100 + k, p, "txt", 1};
-            soeasy::service::ParseTaskResult nres;
-            if (!storm_guard.ExecuteTask(ntask, &nres) || nres.status != soeasy::service::TaskStatus::kSuccess) {
+            snowrevery::service::ParseTask ntask{20000 + t * 100 + k, p, "txt", 1};
+            snowrevery::service::ParseTaskResult nres;
+            if (!storm_guard.ExecuteTask(ntask, &nres) || nres.status != snowrevery::service::TaskStatus::kSuccess) {
               std::cerr << "[-] Normal task failed during crash storm: status=" << static_cast<int>(nres.status)
                         << " err=" << nres.error_message << "\n";
               anomalies.fetch_add(1, std::memory_order_relaxed);
@@ -397,7 +397,7 @@ int main(int argc, char *argv[]) {
   // Test 11: Cap'n Proto Chunked Streaming Verification
   // -------------------------------------------------------------
   std::cout << "[Step 12] 验证 Cap'n Proto 跨进程流式分片传输 (256KB Chunk Streaming)...\n";
-  std::string stream_doc_path = (std::filesystem::temp_directory_path() / "soeasy_test_stream_chunk.txt").string();
+  std::string stream_doc_path = (std::filesystem::temp_directory_path() / "snowrevery_test_stream_chunk.txt").string();
   std::string stream_content;
   stream_content.reserve(700 * 1024);
   for (int i = 0; i < 15000; ++i) {
@@ -405,13 +405,13 @@ int main(int argc, char *argv[]) {
   }
   WriteFile(stream_doc_path, stream_content);
 
-  soeasy::service::WorkerGuard stream_guard;
+  snowrevery::service::WorkerGuard stream_guard;
   stream_guard.Init(worker_bin, 1, 3000);
 
-  soeasy::service::ParseTask stream_task{9901, stream_doc_path, "txt", 1};
-  soeasy::service::ParseTaskResult stream_res;
+  snowrevery::service::ParseTask stream_task{9901, stream_doc_path, "txt", 1};
+  snowrevery::service::ParseTaskResult stream_res;
   stream_guard.ExecuteTask(stream_task, &stream_res);
-  assert(stream_res.status == soeasy::service::TaskStatus::kSuccess);
+  assert(stream_res.status == snowrevery::service::TaskStatus::kSuccess);
   assert(stream_res.extracted_text == stream_content);
   assert(stream_res.stream_chunk_count > 1);
   stream_guard.Shutdown();
@@ -425,11 +425,12 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "[Step 13] 验证 Worker 任务完成点内存水位检测与持续高压下即时回收...\n";
   {
-    const std::string mem_doc_path = (std::filesystem::temp_directory_path() / "soeasy_test_mem_recycle.txt").string();
+    const std::string mem_doc_path =
+        (std::filesystem::temp_directory_path() / "snowrevery_test_mem_recycle.txt").string();
     const std::string mem_token = "Step13MemoryRecycleVerificationToken";
     WriteFile(mem_doc_path, mem_token + "\n");
 
-    soeasy::service::WorkerGuard mem_guard;
+    snowrevery::service::WorkerGuard mem_guard;
     if (!mem_guard.Init(worker_bin, /*worker_count=*/1, /*timeout_ms=*/5000)) {
       std::cerr << "[-] mem_guard Init failed!\n";
       std::remove(mem_doc_path.c_str());
@@ -442,10 +443,10 @@ int main(int argc, char *argv[]) {
     mem_guard.set_memory_check_interval_tasks(1);
 
     for (uint64_t i = 1; i <= 3; ++i) {
-      soeasy::service::ParseTask mtask{9950 + static_cast<int64_t>(i), mem_doc_path, "txt", 1};
-      soeasy::service::ParseTaskResult mres;
+      snowrevery::service::ParseTask mtask{9950 + static_cast<int64_t>(i), mem_doc_path, "txt", 1};
+      snowrevery::service::ParseTaskResult mres;
       bool ok = mem_guard.ExecuteTask(mtask, &mres);
-      if (!ok || mres.status != soeasy::service::TaskStatus::kSuccess ||
+      if (!ok || mres.status != snowrevery::service::TaskStatus::kSuccess ||
           mres.extracted_text.find(mem_token) == std::string::npos || mem_guard.memory_recycle_count() != i ||
           mem_guard.active_worker_count() != 0) {
         std::cerr << "[-] Case A failed at iter " << i << ": ok=" << ok
@@ -461,14 +462,14 @@ int main(int argc, char *argv[]) {
               << mem_guard.memory_recycle_count() << "\n";
 
     // Case B: Healthy worker under default 256 MiB threshold is reused without spurious recycling.
-    mem_guard.set_max_memory_bytes(soeasy::service::WorkerGuard::kDefaultMaxMemoryBytes);
+    mem_guard.set_max_memory_bytes(snowrevery::service::WorkerGuard::kDefaultMaxMemoryBytes);
     mem_guard.set_memory_check_interval_tasks(2);
     const uint64_t before_recycles = mem_guard.memory_recycle_count();
     for (int i = 0; i < 4; ++i) {
-      soeasy::service::ParseTask mtask{9960 + i, mem_doc_path, "txt", 1};
-      soeasy::service::ParseTaskResult mres;
+      snowrevery::service::ParseTask mtask{9960 + i, mem_doc_path, "txt", 1};
+      snowrevery::service::ParseTaskResult mres;
       bool ok = mem_guard.ExecuteTask(mtask, &mres);
-      if (!ok || mres.status != soeasy::service::TaskStatus::kSuccess ||
+      if (!ok || mres.status != snowrevery::service::TaskStatus::kSuccess ||
           mres.extracted_text.find(mem_token) == std::string::npos) {
         std::cerr << "[-] Case B task failed at iter " << i << "\n";
         mem_guard.Shutdown();

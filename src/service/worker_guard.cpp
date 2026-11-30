@@ -17,7 +17,7 @@
 #include "common/logger.h"
 #include "service/worker_rpc_channel.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 namespace {
@@ -97,7 +97,9 @@ bool WorkerGuard::Init(const std::string &worker_bin_path, size_t worker_count, 
   ShutdownLocked();
 
 #ifndef _WIN32
-  signal(SIGPIPE, SIG_IGN);
+  if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+    LOG_WARN("[WorkerGuard] Failed to ignore SIGPIPE");
+  }
 #endif
 
   if (worker_count == 0) {
@@ -107,7 +109,7 @@ bool WorkerGuard::Init(const std::string &worker_bin_path, size_t worker_count, 
   std::string resolved_bin = ResolveWorkerBinary(worker_bin_path);
   if (resolved_bin.empty()) {
     LOG_ERROR(
-        "[WorkerGuard] Failed to locate soeasy-worker binary (hint: '{}'). Multithreaded in-process fork is "
+        "[WorkerGuard] Failed to locate snowrevery-worker binary (hint: '{}'). Multithreaded in-process fork is "
         "prohibited.",
         worker_bin_path);
     return false;
@@ -619,7 +621,7 @@ bool WorkerGuard::ExecuteTask(const ParseTask &task, ParseTaskResult *out_result
 
       const size_t max_mem = max_memory_bytes_.load(std::memory_order_relaxed);
       const size_t check_interval = memory_check_interval_tasks_.load(std::memory_order_relaxed);
-      const bool heavy_task = (out_result->extracted_bytes >= 64 * 1024 || elapsed_ms >= 50.0);
+      const bool heavy_task = (out_result->extracted_bytes >= 64ULL * 1024ULL || elapsed_ms >= 50.0);
       bool recycled = false;
       if (max_mem > 0 && worker.pid > 0 && (heavy_task || worker.tasks_since_mem_check >= check_interval)) {
         worker.tasks_since_mem_check = 0;
@@ -1029,4 +1031,4 @@ void WorkerGuard::SetLoggingOptions(const std::string &level, bool enable_consol
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

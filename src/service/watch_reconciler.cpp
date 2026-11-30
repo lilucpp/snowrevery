@@ -1,9 +1,9 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "service/watch_reconciler.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 void WatchReconciler::EnableBuffering(bool clear_existing) {
@@ -83,4 +83,4 @@ void WatchReconciler::ForceDisableBuffering() {
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

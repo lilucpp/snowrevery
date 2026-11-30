@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "service/file_crawler.h"
@@ -18,7 +18,7 @@
 #include "common/logger.h"
 #include "service/path_filter_policy.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 namespace {
@@ -185,7 +185,7 @@ ScanCandidatesResult FileCrawler::CollectCandidates(const std::vector<std::strin
 
 void FileCrawler::WalkDirectory(
     const std::string &dir_path, const IndexConfig &config, const std::atomic<bool> &cancel_signal,
-    std::function<void(const std::string &file_path, uint64_t file_size, int64_t mtime)> on_file) {
+    const std::function<void(const std::string &file_path, uint64_t file_size, int64_t mtime)> &on_file) {
   if (dir_path.empty() || config.IsDirectoryExcluded(dir_path)) {
     return;
   }
@@ -252,4 +252,4 @@ void FileCrawler::WalkDirectory(
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

@@ -24,7 +24,7 @@
 #include "gui/index_progress_dialog.h"
 #include "gui/parse_issues_dialog.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 namespace {
@@ -1128,4 +1128,4 @@ void MainWindow::OnIndexFinished(int task_type, int total_indexed, bool cancelle
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

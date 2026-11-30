@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "worker/ocr/ppocr_v6_engine.h"
@@ -18,7 +18,7 @@
 #include "common/system_env.h"
 #include "worker/ocr/image_filter.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 namespace ocr {
 
@@ -130,8 +130,8 @@ cv::Size PPOCRv6Engine::DetResize(cv::Mat &img, int limit_side_len, int max_side
     }
   }
 
-  int new_w = static_cast<int>(std::round(w * ratio));
-  int new_h = static_cast<int>(std::round(h * ratio));
+  int new_w = static_cast<int>(std::round(static_cast<float>(w) * ratio));
+  int new_h = static_cast<int>(std::round(static_cast<float>(h) * ratio));
   // Align input dimensions to nearest multiple of 32 required by DBNet backbone.
   new_w = (std::max)(static_cast<int>(std::round(static_cast<double>(new_w) / align)) * align, align);
   new_h = (std::max)(static_cast<int>(std::round(static_cast<double>(new_h) / align)) * align, align);
@@ -158,11 +158,13 @@ std::vector<float> PPOCRv6Engine::DetPreprocess(const cv::Mat &img_bgr) {
   cv::split(rgb, channels);
   for (int c = 0; c < 3; ++c) channels[c] = (channels[c] - mean[c]) / std[c];
 
-  int h = channels[0].rows, w = channels[0].cols;
-  std::vector<float> data(3 * h * w);
-  for (int c = 0; c < 3; ++c)
-    for (int y = 0; y < h; ++y)
-      for (int x = 0; x < w; ++x) data[c * h * w + y * w + x] = channels[c].at<float>(y, x);
+  const size_t h = static_cast<size_t>(channels[0].rows);
+  const size_t w = static_cast<size_t>(channels[0].cols);
+  std::vector<float> data(size_t{3} * h * w);
+  for (size_t c = 0; c < 3; ++c)
+    for (size_t y = 0; y < h; ++y)
+      for (size_t x = 0; x < w; ++x)
+        data[c * h * w + y * w + x] = channels[c].at<float>(static_cast<int>(y), static_cast<int>(x));
   return data;
 }
 
@@ -201,18 +203,21 @@ std::vector<float> PPOCRv6Engine::RecPreprocess(const cv::Mat &crop_bgr, int tar
   int h = crop_bgr.rows, w = crop_bgr.cols;
   float wh_ratio = float(w) / float(h);
   float max_wh_ratio = (std::max)(float(target_w) / float(target_h), wh_ratio);
-  int img_w = int(target_h * max_wh_ratio);
+  int img_w = static_cast<int>(static_cast<float>(target_h) * max_wh_ratio);
   if (img_w > max_img_w) img_w = max_img_w;
 
-  int resized_w = (std::min)(int(std::ceil(target_h * wh_ratio)), img_w);
+  int resized_w = (std::min)(static_cast<int>(std::ceil(static_cast<float>(target_h) * wh_ratio)), img_w);
   cv::Mat img;
   cv::resize(crop_bgr, img, cv::Size(resized_w, target_h));
 
-  std::vector<float> data(3 * target_h * img_w, 0.f);
-  for (int c = 0; c < 3; ++c)
+  const size_t th = static_cast<size_t>(target_h);
+  const size_t iw = static_cast<size_t>(img_w);
+  std::vector<float> data(size_t{3} * th * iw, 0.f);
+  for (size_t c = 0; c < 3; ++c)
     for (int y = 0; y < target_h; ++y)
       for (int x = 0; x < resized_w; ++x)
-        data[c * target_h * img_w + y * img_w + x] = (img.at<cv::Vec3b>(y, x)[c] / 255.0f - 0.5f) / 0.5f;
+        data[c * th * iw + static_cast<size_t>(y) * iw + static_cast<size_t>(x)] =
+            (static_cast<float>(img.at<cv::Vec3b>(y, x)[static_cast<int>(c)]) / 255.0f - 0.5f) / 0.5f;
   return data;
 }
 
@@ -224,11 +229,12 @@ std::string PPOCRv6Engine::CtcDecode(const float *logits, int T, int C, const st
   int conf_cnt = 0;
 
   for (int t = 0; t < T; ++t) {
+    const size_t row_off = static_cast<size_t>(t) * static_cast<size_t>(C);
     int max_c = 0;
-    float max_v = logits[t * C];
+    float max_v = logits[row_off];
     for (int c = 1; c < C; ++c) {
-      if (logits[t * C + c] > max_v) {
-        max_v = logits[t * C + c];
+      if (logits[row_off + static_cast<size_t>(c)] > max_v) {
+        max_v = logits[row_off + static_cast<size_t>(c)];
         max_c = c;
       }
     }
@@ -244,7 +250,7 @@ std::string PPOCRv6Engine::CtcDecode(const float *logits, int T, int C, const st
     conf_cnt++;
     prev = max_c;
   }
-  if (out_conf) *out_conf = (conf_cnt > 0) ? (conf_sum / conf_cnt) : 0.0f;
+  if (out_conf) *out_conf = (conf_cnt > 0) ? (conf_sum / static_cast<float>(conf_cnt)) : 0.0f;
   return result;
 }
 
@@ -320,7 +326,7 @@ std::vector<OcrBox> PPOCRv6Engine::DetectTextBoxes(const cv::Mat &norm_bgr, cons
           }
         }
       }
-      if (count > 0) score = sum / count;
+      if (count > 0) score = sum / static_cast<float>(count);
     }
     if (score < config_.det_box_thresh) continue;
 
@@ -442,12 +448,13 @@ OcrResult PPOCRv6Engine::Recognize(const cv::Mat &bgr_image) {
       const auto &b = boxes[bi];
       cv::Mat crop = GetRotateCrop(norm_bgr, b.points);
       if (crop.empty()) continue;
-      if (crop.rows > crop.cols * 1.5f) {
+      if (static_cast<float>(crop.rows) > static_cast<float>(crop.cols) * 1.5f) {
         cv::rotate(crop, crop, cv::ROTATE_90_CLOCKWISE);
       }
 
       int target_h = 48;
-      int target_w = (std::max)(320, int(crop.cols * (float(target_h) / crop.rows)));
+      int target_w = (std::max)(320, static_cast<int>(static_cast<float>(crop.cols) *
+                                                      (static_cast<float>(target_h) / static_cast<float>(crop.rows))));
       auto rec_in = RecPreprocess(crop, target_h, target_w);
       int cur_w = (int)rec_in.size() / (3 * target_h);
       std::vector<int64_t> rec_shape = {1, 3, target_h, cur_w};
@@ -497,4 +504,4 @@ OcrResult PPOCRv6Engine::Recognize(const cv::Mat &bgr_image) {
 
 }  // namespace ocr
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery

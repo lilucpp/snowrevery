@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_WORKER_L1_TEXT_PARSER_H_
-#define SOEASY_SRC_WORKER_L1_TEXT_PARSER_H_
+#ifndef SNOWREVERY_SRC_WORKER_L1_TEXT_PARSER_H_
+#define SNOWREVERY_SRC_WORKER_L1_TEXT_PARSER_H_
 
 #include <cstdint>
 #include <string>
@@ -7,7 +7,7 @@
 
 #include "worker/idocument_parser.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 
 class L1TextParser : public IDocumentParser {
@@ -66,6 +66,6 @@ class L1TextParser : public IDocumentParser {
 };
 
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_WORKER_L1_TEXT_PARSER_H_
+#endif  // SNOWREVERY_SRC_WORKER_L1_TEXT_PARSER_H_

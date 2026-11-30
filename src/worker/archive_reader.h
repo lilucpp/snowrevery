@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_WORKER_ARCHIVE_READER_H_
-#define SOEASY_SRC_WORKER_ARCHIVE_READER_H_
+#ifndef SNOWREVERY_SRC_WORKER_ARCHIVE_READER_H_
+#define SNOWREVERY_SRC_WORKER_ARCHIVE_READER_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +10,7 @@
 #include <string>
 #include <unordered_set>
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 
 enum class ArchiveItemEvent {
@@ -60,6 +60,6 @@ class ArchiveReader {
 };
 
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_WORKER_ARCHIVE_READER_H_
+#endif  // SNOWREVERY_SRC_WORKER_ARCHIVE_READER_H_

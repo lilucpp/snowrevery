@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_GUI_GUI_UTILS_H_
-#define SOEASY_SRC_GUI_GUI_UTILS_H_
+#ifndef SNOWREVERY_SRC_GUI_GUI_UTILS_H_
+#define SNOWREVERY_SRC_GUI_GUI_UTILS_H_
 
 #include <QDateTime>
 #include <QEvent>
@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <cstdint>
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 /**
@@ -137,6 +137,6 @@ class ElidedLabel : public QLabel {
 };
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_GUI_UTILS_H_
+#endif  // SNOWREVERY_SRC_GUI_GUI_UTILS_H_

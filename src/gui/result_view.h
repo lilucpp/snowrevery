@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_GUI_RESULT_VIEW_H_
-#define SOEASY_SRC_GUI_RESULT_VIEW_H_
+#ifndef SNOWREVERY_SRC_GUI_RESULT_VIEW_H_
+#define SNOWREVERY_SRC_GUI_RESULT_VIEW_H_
 
 #include <QHeaderView>
 #include <QMouseEvent>
@@ -19,7 +19,7 @@
 #include "gui/search_table_model.h"
 #include "service/isearch_coordinator.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 /**
@@ -98,6 +98,6 @@ class ResultView : public QTableView {
 };
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_RESULT_VIEW_H_
+#endif  // SNOWREVERY_SRC_GUI_RESULT_VIEW_H_

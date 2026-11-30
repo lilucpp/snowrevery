@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "storage/reader_connection_pool.h"
@@ -9,7 +9,7 @@
 #include "sqlite3mc_amalgamation.h"
 #include "storage/fts5_jieba_tokenizer.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace storage {
 
 ReaderConnectionPool::~ReaderConnectionPool() {
@@ -255,4 +255,4 @@ std::string ReaderConnectionPool::GetLastError() const {
 }
 
 }  // namespace storage
-}  // namespace soeasy
+}  // namespace snowrevery

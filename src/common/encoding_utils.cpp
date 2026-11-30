@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "common/encoding_utils.h"
@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 #include "utf8.h"
@@ -14,7 +15,7 @@
 #include <windows.h>
 #endif
 
-namespace soeasy {
+namespace snowrevery {
 namespace common {
 
 std::string EncodingUtils::ToUtf8(const std::string &input) {
@@ -194,9 +195,12 @@ bool EncodingUtils::ReadFileBinary(const std::string &utf8_path, std::string *ou
   }
 
   if (max_bytes > 0) {
-    out_data->resize(max_bytes);
-    ifs.read(&(*out_data)[0], max_bytes);
-    out_data->resize(ifs.gcount());
+    const size_t clamped_bytes =
+        std::min<size_t>(max_bytes, static_cast<size_t>(std::numeric_limits<std::streamsize>::max()));
+    out_data->resize(clamped_bytes);
+    ifs.read(&(*out_data)[0], static_cast<std::streamsize>(clamped_bytes));
+    const std::streamsize read_bytes = ifs.gcount();
+    out_data->resize(read_bytes > 0 ? static_cast<size_t>(read_bytes) : 0);
   } else {
     out_data->assign((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
   }
@@ -204,4 +208,4 @@ bool EncodingUtils::ReadFileBinary(const std::string &utf8_path, std::string *ou
 }
 
 }  // namespace common
-}  // namespace soeasy
+}  // namespace snowrevery

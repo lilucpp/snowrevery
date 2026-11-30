@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "worker/l3_image_parser.h"
@@ -18,7 +18,7 @@
 #include "common/system_env.h"
 #include "worker/ocr/ocr_engine_factory.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 
 L3ImageParser::L3ImageParser(ocr::OcrMode mode, const std::string &models_dir)
@@ -281,4 +281,4 @@ bool L3ImageParser::ParseStream(std::istream &stream, const ParseContext &ctx, E
 }
 
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery

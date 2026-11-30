@@ -19,9 +19,9 @@ void RedirectStdinToNull(const char *null_device) {
 }  // namespace
 
 int main(int argc, char *argv[]) {
-  soeasy::common::SystemEnv::ConfigureAllocator(2);
+  snowrevery::common::SystemEnv::ConfigureAllocator(2);
   std::string rpc_addr;
-  std::string log_file = "logs/soeasy_worker.log";
+  std::string log_file = "logs/snowrevery_worker.log";
   std::string log_level_str = "info";
   bool enable_console = false;
   bool enable_sync = false;
@@ -63,21 +63,21 @@ int main(int argc, char *argv[]) {
     }
   }
 
-  auto level = soeasy::common::Logger::ParseLevel(log_level_str);
-  soeasy::common::Logger::Init(log_file, 10 * 1024 * 1024, 3, enable_console, level);
-  soeasy::common::Logger::SetSyncMode(enable_sync);
+  auto level = snowrevery::common::Logger::ParseLevel(log_level_str);
+  snowrevery::common::Logger::Init(log_file, 10ULL * 1024ULL * 1024ULL, 3, enable_console, level);
+  snowrevery::common::Logger::SetSyncMode(enable_sync);
 
   // Optimize worker process file descriptor limits for heavy concurrent parsing
-  soeasy::common::SystemEnv::OptimizeProcessFileLimits();
+  snowrevery::common::SystemEnv::OptimizeProcessFileLimits();
 
   // Configure DocToText logging, embedded file extraction, and embedded image OCR in this worker process
-  soeasy::worker::L2OfficeParser::SetLogging(doctotext_logging, doctotext_log_path);
-  soeasy::worker::L2OfficeParser::SetParseEmbeddedFiles(parse_embedded_files);
-  soeasy::worker::L2OfficeParser::SetEmbeddedImageOcr(embedded_image_ocr);
+  snowrevery::worker::L2OfficeParser::SetLogging(doctotext_logging, doctotext_log_path);
+  snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(parse_embedded_files);
+  snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(embedded_image_ocr);
 
   if (rpc_addr.empty()) {
     LOG_ERROR("[Worker Main] Missing --rpc-addr");
-    std::cerr << "Usage: soeasy-worker --rpc-addr=<host:port>\n";
+    std::cerr << "Usage: snowrevery-worker --rpc-addr=<host:port>\n";
     return 1;
   }
 
@@ -88,7 +88,7 @@ int main(int argc, char *argv[]) {
 #endif
 
   LOG_INFO("[Worker Main] Connecting RunWorkerLoop to {}", rpc_addr);
-  int ret = soeasy::worker::RunWorkerLoop(rpc_addr);
+  int ret = snowrevery::worker::RunWorkerLoop(rpc_addr);
   LOG_INFO("[Worker Main] RunWorkerLoop returned {}", ret);
   return ret;
 }

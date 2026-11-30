@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/settings/extensions_tab.h"
@@ -11,7 +11,7 @@
 #include "gui/i18n.h"
 #include "service/index_config.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 ExtensionsTab::ExtensionsTab(QWidget *parent) : ISettingsTab(parent) {
@@ -162,13 +162,8 @@ void ExtensionsTab::PopulateFromConfig(const service::IndexConfig &config) {
       std::string ext = fmt_item->data(0, Qt::UserRole).toString().toStdString();
       recognized_presets.insert(ext);
 
-      if (fmt_item->isDisabled()) {
-        fmt_item->setCheckState(0, Qt::Unchecked);
-      } else if (supported_exts.count(ext) > 0) {
-        fmt_item->setCheckState(0, Qt::Checked);
-      } else {
-        fmt_item->setCheckState(0, Qt::Unchecked);
-      }
+      const bool checked = (!fmt_item->isDisabled() && supported_exts.count(ext) > 0);
+      fmt_item->setCheckState(0, checked ? Qt::Checked : Qt::Unchecked);
     }
   }
 
@@ -376,4 +371,4 @@ void ExtensionsTab::OnRemoveCustomExtension() {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

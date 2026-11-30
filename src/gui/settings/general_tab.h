@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_GUI_SETTINGS_GENERAL_TAB_H_
-#define SOEASY_SRC_GUI_SETTINGS_GENERAL_TAB_H_
+#ifndef SNOWREVERY_SRC_GUI_SETTINGS_GENERAL_TAB_H_
+#define SNOWREVERY_SRC_GUI_SETTINGS_GENERAL_TAB_H_
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -14,7 +14,7 @@
 
 #include "gui/settings/isettings_tab.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 /**
@@ -66,6 +66,6 @@ class GeneralTab : public ISettingsTab {
 };
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_SETTINGS_GENERAL_TAB_H_
+#endif  // SNOWREVERY_SRC_GUI_SETTINGS_GENERAL_TAB_H_

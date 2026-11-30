@@ -1,6 +1,17 @@
 # Changelog
 
-All notable changes to SoEasy are documented in this file.
+All notable changes to Snowrevery (formerly SoEasy) are documented in this file.
+
+## [v0.5.0] - 2026-11-30 (Codename: "Wonderland")
+
+### Rebranding & Release Naming
+- **Project Rename (`SoEasy` -> `Snowrevery`)**: Performed a clean-break rename across CMake targets, executables (`snowrevery-gui`, `snowrevery-cli`, `snowrevery-worker`), Cap'n Proto IPC schema (`schema/snowrevery_ipc.capnp` / `snowrevery::ipc`), packaging scripts, NSIS/Debian installers, documentation, and C++ namespaces/macros.
+- **Release Codename Series**: Adopted Bandari's official studio album sequence for release codenames, starting with `v0.5.0 "Wonderland"`.
+- **Discoverability & Pages SEO**: Added `SoftwareApplication` JSON-LD, Open Graph metadata, canonical URL, `docs/robots.txt`, and `docs/sitemap.xml` to `docs/index.html`.
+
+### CI & Static Analysis Hardening
+- **Windows CI Prebuilt Env Fallback**: Updated `.github/workflows/build*.yml` to try `snowrevery-win64-msys2-env.tar.zst` first and fall back to `soeasy-win64-msys2-env.tar.zst` under `win-env-v1`.
+- **Static Quality Cleanup**: Resolved all 80 `clang-tidy` `WarningsAsErrors` diagnostics across `src/` (narrowing conversions, multiplication widening, thread-safe errno formatting, `std::optional` checks, branch clones, Cap'n Proto macro semicolons, empty catch logging, and static-init guards) as well as `ast-grep` (`subprocess.h` in archive tests) and `gitleaks-privacy` test path findings.
 
 ## [v0.4.6] - 2026-11-26
 

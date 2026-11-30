@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://lilucpp.github.io/snowrevery/sitemap.xml

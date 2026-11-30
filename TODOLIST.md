@@ -1,4 +1,4 @@
-# SoEasy 需求特性跟踪与优先级排期矩阵 (RTM & Backlog)
+# Snowrevery 需求特性跟踪与优先级排期矩阵 (RTM & Backlog)
 
 > **文档版本**: v1.2.0  
 > **设计方法**: Karl Wiegers 分析型需求优先级模型与 Gherkin 验收准则体系  
@@ -15,7 +15,7 @@
 | **FEAT-002** | **设置界面提供“自定义分词词典”可视化管理** | 6 | 4 | 4 | 2 | **2.6** | **P1 (中高)** | 已完成 (已验证) |
 | **FEAT-006** | **数据库密钥硬件绑定与一机一密零感知自动化** | 8 | 5 | 3 | 2 | **3.6** | **P1 (高优)** | 已完成 (已验证) |
 | **FEAT-007** | **引入 SQLiteCpp 现代 C++ 包装库重构底层 SQLite3 裸 C 接口** | 7 | 4 | 5 | 3 | **2.3** | **P1 (中高)** | 已完成 (已验证) |
-| **FEAT-008** | **独立 Headless 命令行工具 (soeasy-cli) 与 Unix 流支持** | 8 | 6 | 4 | 2 | **3.7** | **P1 (高优)** | 已完成 (已验证) |
+| **FEAT-008** | **独立 Headless 命令行工具 (snowrevery-cli) 与 Unix 流支持** | 8 | 6 | 4 | 2 | **3.7** | **P1 (高优)** | 已完成 (已验证) |
 | **FEAT-009** | **Cap'n Proto 256KB 流式分片传输与零磁盘 Spill 现代化 IPC** | 8 | 7 | 4 | 3 | **3.3** | **P1 (高优)** | 已完成 (已验证) |
 | **FEAT-010** | **IStorageEngine 角色接口隔离 (ISP) 与 O(1) 冷启动流式游标** | 8 | 6 | 3 | 2 | **4.4** | **P0 (极高)** | 已完成 (已验证) |
 | **FEAT-011** | **IndexOrchestrator 上帝类领域解耦与挂载死循环防护** | 7 | 6 | 4 | 3 | **2.9** | **P1 (中高)** | 已完成 (已验证) |
@@ -92,7 +92,7 @@
 ### [FEAT-004] 压缩包格式（zip, tar, rar, 7z, gz, bz2, xz, lzma 等）零落盘递归流式检索
 * **需求层级**：深层功能扩展需求 (Extended Capability)
 * **业务背景与架构决策 (实测驱动)**：
-  * `doctotext` 保持纯正的单文档格式解析职责（不内置解包逻辑），压缩包流式递归解包由上层 SoEasy 编排层通过静态链接的 `libarchive 3.8.11`（预编译归档 `third-party-v1`）实现；
+  * `doctotext` 保持纯正的单文档格式解析职责（不内置解包逻辑），压缩包流式递归解包由上层 Snowrevery 编排层通过静态链接的 `libarchive 3.8.11`（预编译归档 `third-party-v1`）实现；
   * 采用 **1 槽位独立 Unpacker 进程 + `worker_count` 大小 Parser 进程池** 物理隔离架构：Unpacker 专责流式解压与多层级嵌套递归（最大深度 6），不占用原有解析池并发槽位，且按心跳保活无整包体积上限；叶子条目通过有界背压队列经 `beginBufferParse` / `BufferParseSession` 分片 RPC 分发至解析池并执行单文件 `max_file_size` 与 60s/180s 超时熔断；单条目崩溃/超限/加密仅隔离记录该条目，绝不中断同包后续文件解析；
   * 存储层复用 `files.parent_id` + 新增 `archive_containers` 关联表、`NameIndex` 前缀压缩路径免冗余，详细架构见 [`docs/tech/archive_architecture.md`](docs/tech/archive_architecture.md)。
 * **关联模块**：`src/worker/archive_reader.cpp`, `src/worker/worker_loop.cpp`, `src/service/worker_guard.cpp`, `src/service/index_orchestrator.cpp`, `src/storage/storage_engine.cpp`, `src/gui/`
@@ -124,14 +124,14 @@
 * **验收准则 (Acceptance Criteria - Gherkin)**：
   ```gherkin
   Scenario: 首次启动自动生成本机专属高熵加密密钥
-    Given 全新安装的 SoEasy 运行环境
+    Given 全新安装的 Snowrevery 运行环境
     When 系统启动并调用 MachineKeyProvider::GetOrCreateDatabaseKey()
     Then 系统读取本机 /etc/machine-id 密封生成 256 位高熵 DEK
     And 密钥信封落盘为 .db_envelope.key 并设置权限为 chmod 0600
     And 底层数据库以该专属高熵密钥成功创建，物理明文泄露率为 0
 
   Scenario: 机器脱机窃取防御
-    Given 攻击者从目标机器窃取了 soeasy_index.db 与 .db_envelope.key
+    Given 攻击者从目标机器窃取了 snowrevery_index.db 与 .db_envelope.key
     When 攻击者在另一台不同 machine-id 的机器上尝试启动解密
     Then 信封校验 MAC 失败，系统拒绝解封 DEK
     And 攻击者无法读取数据库内容，提示 file is not a database
@@ -221,7 +221,7 @@
   - **存量旧库无感平滑迁移**：启动时智能探测，若检测到存量静态口令数据库，后台自动执行 `sqlite3_rekey` 静默升级至本机高熵密钥；
   - **全量测试验收**：新增 6 项针对性 GoogleTest（包含机器码稳定性、首创权限 0600、幂等读取、外机入侵防御、存储引擎集成、旧库迁移），全工程 65 项自动化测试 100% 通过。（由 `tests/test_machine_key_provider_gtest.cpp` 验证闭环）
 - [x] **[MILE-010] 系统架构演进与 Unix 设计哲学重构 (FEAT-008 ~ FEAT-011)**：
-  - **Headless 原生命令行工具 (soeasy-cli)**：纯标准库构建，零 Qt 依赖，严格分离 stdout 与 stderr，支持 `search`、`stats`、`index` 指令与 `--json`、`--snippet`、`-v` 选项，遵循 Unix 管道拼装原则；
+  - **Headless 原生命令行工具 (snowrevery-cli)**：纯标准库构建，零 Qt 依赖，严格分离 stdout 与 stderr，支持 `search`、`stats`、`index` 指令与 `--json`、`--snippet`、`-v` 选项，遵循 Unix 管道拼装原则；
   - **Cap'n Proto 256KB 分片流传输 (TextStreamReceiver)**：彻底消除大文件磁盘临时 Spill 文件与跨进程内存双重拷贝，支持高并发崩溃自愈与 Worker Stdio 环形缓冲排障；
   - **接口隔离原则 (ISP) 与 CQRS 读写分离**：`IStorageEngine` 彻底拆解为 `IDocumentSearchReader`（读）、`IDocumentIndexWriter`（写）与 `IStorageMaintenance`（维护），收敛角色权限；
   - **O(1) 冷启动流式游标**：`ForEachFileMetadata` 单步游标直接驱动内存 `NameIndex`，消除 $O(N)$ 堆内存尖峰，首屏初始化耗时降低 **55.5%**（从 254ms 降至 113ms）；

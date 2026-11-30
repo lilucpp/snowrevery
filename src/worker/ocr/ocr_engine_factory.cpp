@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "worker/ocr/ocr_engine_factory.h"
@@ -9,7 +9,7 @@
 #include "common/logger.h"
 #include "worker/ocr/ppocr_v6_engine.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 namespace ocr {
 
@@ -41,8 +41,8 @@ std::unique_ptr<IOcrEngine> OcrEngineFactory::CreateDefaultEngine(const std::str
   candidate_dirs.push_back("./models/ppocr_v6");
   candidate_dirs.push_back("../models/ppocr_v6");
   candidate_dirs.push_back("../../models/ppocr_v6");
-  candidate_dirs.push_back("/usr/local/share/soeasy/models/ppocr_v6");
-  candidate_dirs.push_back("/usr/share/soeasy/models/ppocr_v6");
+  candidate_dirs.push_back("/usr/local/share/snowrevery/models/ppocr_v6");
+  candidate_dirs.push_back("/usr/share/snowrevery/models/ppocr_v6");
 
   std::string found_dir;
   for (const auto &dir : candidate_dirs) {
@@ -78,4 +78,4 @@ std::unique_ptr<IOcrEngine> OcrEngineFactory::CreateDefaultEngine(const std::str
 
 }  // namespace ocr
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery

@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_STORAGE_ISTORAGE_READER_H_
-#define SOEASY_SRC_STORAGE_ISTORAGE_READER_H_
+#ifndef SNOWREVERY_SRC_STORAGE_ISTORAGE_READER_H_
+#define SNOWREVERY_SRC_STORAGE_ISTORAGE_READER_H_
 
 #include <cstdint>
 #include <functional>
@@ -16,7 +16,7 @@
 
 struct sqlite3;
 
-namespace soeasy {
+namespace snowrevery {
 namespace storage {
 
 struct SearchResultItem {
@@ -158,6 +158,6 @@ class IDocumentSearchReader {
 };
 
 }  // namespace storage
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_STORAGE_ISTORAGE_READER_H_
+#endif  // SNOWREVERY_SRC_STORAGE_ISTORAGE_READER_H_

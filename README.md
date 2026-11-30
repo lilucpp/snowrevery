@@ -1,4 +1,4 @@
-# SoEasy
+# Snowrevery
 
 > Make every file searchable on your desktop.
 
@@ -6,10 +6,10 @@
 
 ---
 
-SoEasy is an offline desktop full-text search tool focused on office documents (Word, Excel, PowerPoint, WPS, ODF, iWork, PDF, and scanned images) and compressed archives, while also supporting plain text and source code. It builds a local encrypted index and provides both a desktop GUI and a command-line interface.
+Snowrevery is an offline desktop full-text search tool focused on office documents (Word, Excel, PowerPoint, WPS, ODF, iWork, PDF, and scanned images) and compressed archives, while also supporting plain text and source code. It builds a local encrypted index and provides both a desktop GUI and a command-line interface.
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="SoEasy Desktop Search Interface" width="880">
+  <img src="docs/screenshot.png" alt="Snowrevery Desktop Search Interface" width="880">
 </p>
 
 ---
@@ -25,11 +25,11 @@ Detailed design rationale and source module locations are documented in [Technic
 ```mermaid
 flowchart TD
     subgraph Client ["Presentation"]
-        GUI["soeasy-gui"]
-        CLI["soeasy-cli"]
+        GUI["snowrevery-gui"]
+        CLI["snowrevery-cli"]
     end
 
-    subgraph Service ["soeasy-service"]
+    subgraph Service ["snowrevery-service"]
         Pipeline["IndexPipeline"]
         Search["SearchCoordinator & NameIndex"]
         Orch["IndexOrchestrator & ArchiveIndexRunner"]
@@ -44,12 +44,12 @@ flowchart TD
         Orch --> Queue
     end
 
-    subgraph Worker ["soeasy-worker"]
+    subgraph Worker ["snowrevery-worker"]
         Parser["ParserRouter (L1 / L2 / L3 OCR)"]
         Archive["ArchiveReader (LibArchive)"]
     end
 
-    subgraph Storage ["soeasy-storage & common"]
+    subgraph Storage ["snowrevery-storage & common"]
         IStore["IStorageEngine"]
         Engine["StorageEngine (SQLite3MC + Zstd)"]
         Infra["ReaderConnectionPool | DAT+mmap | MachineKeyProvider"]
@@ -105,29 +105,29 @@ Search results and JSON output write to stdout; progress and diagnostics go to s
 
 ```bash
 # Full-text search
-soeasy-cli search "contract" --limit 10
+snowrevery-cli search "contract" --limit 10
 
 # Hybrid search with JSON output and text snippets
-soeasy-cli search "quarterly" --mode hybrid --json --snippet | jq '.results[0]'
+snowrevery-cli search "quarterly" --mode hybrid --json --snippet | jq '.results[0]'
 
 # Path prefix filter and pagination
-soeasy-cli search "summary" --path "/path/to/documents" --offset 10 --limit 20
+snowrevery-cli search "summary" --path "/path/to/documents" --offset 10 --limit 20
 
 # Show index statistics
-soeasy-cli stats --json
+snowrevery-cli stats --json
 
 # Add a directory to indexed folders and scan it
-soeasy-cli index /path/to/documents -v
+snowrevery-cli index /path/to/documents -v
 ```
 
 ---
 
 ## Installation
 
-Prebuilt packages for Linux (x86_64) and Windows 10/11 (x64) are published on [GitHub Releases](https://github.com/lilucpp/soeasy/releases), with release notes in [Changelog](CHANGELOG.md):
+Prebuilt packages for Linux (x86_64) and Windows 10/11 (x64) are published on [GitHub Releases](https://github.com/lilucpp/snowrevery/releases), with release notes in [Changelog](CHANGELOG.md):
 
-- **Ubuntu / Debian (x86_64)**: Download the [Debian package or portable archive](https://github.com/lilucpp/soeasy/releases/latest).
-- **Windows 10 / 11 (x64)**: Download the [setup installer or portable archive](https://github.com/lilucpp/soeasy/releases/latest) (Windows 7/8/8.1 are unsupported due to ONNX Runtime v1.20.0 requirements).
+- **Ubuntu / Debian (x86_64)**: Download the [Debian package or portable archive](https://github.com/lilucpp/snowrevery/releases/latest).
+- **Windows 10 / 11 (x64)**: Download the [setup installer or portable archive](https://github.com/lilucpp/snowrevery/releases/latest) (Windows 7/8/8.1 are unsupported due to ONNX Runtime v1.20.0 requirements).
 
 ---
 
@@ -191,7 +191,7 @@ ctest --test-dir build --output-on-failure
 
 ## Open Source Acknowledgments & License
 
-SoEasy builds on the following open-source projects and assets:
+Snowrevery builds on the following open-source projects and assets:
 
 - **UI & Typesetting**: [Qt](https://www.qt.io/), [libunibreak](https://github.com/adah1972/libunibreak), [Hyphen](https://github.com/hunspell/hyphen), [chenshuo/typeset](https://github.com/chenshuo/typeset), [WenYuanFonts](https://github.com/takushun-wu/WenYuanFonts), [LXGW WenKai Lite](https://github.com/lxgw/LxgwWenKai-Lite)
 - **Storage & Tokenization**: [SQLite3MultipleCiphers](https://github.com/utelle/SQLite3MultipleCiphers), [SQLiteCpp](https://github.com/SRombauts/SQLiteCpp), [Zstandard](https://github.com/facebook/zstd), [CppJieba](https://github.com/yanyiwu/cppjieba), [Darts-clone](https://github.com/s-yata/darts-clone)

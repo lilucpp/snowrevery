@@ -32,19 +32,20 @@ std::string ReadFileToString(const std::string &path) {
 
 int main(int argc, char *argv[]) {
   std::cout << "========================================================\n";
-  std::cout << "   SoEasy spdlog 日志记录与全量重建索引实证测试\n";
+  std::cout << "   Snowrevery spdlog 日志记录与全量重建索引实证测试\n";
   std::cout << "   - 单文件解析耗时与成功/失败记录\n";
   std::cout << "   - 滚动文件记录 (3 个文件, 每个 10MB)\n";
   std::cout << "   - 文件变动监控日志\n";
   std::cout << "   - 全盘索引清空与增量重建验证\n";
   std::cout << "========================================================\n\n";
 
-  const std::string test_dir = soeasy::test::GetTestTempPath("soeasy_log_rebuild_test").string();
+  const std::string test_dir = snowrevery::test::GetTestTempPath("snowrevery_log_rebuild_test").string();
   const std::string test_log =
-      (soeasy::test::GetTestTempPath("soeasy_log_rebuild_test") / "logs" / "test_rolling.log").string();
-  const std::string test_db = (soeasy::test::GetTestTempPath("soeasy_log_rebuild_test") / "test_index.db").string();
-  const std::string passphrase = "SoEasy_Log_Test_Passphrase_2026!";
-  const std::string dict_dir = soeasy::test::FindDictDir();
+      (snowrevery::test::GetTestTempPath("snowrevery_log_rebuild_test") / "logs" / "test_rolling.log").string();
+  const std::string test_db =
+      (snowrevery::test::GetTestTempPath("snowrevery_log_rebuild_test") / "test_index.db").string();
+  const std::string passphrase = "Snowrevery_Log_Test_Passphrase_2026!";
+  const std::string dict_dir = snowrevery::test::FindDictDir();
 
   std::error_code init_ec;
   std::filesystem::remove_all(test_dir, init_ec);
@@ -53,13 +54,13 @@ int main(int argc, char *argv[]) {
 
   // [Step 1] 初始化 spdlog 滚动日志器 (3个文件, 10MB/文件)
   std::cout << "[Step 1] 初始化 spdlog 滚动日志系统 (10MB x 3 files)...\n";
-  soeasy::common::Logger::Init(test_log, 10 * 1024 * 1024, 3, true);
+  snowrevery::common::Logger::Init(test_log, 10 * 1024 * 1024, 3, true);
   LOG_INFO(">>> [TEST] spdlog rotating logger successfully initialized <<<");
   std::cout << "  [+] 日志系统就绪! 目标文件: " << test_log << "\n\n";
 
   // [Step 2] 初始化后端存储引擎与 Worker 沙箱进程
   std::cout << "[Step 2] 初始化 SQLite3MC 加密存储与 Worker 解析沙箱...\n";
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
   if (!storage->Open(test_db, passphrase, dict_dir)) {
     std::cerr << "[-] StorageEngine failed to open: " << storage->GetLastError() << "\n";
     return 1;
@@ -67,20 +68,20 @@ int main(int argc, char *argv[]) {
 
   const std::string worker_log_dir = test_dir + "/logs";
   const std::string dt_base_log = worker_log_dir + "/doctotext.log";
-  auto worker_guard = std::make_shared<soeasy::service::WorkerGuard>();
+  auto worker_guard = std::make_shared<snowrevery::service::WorkerGuard>();
   worker_guard->SetLoggingOptions("info", false, false, true, dt_base_log, false, worker_log_dir);
-  std::string worker_bin = soeasy::test::FindWorkerBin();
+  std::string worker_bin = snowrevery::test::FindWorkerBin();
   if (!worker_guard->Init(worker_bin, 2, 8000)) {
     std::cerr << "[-] WorkerGuard failed to init\n";
     return 1;
   }
 
-  auto config = std::make_shared<soeasy::service::IndexConfig>();
+  auto config = std::make_shared<snowrevery::service::IndexConfig>();
   config->set_debounce_ms(100);
   config->set_doctotext_logging(true);
   config->set_doctotext_log_path(dt_base_log);
 
-  auto pipeline = std::make_shared<soeasy::service::IndexPipeline>(config, worker_guard, storage);
+  auto pipeline = std::make_shared<snowrevery::service::IndexPipeline>(config, worker_guard, storage);
   if (!pipeline->Init()) {
     std::cerr << "[-] IndexPipeline failed to init\n";
     return 1;
@@ -91,7 +92,7 @@ int main(int argc, char *argv[]) {
   std::cout << "[Step 3] 写入测试文档并验证单文件解析耗时与成功/失败日志...\n";
   std::string file1 = test_dir + "/docs/tech_report.txt";
   std::string file2 = test_dir + "/docs/quantum_ai.md";
-  WriteFile(file1, "SoEasy 深度检索系统技术报告：集成 spdlog 高性能滚动日志组件。");
+  WriteFile(file1, "Snowrevery 深度检索系统技术报告：集成 spdlog 高性能滚动日志组件。");
   WriteFile(file2, "量子计算与人工智能深度模型前沿技术分析方案。");
 
   // 添加目录并扫描
@@ -114,7 +115,7 @@ int main(int argc, char *argv[]) {
   WriteFile(file3, "动态生成的新文件，用于验证实时文件监控日志输出。");
 
   // 等待去抖动与自动索引
-  std::vector<soeasy::service::SearchResultItem> hits3;
+  std::vector<snowrevery::service::SearchResultItem> hits3;
   for (int retry = 0; retry < 40; ++retry) {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     hits3 = pipeline->SearchFulltext("动态生成", 10);
@@ -178,12 +179,11 @@ int main(int argc, char *argv[]) {
   pipeline.reset();
   worker_guard.reset();
   storage->Close();
-  soeasy::common::Logger::Shutdown();  // Flush and close log file
+  snowrevery::common::Logger::Shutdown();  // Flush and close log file
 
   assert(std::filesystem::exists(test_log) && "Log file must exist on disk");
-  if (!std::filesystem::exists(worker_log_dir + "/soeasy_worker_0.log") ||
-      !std::filesystem::exists(worker_log_dir + "/doctotext_worker_0.log") ||
-      std::filesystem::exists(dt_base_log)) {
+  if (!std::filesystem::exists(worker_log_dir + "/snowrevery_worker_0.log") ||
+      !std::filesystem::exists(worker_log_dir + "/doctotext_worker_0.log") || std::filesystem::exists(dt_base_log)) {
     std::cerr << "[-] Per-slot worker log isolation check failed in " << worker_log_dir << "\n";
     return 1;
   }

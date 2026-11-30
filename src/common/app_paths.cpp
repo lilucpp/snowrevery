@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "common/app_paths.h"
@@ -15,7 +15,7 @@
 
 #include "common/encoding_utils.h"
 
-namespace soeasy::common {
+namespace snowrevery::common {
 
 namespace fs = std::filesystem;
 
@@ -48,15 +48,15 @@ std::string AppPaths::ResolveAppDataDir() {
   } else if (const char *profile = ReadEnvVar("USERPROFILE"); profile != nullptr && *profile != '\0') {
     base_dir = EncodingUtils::PathFromUtf8(profile) / "AppData" / "Roaming";
   } else {
-    return ".soeasy";
+    return ".snowrevery";
   }
-  const fs::path gui_dir = base_dir / "SoEasy";
+  const fs::path gui_dir = base_dir / "Snowrevery";
   fs::path legacy_cli_dir;
   if (const char *local_appdata = ReadEnvVar("LOCALAPPDATA"); local_appdata != nullptr && *local_appdata != '\0') {
-    legacy_cli_dir = EncodingUtils::PathFromUtf8(local_appdata) / "soeasy";
+    legacy_cli_dir = EncodingUtils::PathFromUtf8(local_appdata) / "snowrevery";
   }
-  if (!ExistsNoThrow(gui_dir / "soeasy_index.db") && !ExistsNoThrow(gui_dir / "config.json") &&
-      !legacy_cli_dir.empty() && ExistsNoThrow(legacy_cli_dir / "soeasy_index.db")) {
+  if (!ExistsNoThrow(gui_dir / "snowrevery_index.db") && !ExistsNoThrow(gui_dir / "config.json") &&
+      !legacy_cli_dir.empty() && ExistsNoThrow(legacy_cli_dir / "snowrevery_index.db")) {
     return EncodingUtils::PathToUtf8(legacy_cli_dir);
   }
   return EncodingUtils::PathToUtf8(gui_dir);
@@ -68,12 +68,12 @@ std::string AppPaths::ResolveAppDataDir() {
   } else if (const char *home = ReadEnvVar("HOME"); home != nullptr && *home != '\0') {
     data_root = fs::path(home) / ".local" / "share";
   } else {
-    return ".soeasy";
+    return ".snowrevery";
   }
-  const fs::path gui_dir = data_root / "SoEasy";
-  const fs::path legacy_cli_dir = data_root / "soeasy";
-  if (!ExistsNoThrow(gui_dir / "soeasy_index.db") && !ExistsNoThrow(gui_dir / "config.json") &&
-      ExistsNoThrow(legacy_cli_dir / "soeasy_index.db")) {
+  const fs::path gui_dir = data_root / "Snowrevery";
+  const fs::path legacy_cli_dir = data_root / "snowrevery";
+  if (!ExistsNoThrow(gui_dir / "snowrevery_index.db") && !ExistsNoThrow(gui_dir / "config.json") &&
+      ExistsNoThrow(legacy_cli_dir / "snowrevery_index.db")) {
     return legacy_cli_dir.string();
   }
   return gui_dir.string();
@@ -85,7 +85,7 @@ std::string AppPaths::ResolveConfigPath(const std::string &app_data_dir) {
 }
 
 std::string AppPaths::ResolveDatabasePath(const std::string &app_data_dir) {
-  return EncodingUtils::PathToUtf8(EncodingUtils::PathFromUtf8(app_data_dir) / "soeasy_index.db");
+  return EncodingUtils::PathToUtf8(EncodingUtils::PathFromUtf8(app_data_dir) / "snowrevery_index.db");
 }
 
 fs::path AppPaths::ResolveExecutableDir() {
@@ -129,8 +129,8 @@ std::string AppPaths::FindDefaultDictDir() {
     candidates.push_back(exe_dir / ".." / ".." / "third_party" / "cppjieba" / "dict");
   }
 
-  candidates.emplace_back("/usr/local/share/soeasy/dict");
-  candidates.emplace_back("/usr/share/soeasy/dict");
+  candidates.emplace_back("/usr/local/share/snowrevery/dict");
+  candidates.emplace_back("/usr/share/snowrevery/dict");
   candidates.emplace_back("dict");
   candidates.emplace_back("../dict");
   candidates.emplace_back("third_party/cppjieba/dict");
@@ -146,9 +146,9 @@ std::string AppPaths::FindDefaultDictDir() {
 
 std::string AppPaths::FindDefaultWorkerBinary() {
 #ifdef _WIN32
-  std::string worker_name = "soeasy-worker.exe";
+  std::string worker_name = "snowrevery-worker.exe";
 #else
-  std::string worker_name = "soeasy-worker";
+  std::string worker_name = "snowrevery-worker";
 #endif
   std::vector<fs::path> candidates;
   const fs::path exe_dir = ResolveExecutableDir();
@@ -158,7 +158,7 @@ std::string AppPaths::FindDefaultWorkerBinary() {
   }
   candidates.emplace_back(worker_name);
 #ifndef _WIN32
-  candidates.emplace_back("/opt/soeasy/bin/" + worker_name);
+  candidates.emplace_back("/opt/snowrevery/bin/" + worker_name);
 #endif
 
   for (const auto &c : candidates) {
@@ -169,4 +169,4 @@ std::string AppPaths::FindDefaultWorkerBinary() {
   return worker_name;
 }
 
-}  // namespace soeasy::common
+}  // namespace snowrevery::common

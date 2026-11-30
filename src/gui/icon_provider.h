@@ -1,10 +1,10 @@
-#ifndef SOEASY_SRC_GUI_ICON_PROVIDER_H_
-#define SOEASY_SRC_GUI_ICON_PROVIDER_H_
+#ifndef SNOWREVERY_SRC_GUI_ICON_PROVIDER_H_
+#define SNOWREVERY_SRC_GUI_ICON_PROVIDER_H_
 
 #include <QIcon>
 #include <QString>
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 class IconProvider {
@@ -20,6 +20,6 @@ class IconProvider {
 };
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_ICON_PROVIDER_H_
+#endif  // SNOWREVERY_SRC_GUI_ICON_PROVIDER_H_

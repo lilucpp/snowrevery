@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <QApplication>
@@ -33,14 +33,14 @@ double GetCurrentRssMb() {
 #endif
 }
 
-std::vector<soeasy::gui::DisplayResultItem> GenerateMockResults(size_t count) {
-  std::vector<soeasy::gui::DisplayResultItem> items;
+std::vector<snowrevery::gui::DisplayResultItem> GenerateMockResults(size_t count) {
+  std::vector<snowrevery::gui::DisplayResultItem> items;
   items.reserve(count);
   for (size_t i = 1; i <= count; ++i) {
-    soeasy::gui::DisplayResultItem item;
+    snowrevery::gui::DisplayResultItem item;
     item.doc_id = static_cast<int64_t>(i);
     item.file_name = QString("大数据架构分析与向量检索深度技术解析_文档_%1.pdf").arg(i);
-    item.file_path = QString("/home/peanut/workspace/project/docs/department_engineering_2026/file_%1.pdf").arg(i);
+    item.file_path = QString("/home/user/workspace/project/docs/department_engineering_2026/file_%1.pdf").arg(i);
     item.ext = "pdf";
     item.file_size = 1024 * 1024 * 2 + (i * 128);  // ~2MB
     item.mtime = 1700000000 + i;
@@ -58,18 +58,18 @@ int main(int argc, char *argv[]) {
   QApplication app(argc, argv);
 
   std::cout << "=================================================================\n";
-  std::cout << "   SoEasy 表现层超大规模命中性能、虚拟视口渲染与内存实证测试\n";
+  std::cout << "   Snowrevery 表现层超大规模命中性能、虚拟视口渲染与内存实证测试\n";
   std::cout << "   (10,000 ~ 50,000 命中压测 | 滚动帧率 | 内存泄露与稳定性)\n";
   std::cout << "=================================================================\n\n";
 
-  const std::string db_path = soeasy::test::GetTestTempPath("soeasy_perf_test_storage.db").string();
+  const std::string db_path = snowrevery::test::GetTestTempPath("snowrevery_perf_test_storage.db").string();
   const std::string key = "PerfTestPassphrase2026!";
-  const std::string dict_dir = soeasy::test::FindDictDir();
+  const std::string dict_dir = snowrevery::test::FindDictDir();
   std::remove(db_path.c_str());
   std::remove((db_path + "-wal").c_str());
   std::remove((db_path + "-shm").c_str());
 
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
   if (!storage->Open(db_path, key, dict_dir)) {
     std::cerr << "[-] StorageEngine Open failed: " << storage->GetLastError() << "\n";
     return 1;
@@ -83,8 +83,8 @@ int main(int argc, char *argv[]) {
                            1, text);
   }
 
-  auto coordinator = std::make_shared<soeasy::service::SearchCoordinator>(nullptr, storage);
-  soeasy::gui::ResultView view;
+  auto coordinator = std::make_shared<snowrevery::service::SearchCoordinator>(nullptr, storage);
+  snowrevery::gui::ResultView view;
   view.SetSearchCoordinator(coordinator);
   view.SetCurrentQuery("向量索引");
   view.resize(1000, 700);

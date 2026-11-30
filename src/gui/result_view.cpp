@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/result_view.h"
@@ -20,7 +20,7 @@
 #include "gui/gui_utils.h"
 #include "gui/i18n.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 namespace {
@@ -572,4 +572,4 @@ void ResultView::RetranslateUi() {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

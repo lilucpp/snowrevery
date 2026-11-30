@@ -5,8 +5,8 @@ build_*/
 bin/
 lib/
 dist/
-soeasy-gui
-soeasy
+snowrevery-gui
+snowrevery
 
 # CMake artifacts
 CMakeCache.txt
@@ -53,7 +53,7 @@ third_party/libarchive/
 *.db
 *.db-wal
 *.db-shm
-/tmp/soeasy*
+/tmp/snowrevery*
 logs/
 Testing/
 

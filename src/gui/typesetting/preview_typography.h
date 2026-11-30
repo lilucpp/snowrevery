@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_GUI_TYPESETTING_PREVIEW_TYPOGRAPHY_H_
-#define SOEASY_SRC_GUI_TYPESETTING_PREVIEW_TYPOGRAPHY_H_
+#ifndef SNOWREVERY_SRC_GUI_TYPESETTING_PREVIEW_TYPOGRAPHY_H_
+#define SNOWREVERY_SRC_GUI_TYPESETTING_PREVIEW_TYPOGRAPHY_H_
 
 #include <QColor>
 #include <QFont>
@@ -12,7 +12,7 @@
 
 #include "gui/typesetting/cjk_typesetter.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 namespace typesetting {
 
@@ -62,7 +62,7 @@ class PreviewTypographyStore : public QObject {
   static QString FindHyphenDictFile(const QString &lang);
 
  signals:
-  void ConfigChanged(const soeasy::gui::typesetting::PreviewTypographyConfig &cfg);
+  void ConfigChanged(const snowrevery::gui::typesetting::PreviewTypographyConfig &cfg);
 
  private:
   PreviewTypographyStore();
@@ -80,6 +80,6 @@ class PreviewTypographyStore : public QObject {
 
 }  // namespace typesetting
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_TYPESETTING_PREVIEW_TYPOGRAPHY_H_
+#endif  // SNOWREVERY_SRC_GUI_TYPESETTING_PREVIEW_TYPOGRAPHY_H_

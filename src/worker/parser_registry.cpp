@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "worker/parser_registry.h"
@@ -11,7 +11,7 @@
 #include "worker/l2_office_parser.h"
 #include "worker/l3_image_parser.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 
 void ParserRegistry::RegisterParser(std::unique_ptr<IDocumentParser> parser) {
@@ -96,4 +96,4 @@ std::unique_ptr<ParserRegistry> ParserRegistry::CreateDefaultRegistry(const std:
 }
 
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery

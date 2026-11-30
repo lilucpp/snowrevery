@@ -1,11 +1,11 @@
-#ifndef SOEASY_SRC_STORAGE_FTS5_JIEBA_TOKENIZER_H_
-#define SOEASY_SRC_STORAGE_FTS5_JIEBA_TOKENIZER_H_
+#ifndef SNOWREVERY_SRC_STORAGE_FTS5_JIEBA_TOKENIZER_H_
+#define SNOWREVERY_SRC_STORAGE_FTS5_JIEBA_TOKENIZER_H_
 
 #include <string>
 
 #include "sqlite3mc_amalgamation.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace storage {
 
 /**
@@ -18,6 +18,6 @@ namespace storage {
 int RegisterFts5JiebaTokenizer(sqlite3 *db, const std::string &dict_dir);
 
 }  // namespace storage
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_STORAGE_FTS5_JIEBA_TOKENIZER_H_
+#endif  // SNOWREVERY_SRC_STORAGE_FTS5_JIEBA_TOKENIZER_H_

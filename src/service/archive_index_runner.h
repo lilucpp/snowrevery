@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_SERVICE_ARCHIVE_INDEX_RUNNER_H_
-#define SOEASY_SRC_SERVICE_ARCHIVE_INDEX_RUNNER_H_
+#ifndef SNOWREVERY_SRC_SERVICE_ARCHIVE_INDEX_RUNNER_H_
+#define SNOWREVERY_SRC_SERVICE_ARCHIVE_INDEX_RUNNER_H_
 
 #include <atomic>
 #include <chrono>
@@ -19,7 +19,7 @@
 #include "service/worker_guard.h"
 #include "storage/istorage_engine.h"
 
-namespace soeasy::service {
+namespace snowrevery::service {
 
 /**
  * @brief Host callbacks bridging ArchiveIndexRunner back to IndexOrchestrator state
@@ -86,6 +86,6 @@ class ArchiveIndexRunner {
   std::mutex process_mutex_;
 };
 
-}  // namespace soeasy::service
+}  // namespace snowrevery::service
 
-#endif  // SOEASY_SRC_SERVICE_ARCHIVE_INDEX_RUNNER_H_
+#endif  // SNOWREVERY_SRC_SERVICE_ARCHIVE_INDEX_RUNNER_H_

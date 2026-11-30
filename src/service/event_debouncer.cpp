@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 EventDebouncer::EventDebouncer(uint32_t debounce_ms) : debounce_ms_(debounce_ms) {}
@@ -157,4 +157,4 @@ void EventDebouncer::FlushLoop() {
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <algorithm>
@@ -14,7 +14,7 @@
 #include "storage/storage_internal.h"
 #include "zstd.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace storage {
 
 bool StorageEngine::DoGetMetaValue(const std::string &key, std::string *out_value) {
@@ -590,4 +590,4 @@ std::unordered_map<int64_t, std::string> StorageEngine::DoGetContainerPathsByDoc
 }
 
 }  // namespace storage
-}  // namespace soeasy
+}  // namespace snowrevery

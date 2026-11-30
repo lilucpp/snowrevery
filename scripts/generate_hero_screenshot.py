@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# Copyright 2026 SoEasy Team. All rights reserved.
+# Copyright 2026 Snowrevery Team. All rights reserved.
 # Use of this source code is governed by an Apache-2.0 license.
 
 """
-Automated Product Hero Showcase Generator for SoEasy.
+Automated Product Hero Showcase Generator for Snowrevery.
 1. Invokes the C++ 'render_hero_shot' binary under QT_QPA_PLATFORM=offscreen.
 2. Applies multi-layer gaussian ambient shadow, subtle 1px border, and 10px rounded corners.
 3. Outputs pristine PNG to docs/screenshot.png.
@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 def main():
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    raw_path = "/tmp/soeasy_real_live_window.png"
+    raw_path = "/tmp/snowrevery_real_live_window.png"
     out_path = os.path.join(root, "docs", "screenshot.png")
     bin_path = os.path.join(root, "build", "capture_real_search_screenshot")
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 SoEasy Team. All rights reserved.
+# Copyright 2026 Snowrevery Team. All rights reserved.
 # Shared Windows x64 staging script used by both GitHub Actions and Docker cross-builds.
 
 set -euo pipefail
@@ -68,15 +68,15 @@ mkdir -p \
     "${STAGE_DIR}/icons"
 
 # 1. Copy compiled Windows binaries directly to root (standard flat Windows layout)
-cp -p "${BUILD_DIR}/soeasy-gui.exe" "${STAGE_DIR}/"
-cp -p "${BUILD_DIR}/soeasy-worker.exe" "${STAGE_DIR}/"
-if [[ -f "${BUILD_DIR}/soeasy-cli.exe" ]]; then
-    cp -p "${BUILD_DIR}/soeasy-cli.exe" "${STAGE_DIR}/"
+cp -p "${BUILD_DIR}/snowrevery-gui.exe" "${STAGE_DIR}/"
+cp -p "${BUILD_DIR}/snowrevery-worker.exe" "${STAGE_DIR}/"
+if [[ -f "${BUILD_DIR}/snowrevery-cli.exe" ]]; then
+    cp -p "${BUILD_DIR}/snowrevery-cli.exe" "${STAGE_DIR}/"
 fi
 
 # 2. Run windeployqt if available (native Windows runner)
 if [[ -n "${WINDEPLOYQT_BIN}" && -x "${WINDEPLOYQT_BIN}" ]]; then
-    "${WINDEPLOYQT_BIN}" --release --no-translations --no-opengl-sw "${STAGE_DIR}/soeasy-gui.exe" || true
+    "${WINDEPLOYQT_BIN}" --release --no-translations --no-opengl-sw "${STAGE_DIR}/snowrevery-gui.exe" || true
 fi
 
 # 3. Ensure jieba_dat.bin exists and copy runtime dictionaries, models, and icons

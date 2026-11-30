@@ -15,7 +15,7 @@
 #include <fstream>
 #include <vector>
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 void SubprocessDeleter::operator()(subprocess_s *proc) const noexcept {
@@ -102,7 +102,7 @@ std::string ResolveWorkerBinary(const std::string &hint_path) {
     }
     if (len < exe_buf.size()) {
       std::filesystem::path dir = std::filesystem::path(exe_buf.data()).parent_path();
-      for (const auto &target : {dir / L"soeasy-worker.exe", dir / L"bin" / L"soeasy-worker.exe"}) {
+      for (const auto &target : {dir / L"snowrevery-worker.exe", dir / L"bin" / L"snowrevery-worker.exe"}) {
         if (std::filesystem::exists(target, ec)) {
           std::filesystem::path resolved = std::filesystem::canonical(target, ec);
           if (!ec) {
@@ -120,7 +120,7 @@ std::string ResolveWorkerBinary(const std::string &hint_path) {
   if (len > 0) {
     exe_buf[len] = '\0';
     std::filesystem::path dir = std::filesystem::path(exe_buf).parent_path();
-    for (const auto &target : {dir / "soeasy-worker", dir / "bin" / "soeasy-worker"}) {
+    for (const auto &target : {dir / "snowrevery-worker", dir / "bin" / "snowrevery-worker"}) {
       if (std::filesystem::exists(target, ec)) {
         std::filesystem::path resolved = std::filesystem::canonical(target, ec);
         if (!ec) {
@@ -164,7 +164,7 @@ size_t GetProcessRssBytes(WorkerPid pid) {
 
 std::string DeriveWorkerLogPath(const std::string &log_dir, size_t index) {
   const std::string tag = (index == kUnpackerWorkerIndex) ? "unpacker" : std::to_string(index);
-  return PathToGenericUtf8(PathFromUtf8(log_dir) / PathFromUtf8("soeasy_worker_" + tag + ".log"));
+  return PathToGenericUtf8(PathFromUtf8(log_dir) / PathFromUtf8("snowrevery_worker_" + tag + ".log"));
 }
 
 std::string DeriveWorkerDocToTextLogPath(const std::string &configured_path, const std::string &log_dir, size_t index) {
@@ -182,4 +182,4 @@ std::string DeriveWorkerDocToTextLogPath(const std::string &configured_path, con
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 SoEasy Team. All rights reserved.
+# Copyright 2026 Snowrevery Team. All rights reserved.
 # One-click Windows x64 cross-compile and packaging script using Docker.
 
 set -euo pipefail
@@ -9,14 +9,14 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 RAW_TAG="$(git -C "${PROJECT_ROOT}" describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
 VERSION="${1:-${VERSION:-${RAW_TAG#v}}}"
-VERSION="${VERSION:-0.4.6}"
+VERSION="${VERSION:-0.5.0}"
 PLATFORM="windows-x64"
-DIST_NAME="soeasy-v${VERSION}-${PLATFORM}"
+DIST_NAME="snowrevery-v${VERSION}-${PLATFORM}"
 DIST_DIR="${PROJECT_ROOT}/dist"
 STAGE_DIR="${DIST_DIR}/${DIST_NAME}"
 ZIP_FILE="${DIST_DIR}/${DIST_NAME}.zip"
-IMAGE_NAME="soeasy-win64-cross"
-CONTAINER_NAME="soeasy-win64-builder"
+IMAGE_NAME="snowrevery-win64-cross"
+CONTAINER_NAME="snowrevery-win64-builder"
 
 # 自动适配 Docker 组权限
 DOCKER_RUN="docker"
@@ -34,7 +34,7 @@ trap cleanup EXIT INT TERM
 cleanup
 
 echo "========================================================"
-echo "   SoEasy 桌面搜索引擎 Windows x64 交叉编译打包系统"
+echo "   Snowrevery 桌面搜索引擎 Windows x64 交叉编译打包系统"
 echo "   版本: ${VERSION}  |  平台: ${PLATFORM}"
 echo "========================================================"
 
@@ -67,7 +67,7 @@ MINGW_SYSROOT="/usr/x86_64-w64-mingw32/sys-root/mingw"
 ${DOCKER_RUN} run --name "${CONTAINER_NAME}" --rm -v "${PROJECT_ROOT}":/workspace -w /workspace "${IMAGE_NAME}" bash -c "
   set -euo pipefail
   mingw64-cmake -B build-win64 -S . -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
-  ninja -C build-win64 soeasy-gui soeasy-worker soeasy-cli -j\$(nproc)
+  ninja -C build-win64 snowrevery-gui snowrevery-worker snowrevery-cli -j\$(nproc)
   bash scripts/package_win64_stage.sh \
     --build-dir build-win64 \
     --stage-dir dist/${DIST_NAME} \

@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/preview_panel.h"
@@ -19,7 +19,7 @@
 #include "gui/i18n.h"
 #include "gui/icon_provider.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 PreviewPanel::PreviewPanel(QWidget *parent) : QWidget(parent) {
@@ -314,4 +314,4 @@ void PreviewPanel::RenderEmptyStateGuide() {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_SERVICE_IINDEX_ORCHESTRATOR_H_
-#define SOEASY_SRC_SERVICE_IINDEX_ORCHESTRATOR_H_
+#ifndef SNOWREVERY_SRC_SERVICE_IINDEX_ORCHESTRATOR_H_
+#define SNOWREVERY_SRC_SERVICE_IINDEX_ORCHESTRATOR_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +14,7 @@
 #include "service/event_debouncer.h"
 #include "service/index_config.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 struct PipelineStats {
@@ -186,6 +186,6 @@ class IIndexOrchestrator {
 };
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_SERVICE_IINDEX_ORCHESTRATOR_H_
+#endif  // SNOWREVERY_SRC_SERVICE_IINDEX_ORCHESTRATOR_H_

@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/typesetting/kp_engine.h"
@@ -9,7 +9,7 @@
 #include <limits>
 #include <map>
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 namespace typesetting {
 
@@ -236,4 +236,4 @@ std::optional<std::vector<LineBreakResult>> RunLineBreak(const std::vector<Item>
 
 }  // namespace typesetting
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

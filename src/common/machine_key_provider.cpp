@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "common/machine_key_provider.h"
@@ -29,7 +29,7 @@
 
 #include "common/logger.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace common {
 
 namespace {
@@ -259,7 +259,7 @@ bool MachineKeyProvider::SetRestrictiveFilePermissions(const std::string &file_p
 
 std::string MachineKeyProvider::SealKey(const std::string &raw_dek, const std::string &machine_id) {
   std::string salt = GenerateRandomHex(16);
-  std::string kek_input = machine_id + ":" + salt + ":soeasy_v1";
+  std::string kek_input = machine_id + ":" + salt + ":snowrevery_v1";
 
   uint8_t kek[32];
   Sha256::HashRaw(kek_input, kek);
@@ -272,7 +272,7 @@ std::string MachineKeyProvider::SealKey(const std::string &raw_dek, const std::s
 
   std::string enc_dek = raw_dek;
   for (size_t i = 0; i < enc_dek.size(); ++i) {
-    enc_dek[i] ^= mask[i % 32];
+    enc_dek[i] = static_cast<char>(static_cast<uint8_t>(enc_dek[i]) ^ mask[i % 32]);
   }
 
   // Derive authentication tag (HMAC-like construction with SHA-256)
@@ -290,7 +290,7 @@ std::string MachineKeyProvider::SealKey(const std::string &raw_dek, const std::s
   std::memset(kek, 0, sizeof(kek));
   std::memset(mask, 0, sizeof(mask));
 
-  return "SOEASY_KEY_V1\n" + salt + "\n" + enc_hex.str() + "\n" + auth_tag + "\n";
+  return "SNOWREVERY_KEY_V1\n" + salt + "\n" + enc_hex.str() + "\n" + auth_tag + "\n";
 }
 
 bool MachineKeyProvider::UnsealKey(const std::string &envelope, const std::string &machine_id, std::string *out_dek) {
@@ -299,11 +299,11 @@ bool MachineKeyProvider::UnsealKey(const std::string &envelope, const std::strin
   if (!(iss >> header >> salt >> enc_hex >> auth_tag)) {
     return false;
   }
-  if (header != "SOEASY_KEY_V1") {
+  if (header != "SNOWREVERY_KEY_V1") {
     return false;
   }
 
-  std::string kek_input = machine_id + ":" + salt + ":soeasy_v1";
+  std::string kek_input = machine_id + ":" + salt + ":snowrevery_v1";
   uint8_t kek[32];
   Sha256::HashRaw(kek_input, kek);
 
@@ -334,7 +334,7 @@ bool MachineKeyProvider::UnsealKey(const std::string &envelope, const std::strin
 
   std::string raw_dek = enc_dek;
   for (size_t i = 0; i < raw_dek.size(); ++i) {
-    raw_dek[i] ^= mask[i % 32];
+    raw_dek[i] = static_cast<char>(static_cast<uint8_t>(raw_dek[i]) ^ mask[i % 32]);
   }
 
   std::memset(kek, 0, sizeof(kek));
@@ -386,7 +386,7 @@ KeyRetrievalResult MachineKeyProvider::GetOrCreateDatabaseKey(const std::string 
   // 2. Key does not exist: generate fresh 256-bit high-entropy DEK
   LOG_INFO("[MachineKeyProvider] No existing key file found. Generating new machine-bound DEK at '{}'...",
            key_file_path);
-  std::string new_dek = "soeasy_dek_" + GenerateRandomHex(32);
+  std::string new_dek = "snowrevery_dek_" + GenerateRandomHex(32);
   std::string sealed_envelope = SealKey(new_dek, machine_id);
 
   // Write sealed envelope to disk
@@ -410,4 +410,4 @@ KeyRetrievalResult MachineKeyProvider::GetOrCreateDatabaseKey(const std::string 
 }
 
 }  // namespace common
-}  // namespace soeasy
+}  // namespace snowrevery

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 SoEasy Team. All rights reserved.
+# Copyright 2026 Snowrevery Team. All rights reserved.
 # Use of this source code is governed by an Apache-2.0 license.
 #
 # 制作 / 预编译 jieba_dat.bin 双数组字典树二进制工具脚本
@@ -14,7 +14,7 @@ OUTPUT_DAT="${2:-${PROJECT_ROOT}/third_party/cppjieba/dict/jieba_dat.bin}"
 BUILD_TOOL="${PROJECT_ROOT}/build/build_dat_dict"
 
 echo "========================================================"
-echo "   SoEasy 双数组字典树 (DAT) 二进制词典制作工具"
+echo "   Snowrevery 双数组字典树 (DAT) 二进制词典制作工具"
 echo "========================================================"
 echo "输入明文词典: ${INPUT_DICT}"
 echo "输出二进制库: ${OUTPUT_DAT}"

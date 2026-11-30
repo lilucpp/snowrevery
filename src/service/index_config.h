@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_SERVICE_INDEX_CONFIG_H_
-#define SOEASY_SRC_SERVICE_INDEX_CONFIG_H_
+#ifndef SNOWREVERY_SRC_SERVICE_INDEX_CONFIG_H_
+#define SNOWREVERY_SRC_SERVICE_INDEX_CONFIG_H_
 
 #include <cstdint>
 #include <mutex>
@@ -9,7 +9,7 @@
 
 #include "common/resource_profile.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 struct IndexConfigSnapshot {
@@ -310,6 +310,6 @@ std::string NormalizeDirKey(const std::string &dir_path);
 ConfigChangeSummary DiffIndexConfig(const IndexConfigSnapshot &before, const IndexConfigSnapshot &after);
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_SERVICE_INDEX_CONFIG_H_
+#endif  // SNOWREVERY_SRC_SERVICE_INDEX_CONFIG_H_

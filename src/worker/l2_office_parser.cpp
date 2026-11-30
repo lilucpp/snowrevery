@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "worker/l2_office_parser.h"
@@ -37,14 +37,14 @@
 #include "doctotext_c_api.h"
 #if !defined(DOCTOTEXT_VERSION_MAJOR) || !defined(DOCTOTEXT_VERSION_MINOR) || !defined(DOCTOTEXT_VERSION_PATCH) || \
     DOCTOTEXT_VERSION_MAJOR != 5 || DOCTOTEXT_VERSION_MINOR != 1 || DOCTOTEXT_VERSION_PATCH < 6
-#error "DocToText header version mismatch: SoEasy requires DocToText >= 5.1.6 headers."
+#error "DocToText header version mismatch: Snowrevery requires DocToText >= 5.1.6 headers."
 #endif
 #include "miniz.h"
 #include "utf8.h"
 #include "worker/ocr/image_filter.h"
 #include "worker/ocr/ocr_engine_factory.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 
 namespace {
@@ -59,7 +59,10 @@ inline unsigned long CurrentProcessId() { return static_cast<unsigned long>(getp
 
 static std::mutex g_dt_mutex;
 static bool g_dt_logging_enabled = false;
-static std::string g_dt_log_path = "";
+static std::string &MutableDtLogPath() {
+  static std::string path;
+  return path;
+}
 static std::unique_ptr<std::ofstream> g_dt_file_stream;
 static std::atomic<bool> s_parse_embedded_files{true};
 static std::atomic<bool> s_embedded_image_ocr{false};
@@ -134,7 +137,9 @@ class ZipFileScope {
     file_ = common::EncodingUtils::FopenUtf8(file_path, "rb");
     if (!file_) return false;
     if (mz_zip_reader_init_cfile(&zip_, file_, 0, 0) != MZ_TRUE) {
-      std::fclose(file_);
+      if (std::fclose(file_) != 0) {
+        LOG_DEBUG("[L2OfficeParser] fclose failed during ZipFileScope cleanup");
+      }
       file_ = nullptr;
       return false;
     }
@@ -158,7 +163,9 @@ class ZipFileScope {
       opened_ = false;
     }
     if (file_) {
-      std::fclose(file_);
+      if (std::fclose(file_) != 0) {
+        LOG_DEBUG("[L2OfficeParser] fclose failed during ZipFileScope::Close");
+      }
       file_ = nullptr;
     }
   }
@@ -521,7 +528,7 @@ bool ExtractPdfFromBytes(std::string_view content, uint64_t file_size, std::stri
   }
 
   if (extracted.empty()) {
-    if (file_size > 10 * 1024 && is_scanned) {
+    if (file_size > 10ULL * 1024ULL && is_scanned) {
       *is_scanned = true;
     }
   } else {
@@ -685,7 +692,7 @@ void L2OfficeParser::ExtractWithDocToText(const std::string &file_path, const ch
       std::lock_guard<std::mutex> lock(g_dt_mutex);
       if (g_dt_logging_enabled && g_dt_file_stream && g_dt_file_stream->is_open()) {
         enable_logging = true;
-        log_file_path = g_dt_log_path;
+        log_file_path = MutableDtLogPath();
         *g_dt_file_stream << "\n[DocToText] Parsing: " << file_path << " (ext: " << lower_ext << ")\n" << std::flush;
       }
     }
@@ -823,20 +830,21 @@ void L2OfficeParser::SetLogging(bool enable, const std::string &log_file_path) {
   std::lock_guard<std::mutex> lock(g_dt_mutex);
   g_dt_logging_enabled = enable;
   if (!log_file_path.empty()) {
-    g_dt_log_path = log_file_path;
+    MutableDtLogPath() = log_file_path;
   }
   if (g_dt_file_stream && g_dt_file_stream->is_open()) {
     g_dt_file_stream->close();
   }
   g_dt_file_stream.reset();
 
-  if (g_dt_logging_enabled && !g_dt_log_path.empty()) {
+  const std::string &dt_log_path = MutableDtLogPath();
+  if (g_dt_logging_enabled && !dt_log_path.empty()) {
     try {
-      std::filesystem::path p(g_dt_log_path);
+      std::filesystem::path p(dt_log_path);
       if (p.has_parent_path()) {
         std::filesystem::create_directories(p.parent_path());
       }
-      g_dt_file_stream = std::make_unique<std::ofstream>(g_dt_log_path, std::ios::app);
+      g_dt_file_stream = std::make_unique<std::ofstream>(dt_log_path, std::ios::app);
       if (g_dt_file_stream->is_open()) {
         *g_dt_file_stream << "\n========================================================\n"
                           << "[DocToText Session Started]\n"
@@ -910,7 +918,7 @@ bool L2OfficeParser::ParseInternal(const std::string &file_path, const char *raw
   if (lower == "pdf") {
     const size_t non_ws_codepoints = CountNonWhitespaceCodepoints(out_doc->utf8_text);
     const uint64_t effective_size = (raw_bytes != nullptr) ? raw_size : (file_size > 0 ? file_size : GetFileSize(file_path));
-    if (non_ws_codepoints < 15 && effective_size > 10 * 1024) {
+    if (non_ws_codepoints < 15 && effective_size > 10ULL * 1024ULL) {
       out_doc->is_scanned_pdf = true;
     }
   }
@@ -1121,4 +1129,4 @@ bool L2OfficeParser::ParseStream(std::istream &stream, const ParseContext &ctx, 
 }
 
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery

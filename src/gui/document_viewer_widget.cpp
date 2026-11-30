@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/document_viewer_widget.h"
@@ -26,7 +26,7 @@
 #include "gui/typesetting/preview_typography.h"
 #include "gui/typography_popover.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 DocumentViewerWidget::DocumentViewerWidget(QWidget *parent) : QWidget(parent) {
@@ -795,8 +795,8 @@ bool IsPlainTextFallbackAllowed(const QString &file_path) {
   }
   // Structured documents, images, archives, and native binaries must never fall back to raw disk reads
   // in plain-text preview (prevents leaking raw %PDF-/OLE/ZIP bytes when indexed content is empty).
-  if (soeasy::common::IsSupportedImageExtension(ext.toStdString()) ||
-      soeasy::common::IsSupportedArchiveExtension(ext.toStdString())) {
+  if (snowrevery::common::IsSupportedImageExtension(ext.toStdString()) ||
+      snowrevery::common::IsSupportedArchiveExtension(ext.toStdString())) {
     return false;
   }
   static const std::unordered_set<std::string> kBlockedBinaryOrParsedExts = {
@@ -1015,4 +1015,4 @@ bool DocumentViewerWidget::ReadDocumentContent(int64_t doc_id, const QString &fi
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

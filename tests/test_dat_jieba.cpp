@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "subprocess.h"
@@ -39,7 +39,7 @@ int main(int argc, char *argv[]) {
   // Child execution branch for crash isolation test
   if (argc >= 3 && std::string(argv[1]) == "--child-crash") {
     std::string dict_dir = argv[2];
-    soeasy::storage::DatJieba child_dj;
+    snowrevery::storage::DatJieba child_dj;
     if (!child_dj.Init(dict_dir)) {
       return 1;
     }
@@ -49,16 +49,16 @@ int main(int argc, char *argv[]) {
   }
 
   std::cout << "========================================================================\n";
-  std::cout << "   SoEasy DatJieba 底层库全方位边界、并发、容错与稳健性实证矩阵\n";
+  std::cout << "   Snowrevery DatJieba 底层库全方位边界、并发、容错与稳健性实证矩阵\n";
   std::cout << "========================================================================\n";
 
-  std::string dict_dir = soeasy::test::FindDictDir();
+  std::string dict_dir = snowrevery::test::FindDictDir();
 
   // -------------------------------------------------------------------------
   // [Test 1] 畸形、破损、截断与非法二进制 DAT 文件防御测试
   // -------------------------------------------------------------------------
   std::cout << "\n[Test 1/6] 验证: 畸形、破损与截断 DAT 二进制文件容错防御...\n";
-  std::string temp_corrupt_dir = soeasy::test::GetTestTempPath("soeasy_corrupt_dict").string();
+  std::string temp_corrupt_dir = snowrevery::test::GetTestTempPath("snowrevery_corrupt_dict").string();
   std::filesystem::create_directories(temp_corrupt_dir);
 
   // 1.1 空文件 (0 字节)
@@ -67,7 +67,7 @@ int main(int argc, char *argv[]) {
     std::ofstream ofs(p, std::ios::binary);
     ofs.close();
 
-    soeasy::storage::DatJieba dj;
+    snowrevery::storage::DatJieba dj;
     bool ok = dj.Init(temp_corrupt_dir);
     (void)ok;
     assert(!ok);
@@ -81,7 +81,7 @@ int main(int argc, char *argv[]) {
     ofs.write("DAT", 3);
     ofs.close();
 
-    soeasy::storage::DatJieba dj;
+    snowrevery::storage::DatJieba dj;
     bool ok = dj.Init(temp_corrupt_dir);
     (void)ok;
     assert(!ok);
@@ -92,7 +92,7 @@ int main(int argc, char *argv[]) {
   {
     std::string p = temp_corrupt_dir + "/jieba_dat.bin";
     std::ofstream ofs(p, std::ios::binary);
-    soeasy::storage::DatHeader hdr;
+    snowrevery::storage::DatHeader hdr;
     std::memcpy(hdr.magic, "BADMAGIC", 8);
     hdr.version = 1;
     hdr.num_words = 100;
@@ -101,7 +101,7 @@ int main(int argc, char *argv[]) {
     ofs.write(reinterpret_cast<const char *>(&hdr), sizeof(hdr));
     ofs.close();
 
-    soeasy::storage::DatJieba dj;
+    snowrevery::storage::DatJieba dj;
     bool ok = dj.Init(temp_corrupt_dir);
     (void)ok;
     assert(!ok);
@@ -112,7 +112,7 @@ int main(int argc, char *argv[]) {
   {
     std::string p = temp_corrupt_dir + "/jieba_dat.bin";
     std::ofstream ofs(p, std::ios::binary);
-    soeasy::storage::DatHeader hdr;
+    snowrevery::storage::DatHeader hdr;
     std::memcpy(hdr.magic, "DATJIEBA", 8);
     hdr.version = 1;
     hdr.num_words = 500000;
@@ -123,7 +123,7 @@ int main(int argc, char *argv[]) {
     ofs.write(dummy.data(), dummy.size());  // 仅写入 1KB
     ofs.close();
 
-    soeasy::storage::DatJieba dj;
+    snowrevery::storage::DatJieba dj;
     bool ok = dj.Init(temp_corrupt_dir);
     (void)ok;
     assert(!ok);
@@ -132,7 +132,7 @@ int main(int argc, char *argv[]) {
 
   // 1.5 未初始化直接调用 Cut
   {
-    soeasy::storage::DatJieba dj;
+    snowrevery::storage::DatJieba dj;
     std::vector<cppjieba::Word> words;
     dj.Cut("未初始化测试句子", words, true);
     assert(words.empty());
@@ -145,7 +145,7 @@ int main(int argc, char *argv[]) {
   // [Test 2] 极限与畸形字符串输入防御 (Empty, Invalid UTF-8, Emoji, 极端长句)
   // -------------------------------------------------------------------------
   std::cout << "\n[Test 2/6] 验证: 极端边界输入与畸形字符防御...\n";
-  soeasy::storage::DatJieba dj;
+  snowrevery::storage::DatJieba dj;
   bool init_ok = dj.Init(dict_dir);
   (void)init_ok;
   assert(init_ok);
@@ -177,7 +177,7 @@ int main(int argc, char *argv[]) {
 
   // 2.4 Emoji、复杂符号与多语言穿插
   {
-    std::string emoji_mix = "Hello😊世界🚀SoEasy✨C++17💻，这是Emoji与特殊符号测试【】（）！@#￥%……&*";
+    std::string emoji_mix = "Hello😊世界🚀Snowrevery✨C++17💻，这是Emoji与特殊符号测试【】（）！@#￥%……&*";
     std::vector<cppjieba::Word> words;
     dj.Cut(emoji_mix, words, true);
     AssertOffsetInvariant(emoji_mix, words);
@@ -205,11 +205,10 @@ int main(int argc, char *argv[]) {
   // [Test 3] 逐词字节偏移保真度验证 (FTS5 高亮与短语邻近的命脉)
   // -------------------------------------------------------------------------
   std::cout << "\n[Test 3/6] 验证: 全文检索 FTS5 字节偏移量 (Byte Offset) 100% 保真度...\n";
-  std::vector<std::string> corpus = {
-      "关于2026年度预算与财务合同批复.pdf。发文字号：国发〔2026〕88号。",
-      "SoEasy是一款基于C++17与Qt5构建的高性能跨平台桌面搜索引擎。",
-      "小明硕士毕业于中国科学院计算所，后在日本京都大学深造。",
-      "自然语言处理与中文分词：基于双数组字典树DAT与mmap零拷贝优化实践。"};
+  std::vector<std::string> corpus = {"关于2026年度预算与财务合同批复.pdf。发文字号：国发〔2026〕88号。",
+                                     "Snowrevery是一款基于C++17与Qt5构建的高性能跨平台桌面搜索引擎。",
+                                     "小明硕士毕业于中国科学院计算所，后在日本京都大学深造。",
+                                     "自然语言处理与中文分词：基于双数组字典树DAT与mmap零拷贝优化实践。"};
 
   for (size_t i = 0; i < corpus.size(); ++i) {
     std::vector<cppjieba::Word> words;

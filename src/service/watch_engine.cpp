@@ -15,7 +15,7 @@
 #include "common/system_env.h"
 #include <cerrno>
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 WatchEngine::WatchEngine(std::shared_ptr<IndexConfig> config, std::shared_ptr<EventDebouncer> debouncer)
@@ -226,4 +226,4 @@ void WatchEngine::handleFileAction(efsw::WatchID watchid, const std::string &raw
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

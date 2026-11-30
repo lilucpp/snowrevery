@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_COMMON_ENCODING_UTILS_H_
-#define SOEASY_COMMON_ENCODING_UTILS_H_
+#ifndef SNOWREVERY_COMMON_ENCODING_UTILS_H_
+#define SNOWREVERY_COMMON_ENCODING_UTILS_H_
 
 #include <boost/nowide/convert.hpp>
 #include <boost/nowide/cstdio.hpp>
@@ -13,7 +13,7 @@
 #include <filesystem>
 #include <string>
 
-namespace soeasy {
+namespace snowrevery {
 namespace common {
 
 class EncodingUtils {
@@ -67,6 +67,6 @@ class EncodingUtils {
 };
 
 }  // namespace common
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_COMMON_ENCODING_UTILS_H_
+#endif  // SNOWREVERY_COMMON_ENCODING_UTILS_H_

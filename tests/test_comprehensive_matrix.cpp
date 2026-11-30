@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <cassert>
@@ -59,11 +59,11 @@ double BytesToMb(size_t bytes) {
 
 int main(int argc, char *argv[]) {
   std::cout << "========================================================================\n";
-  std::cout << "  SoEasy 核心架构与资源优化深度实证矩阵测试 (Comprehensive Matrix)\n";
+  std::cout << "  Snowrevery 核心架构与资源优化深度实证矩阵测试 (Comprehensive Matrix)\n";
   std::cout << "  验证项: 闲时退出重载循环 | Worker水平扩容 | 大小文件交替 | 崩溃自愈 | 资源对比\n";
   std::cout << "========================================================================\n\n";
 
-  std::string worker_bin = soeasy::test::FindWorkerBin();
+  std::string worker_bin = snowrevery::test::FindWorkerBin();
   std::string temp_dir = std::filesystem::temp_directory_path().string();
 
   // =========================================================================
@@ -73,7 +73,7 @@ int main(int argc, char *argv[]) {
   std::cout << "[Test 1/5] 验证: 闲时退出 -> 重新解析正常加载 -> 再次闲时退出循环 (内存闭环)\n";
   std::cout << "------------------------------------------------------------------------\n";
   {
-    soeasy::service::WorkerGuard guard;
+    snowrevery::service::WorkerGuard guard;
     // 2 workers, timeout 2000ms, dynamic SHM (3 slots x 2MB)
     bool init_ok = guard.Init(worker_bin, /*worker_count=*/2, /*timeout_ms=*/2000);
     assert(init_ok);
@@ -85,12 +85,12 @@ int main(int argc, char *argv[]) {
     assert(guard.active_worker_count() == 0);
 
     // Round 1: 派发任务 1 -> 触发 Worker 加载
-    std::string doc1 = temp_dir + "/soeasy_matrix_cycle_1.txt";
-    WriteFile(doc1, "Cycle 1 test document content: SoEasy High Performance Desktop Search 2026.");
-    soeasy::service::ParseTask task1{1001, doc1, "txt", 1};
-    soeasy::service::ParseTaskResult res1;
+    std::string doc1 = temp_dir + "/snowrevery_matrix_cycle_1.txt";
+    WriteFile(doc1, "Cycle 1 test document content: Snowrevery High Performance Desktop Search 2026.");
+    snowrevery::service::ParseTask task1{1001, doc1, "txt", 1};
+    snowrevery::service::ParseTaskResult res1;
     bool ok1 = guard.ExecuteTask(task1, &res1);
-    assert(ok1 && res1.status == soeasy::service::TaskStatus::kSuccess);
+    assert(ok1 && res1.status == snowrevery::service::TaskStatus::kSuccess);
     (void)ok1;
 
     size_t active_w1 = guard.active_worker_count();
@@ -109,12 +109,12 @@ int main(int argc, char *argv[]) {
     assert(active_evict1 == 0);
 
     // Round 2: 再次派发任务 2 -> 验证重新加载与正常解析 (不崩溃、数据正确)
-    std::string doc2 = temp_dir + "/soeasy_matrix_cycle_2.txt";
+    std::string doc2 = temp_dir + "/snowrevery_matrix_cycle_2.txt";
     WriteFile(doc2, "Cycle 2 test document content: Seamless respawn and second round parsing.");
-    soeasy::service::ParseTask task2{1002, doc2, "txt", 1};
-    soeasy::service::ParseTaskResult res2;
+    snowrevery::service::ParseTask task2{1002, doc2, "txt", 1};
+    snowrevery::service::ParseTaskResult res2;
     bool ok2 = guard.ExecuteTask(task2, &res2);
-    assert(ok2 && res2.status == soeasy::service::TaskStatus::kSuccess);
+    assert(ok2 && res2.status == snowrevery::service::TaskStatus::kSuccess);
     (void)ok2;
 
     size_t active_w2 = guard.active_worker_count();
@@ -146,7 +146,7 @@ int main(int argc, char *argv[]) {
   {
     // 1. 测试 4 个 Worker
     {
-      soeasy::service::WorkerGuard guard4;
+      snowrevery::service::WorkerGuard guard4;
       bool init_ok = guard4.Init(worker_bin, /*worker_count=*/4, /*timeout_ms=*/2000);
       assert(init_ok);
       (void)init_ok;
@@ -154,7 +154,7 @@ int main(int argc, char *argv[]) {
       std::cout << "  [4 Workers 配置] Worker 数: " << guard4.worker_count() << "\n";
 
       // 4 线程并发压测 24 个任务
-      std::string task_file = temp_dir + "/soeasy_burst_sample.txt";
+      std::string task_file = temp_dir + "/snowrevery_burst_sample.txt";
       WriteFile(task_file, "Burst sample test data for 4-worker concurrent stress test.");
 
       std::atomic<int> success_count{0};
@@ -162,9 +162,9 @@ int main(int argc, char *argv[]) {
       for (int t = 0; t < 4; ++t) {
         ths.emplace_back([&, t]() {
           for (int i = 0; i < 6; ++i) {
-            soeasy::service::ParseTask task{2000 + t * 10 + i, task_file, "txt", 1};
-            soeasy::service::ParseTaskResult res;
-            if (guard4.ExecuteTask(task, &res) && res.status == soeasy::service::TaskStatus::kSuccess) {
+            snowrevery::service::ParseTask task{2000 + t * 10 + i, task_file, "txt", 1};
+            snowrevery::service::ParseTaskResult res;
+            if (guard4.ExecuteTask(task, &res) && res.status == snowrevery::service::TaskStatus::kSuccess) {
               success_count++;
             } else {
               std::cerr << "[-] Task failed: status=" << static_cast<int>(res.status) << " err=" << res.error_message
@@ -182,7 +182,7 @@ int main(int argc, char *argv[]) {
 
     // 2. 测试 8 个 Worker
     {
-      soeasy::service::WorkerGuard guard8;
+      snowrevery::service::WorkerGuard guard8;
       bool init_ok = guard8.Init(worker_bin, /*worker_count=*/8, /*timeout_ms=*/2000);
       assert(init_ok);
       (void)init_ok;
@@ -190,15 +190,15 @@ int main(int argc, char *argv[]) {
       std::cout << "  [8 Workers 配置] Worker 数: " << guard8.worker_count() << "\n";
 
       // 8 线程并发压测 40 个任务
-      std::string task_file = temp_dir + "/soeasy_burst_sample.txt";
+      std::string task_file = temp_dir + "/snowrevery_burst_sample.txt";
       std::atomic<int> success_count8{0};
       std::vector<std::thread> ths8;
       for (int t = 0; t < 8; ++t) {
         ths8.emplace_back([&, t]() {
           for (int i = 0; i < 5; ++i) {
-            soeasy::service::ParseTask task{3000 + t * 10 + i, task_file, "txt", 1};
-            soeasy::service::ParseTaskResult res;
-            if (guard8.ExecuteTask(task, &res) && res.status == soeasy::service::TaskStatus::kSuccess) {
+            snowrevery::service::ParseTask task{3000 + t * 10 + i, task_file, "txt", 1};
+            snowrevery::service::ParseTaskResult res;
+            if (guard8.ExecuteTask(task, &res) && res.status == snowrevery::service::TaskStatus::kSuccess) {
               success_count8++;
             }
           }
@@ -227,7 +227,7 @@ int main(int argc, char *argv[]) {
   std::cout << "[Test 3/5] 验证: 大文件 (2.5MB溢出) 与小文件 (100B~50KB共享内存) 穿插交替正常\n";
   std::cout << "------------------------------------------------------------------------\n";
   {
-    soeasy::service::WorkerGuard guard;
+    snowrevery::service::WorkerGuard guard;
     guard.Init(worker_bin, 2, 2000);
 
     const int kIterations = 20;  // 20 次大小文件极速交替
@@ -239,7 +239,7 @@ int main(int argc, char *argv[]) {
 
     std::string large_payload;
     large_payload.reserve(2500 * 1024);
-    std::string chunk = "SoEasy Spill Large Chunk 2026. ";
+    std::string chunk = "Snowrevery Spill Large Chunk 2026. ";
     while (large_payload.size() + chunk.size() <= 2500 * 1024) {
       large_payload += chunk;
     }
@@ -248,10 +248,10 @@ int main(int argc, char *argv[]) {
     int small_pass = 0, large_pass = 0;
     for (int i = 0; i < kIterations; ++i) {
       bool is_large = (i % 2 == 1);
-      soeasy::service::ParseTask task{4000 + i, is_large ? large_file : small_file, "txt", 1};
-      soeasy::service::ParseTaskResult res;
+      snowrevery::service::ParseTask task{4000 + i, is_large ? large_file : small_file, "txt", 1};
+      snowrevery::service::ParseTaskResult res;
       bool ok = guard.ExecuteTask(task, &res);
-      assert(ok && res.status == soeasy::service::TaskStatus::kSuccess);
+      assert(ok && res.status == snowrevery::service::TaskStatus::kSuccess);
       (void)ok;
 
       if (is_large) {
@@ -283,30 +283,30 @@ int main(int argc, char *argv[]) {
   std::cout << "[Test 4/5] 验证: 进程异常崩溃 (SIGSEGV) 时沙箱隔离与自动重启自愈\n";
   std::cout << "------------------------------------------------------------------------\n";
   {
-    soeasy::service::WorkerGuard guard;
+    snowrevery::service::WorkerGuard guard;
     guard.Init(worker_bin, 2, 1500);
 
     // 1. 下发恶意触发 SIGSEGV 的畸形任务
     std::cout << "    • 向 Worker 下发触发 SIGSEGV 段错误的畸形文档任务...\n";
     std::string crash_file = temp_dir + "/TEST_TRIGGER_CRASH_exploit.bin";
     WriteFile(crash_file, "crash trigger");
-    soeasy::service::ParseTask crash_task{5001, crash_file, "bin", 1};
-    soeasy::service::ParseTaskResult crash_res;
+    snowrevery::service::ParseTask crash_task{5001, crash_file, "bin", 1};
+    snowrevery::service::ParseTaskResult crash_res;
 
     bool executed = guard.ExecuteTask(crash_task, &crash_res);
     std::cout << "    • 崩溃捕获状态: "
-              << (crash_res.status == soeasy::service::TaskStatus::kCrashed ? "kCrashed (已安全拦截)" : "FAIL")
+              << (crash_res.status == snowrevery::service::TaskStatus::kCrashed ? "kCrashed (已安全拦截)" : "FAIL")
               << " | 返回码 executed=" << executed << "\n";
-    assert(crash_res.status == soeasy::service::TaskStatus::kCrashed);
+    assert(crash_res.status == snowrevery::service::TaskStatus::kCrashed);
 
     // 2. 验证崩溃后的沙箱自愈与新 Worker 自动拉起
     // 派发正常任务，验证依然可用且能够正常解析
-    std::string normal_file = temp_dir + "/soeasy_normal_recovery.txt";
+    std::string normal_file = temp_dir + "/snowrevery_normal_recovery.txt";
     WriteFile(normal_file, "Recovery document after crash: system state is fully intact.");
-    soeasy::service::ParseTask recovery_task{5002, normal_file, "txt", 1};
-    soeasy::service::ParseTaskResult recovery_res;
+    snowrevery::service::ParseTask recovery_task{5002, normal_file, "txt", 1};
+    snowrevery::service::ParseTaskResult recovery_res;
     bool recovery_ok = guard.ExecuteTask(recovery_task, &recovery_res);
-    assert(recovery_ok && recovery_res.status == soeasy::service::TaskStatus::kSuccess);
+    assert(recovery_ok && recovery_res.status == snowrevery::service::TaskStatus::kSuccess);
     (void)recovery_ok;
     assert(recovery_res.extracted_text.find("Recovery document") != std::string::npos);
     std::cout << "    • 沙箱自愈: 新 Worker 顺畅接管任务，解析校验 100% 正确!\n";
@@ -324,7 +324,7 @@ int main(int argc, char *argv[]) {
   std::cout << "[Test 5/5] 实测: 索引高峰期 (Peak) 与静默闲时 (Idle) 的 CPU、内存与 I/O 对比\n";
   std::cout << "------------------------------------------------------------------------\n";
   {
-    soeasy::service::WorkerGuard guard;
+    snowrevery::service::WorkerGuard guard;
     guard.Init(worker_bin, 2, 2000);
 
     // Baseline Idle
@@ -346,8 +346,8 @@ int main(int argc, char *argv[]) {
     size_t peak_rss = idle_rss_start;
 
     for (int i = 0; i < kBatchSize; ++i) {
-      soeasy::service::ParseTask task{6000 + i, test_files[i], "txt", 1};
-      soeasy::service::ParseTaskResult res;
+      snowrevery::service::ParseTask task{6000 + i, test_files[i], "txt", 1};
+      snowrevery::service::ParseTaskResult res;
       guard.ExecuteTask(task, &res);
 
       size_t cur_rss = GetCurrentProcessRssBytes();

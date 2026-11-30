@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Copyright 2026 SoEasy Team. All rights reserved.
-# One-click packaging script for SoEasy Desktop Search Engine.
+# Copyright 2026 Snowrevery Team. All rights reserved.
+# One-click packaging script for Snowrevery Desktop Search Engine.
 
 set -euo pipefail
 
@@ -9,9 +9,9 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 RAW_TAG="$(git -C "${PROJECT_ROOT}" describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
 VERSION="${1:-${VERSION:-${RAW_TAG#v}}}"
-VERSION="${VERSION:-0.4.6}"
+VERSION="${VERSION:-0.5.0}"
 PLATFORM="linux-x86_64"
-DIST_NAME="soeasy-v${VERSION}-${PLATFORM}"
+DIST_NAME="snowrevery-v${VERSION}-${PLATFORM}"
 BUILD_DIR="${PROJECT_ROOT}/build_package"
 DIST_DIR="${PROJECT_ROOT}/dist"
 STAGE_DIR="${DIST_DIR}/${DIST_NAME}"
@@ -35,7 +35,7 @@ if [ -f "${BUILD_DIR}/CMakeCache.txt" ]; then
 fi
 
 echo "========================================================"
-echo "   SoEasy 桌面搜索引擎一键打包系统"
+echo "   Snowrevery 桌面搜索引擎一键打包系统"
 echo "   版本: ${VERSION}  |  平台: ${PLATFORM}"
 echo "========================================================"
 
@@ -48,7 +48,7 @@ fi
 # 1. 编译 Release 版本二进制 (不编译或运行测试用例，与开发测试 build 隔离增量缓存)
 echo "[1/6] 编译最新 Release 版本二进制..."
 cmake -B "${BUILD_DIR}" -S "${PROJECT_ROOT}" "${CMAKE_GEN_ARGS[@]}" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF
-cmake --build "${BUILD_DIR}" --target soeasy-gui soeasy-worker soeasy-cli build_dat_dict -j$(nproc 2>/dev/null || echo 8)
+cmake --build "${BUILD_DIR}" --target snowrevery-gui snowrevery-worker snowrevery-cli build_dat_dict -j$(nproc 2>/dev/null || echo 8)
 
 # 2. 准备打包目录结构
 echo "[2/6] 清理并构建分发目录结构..."
@@ -60,9 +60,9 @@ mkdir -p "${STAGE_DIR}/dict"
 
 # 3. 收集主可执行程序、命令行工具与工作沙箱程序
 echo "[3/6] 收集可执行程序..."
-cp -p "${BUILD_DIR}/soeasy-gui" "${STAGE_DIR}/bin/"
-cp -p "${BUILD_DIR}/soeasy-worker" "${STAGE_DIR}/bin/"
-cp -p "${BUILD_DIR}/soeasy-cli" "${STAGE_DIR}/bin/"
+cp -p "${BUILD_DIR}/snowrevery-gui" "${STAGE_DIR}/bin/"
+cp -p "${BUILD_DIR}/snowrevery-worker" "${STAGE_DIR}/bin/"
+cp -p "${BUILD_DIR}/snowrevery-cli" "${STAGE_DIR}/bin/"
 chmod +x "${STAGE_DIR}/bin/"*
 
 # 4. 收集核心运行时依赖库 (仅收集 .so 动态库与符号链接，剔除 .a 静态库)
@@ -124,37 +124,37 @@ cp -rp "${PROJECT_ROOT}/resources/icons/"* "${STAGE_DIR}/icons/" 2>/dev/null || 
 # 创建启动引导脚本 run.sh
 cat << 'EOF' > "${STAGE_DIR}/run.sh"
 #!/usr/bin/env bash
-# SoEasy 独立启动引导脚本
+# Snowrevery 独立启动引导脚本
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 export LD_LIBRARY_PATH="${APP_DIR}/lib:${APP_DIR}/bin:${LD_LIBRARY_PATH:-}"
 export QT_PLUGIN_PATH="${APP_DIR}/plugins:${QT_PLUGIN_PATH:-}"
 export QT_QPA_PLATFORM_PLUGIN_PATH="${APP_DIR}/plugins/platforms:${QT_QPA_PLATFORM_PLUGIN_PATH:-}"
 
-exec "${APP_DIR}/bin/soeasy-gui" --dict "${APP_DIR}/dict" --worker "${APP_DIR}/bin/soeasy-worker" "$@"
+exec "${APP_DIR}/bin/snowrevery-gui" --dict "${APP_DIR}/dict" --worker "${APP_DIR}/bin/snowrevery-worker" "$@"
 EOF
 chmod +x "${STAGE_DIR}/run.sh"
 
 # 创建根目录可执行软链接与桌面启动项 (支持在解压目录双击或安装桌面菜单)
-ln -sf bin/soeasy-gui "${STAGE_DIR}/soeasy-gui"
-ln -sf bin/soeasy-gui "${STAGE_DIR}/soeasy"
-ln -sf bin/soeasy-cli "${STAGE_DIR}/soeasy-cli"
+ln -sf bin/snowrevery-gui "${STAGE_DIR}/snowrevery-gui"
+ln -sf bin/snowrevery-gui "${STAGE_DIR}/snowrevery"
+ln -sf bin/snowrevery-cli "${STAGE_DIR}/snowrevery-cli"
 
-cat << 'EOF' > "${STAGE_DIR}/SoEasy.desktop"
+cat << 'EOF' > "${STAGE_DIR}/Snowrevery.desktop"
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=SoEasy
+Name=Snowrevery
 GenericName=Desktop Full-Text Search
-Comment=SoEasy Desktop Search Engine - 让电脑没有难搜的文件
+Comment=Snowrevery Desktop Search Engine - 让电脑没有难搜的文件
 Exec=sh -c "exec \"\\$(dirname \"\\$1\")/run.sh\"" _ %k
-Icon=soeasy
+Icon=snowrevery
 Terminal=false
 Categories=Utility;
 StartupNotify=true
-StartupWMClass=soeasy-gui
+StartupWMClass=snowrevery-gui
 EOF
-chmod +x "${STAGE_DIR}/SoEasy.desktop"
+chmod +x "${STAGE_DIR}/Snowrevery.desktop"
 
 # 提供便携包一键安装/卸载用户桌面菜单快捷方式脚本 (使用绝对路径写入 ~/.local/share/applications)
 cat << 'EOF' > "${STAGE_DIR}/install-desktop.sh"
@@ -163,42 +163,42 @@ set -euo pipefail
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_MENU_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "${APP_MENU_DIR}"
-cat << DESKTOP > "${APP_MENU_DIR}/soeasy.desktop"
+cat << DESKTOP > "${APP_MENU_DIR}/snowrevery.desktop"
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=SoEasy
+Name=Snowrevery
 GenericName=Desktop Full-Text Search
-Comment=SoEasy Desktop Search Engine - 让电脑没有难搜的文件
+Comment=Snowrevery Desktop Search Engine - 让电脑没有难搜的文件
 Exec=${APP_DIR}/run.sh %F
-Icon=${APP_DIR}/icons/soeasy.png
+Icon=${APP_DIR}/icons/snowrevery.png
 Terminal=false
 Categories=Utility;
 StartupNotify=true
-StartupWMClass=soeasy-gui
+StartupWMClass=snowrevery-gui
 DESKTOP
-chmod 0644 "${APP_MENU_DIR}/soeasy.desktop"
+chmod 0644 "${APP_MENU_DIR}/snowrevery.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "${APP_MENU_DIR}" || true
-echo "Installed desktop shortcut to ${APP_MENU_DIR}/soeasy.desktop"
+echo "Installed desktop shortcut to ${APP_MENU_DIR}/snowrevery.desktop"
 EOF
 chmod +x "${STAGE_DIR}/install-desktop.sh"
 
-# 创建命令行版本快速查询引导脚本 soeasy-cli.sh 与 soeasy-worker.sh
-cat << 'EOF' > "${STAGE_DIR}/soeasy-cli.sh"
+# 创建命令行版本快速查询引导脚本 snowrevery-cli.sh 与 snowrevery-worker.sh
+cat << 'EOF' > "${STAGE_DIR}/snowrevery-cli.sh"
 #!/usr/bin/env bash
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export LD_LIBRARY_PATH="${APP_DIR}/lib:${LD_LIBRARY_PATH:-}"
-exec "${APP_DIR}/bin/soeasy-cli" --dict "${APP_DIR}/dict" "$@"
+exec "${APP_DIR}/bin/snowrevery-cli" --dict "${APP_DIR}/dict" "$@"
 EOF
-chmod +x "${STAGE_DIR}/soeasy-cli.sh"
+chmod +x "${STAGE_DIR}/snowrevery-cli.sh"
 
-cat << 'EOF' > "${STAGE_DIR}/soeasy-worker.sh"
+cat << 'EOF' > "${STAGE_DIR}/snowrevery-worker.sh"
 #!/usr/bin/env bash
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export LD_LIBRARY_PATH="${APP_DIR}/lib:${LD_LIBRARY_PATH:-}"
-exec "${APP_DIR}/bin/soeasy-worker" "$@"
+exec "${APP_DIR}/bin/snowrevery-worker" "$@"
 EOF
-chmod +x "${STAGE_DIR}/soeasy-worker.sh"
+chmod +x "${STAGE_DIR}/snowrevery-worker.sh"
 
 # 6. 打包生成独立 zip 归档 (保留符号链接，避免重复拷贝可执行文件并确保 /proc/self/exe 指向 bin/)
 echo "[6/6] 生成独立 ZIP 压缩分发包..."

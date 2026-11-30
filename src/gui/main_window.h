@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_GUI_MAIN_WINDOW_H_
-#define SOEASY_SRC_GUI_MAIN_WINDOW_H_
+#ifndef SNOWREVERY_SRC_GUI_MAIN_WINDOW_H_
+#define SNOWREVERY_SRC_GUI_MAIN_WINDOW_H_
 
 #include <QAction>
 #include <QCloseEvent>
@@ -27,7 +27,7 @@
 #include "gui/title_bar.h"
 #include "service/index_pipeline.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 class IndexProgressDialog;
@@ -71,7 +71,7 @@ class MainWindow : public QMainWindow {
   void OnOpenParseIssues();
   void OnOpenIndexDetails();
   void OnOpenSettings();
-  void OnSettingsAppliedWithDiff(const soeasy::service::ConfigChangeSummary &diff);
+  void OnSettingsAppliedWithDiff(const snowrevery::service::ConfigChangeSummary &diff);
   void OnRebuildIndexRequested();
 
   void OnIndexTaskStarted(int task_type, quint64 generation);
@@ -150,6 +150,6 @@ class MainWindow : public QMainWindow {
 };
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_MAIN_WINDOW_H_
+#endif  // SNOWREVERY_SRC_GUI_MAIN_WINDOW_H_

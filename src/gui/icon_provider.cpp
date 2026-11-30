@@ -13,7 +13,7 @@
 
 extern int qInitResources_resources();
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 namespace {
@@ -82,7 +82,7 @@ QIcon IconProvider::RenderFileBadgeIcon(const QString &badge_text, const QString
   }
   p.setFont(f);
 
-  QRect text_rect(x0, y0 + (fold_corner ? 4 : 0), w, h - (fold_corner ? 4 : 0));
+  QRectF text_rect(x0, y0 + (fold_corner ? 4.0 : 0.0), w, h - (fold_corner ? 4.0 : 0.0));
   p.drawText(text_rect, Qt::AlignCenter, badge_text);
 
   return QIcon(pix);
@@ -189,9 +189,9 @@ QIcon IconProvider::GetFileIcon(const QString &extension_or_filename) {
     icon = RenderFileBadgeIcon("TS", "#2563EB", true);
   } else if (ext == "sql") {
     icon = RenderFileBadgeIcon("SQL", "#7C3AED", true);
-  } else if (soeasy::common::IsSupportedArchiveExtension(ext.toStdString())) {
+  } else if (snowrevery::common::IsSupportedArchiveExtension(ext.toStdString())) {
     icon = RenderFileBadgeIcon("ZIP", "#B45309", true);
-  } else if (soeasy::common::IsSupportedImageExtension(ext.toStdString()) && ext != "svg") {
+  } else if (snowrevery::common::IsSupportedImageExtension(ext.toStdString()) && ext != "svg") {
     icon = RenderFileBadgeIcon("IMG", "#9333EA", true);
   } else if (ext == "eml") {
     icon = RenderFileBadgeIcon("@", "#0284C7", true);
@@ -242,16 +242,16 @@ QIcon IconProvider::GetAppIcon() {
   // 1. Load from built-in Qt resource
   ::qInitResources_resources();
 
-  if (QFile::exists(":/icons/soeasy.png")) {
-    QIcon res_icon(":/icons/soeasy.png");
+  if (QFile::exists(":/icons/snowrevery.png")) {
+    QIcon res_icon(":/icons/snowrevery.png");
     if (!res_icon.isNull() && !res_icon.pixmap(18, 18).isNull()) {
       s_icon_cache["__app__"] = res_icon;
       return res_icon;
     }
   }
 
-  if (QFile::exists(":/icons/soeasy.ico")) {
-    QIcon res_icon(":/icons/soeasy.ico");
+  if (QFile::exists(":/icons/snowrevery.ico")) {
+    QIcon res_icon(":/icons/snowrevery.ico");
     if (!res_icon.isNull() && !res_icon.pixmap(18, 18).isNull()) {
       s_icon_cache["__app__"] = res_icon;
       return res_icon;
@@ -338,4 +338,4 @@ QString IconProvider::GetDownArrowImagePath() {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

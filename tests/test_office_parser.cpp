@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <sys/stat.h>
@@ -77,7 +77,7 @@ void CreateSampleDocx(const std::string &path) {
       "      <w:r><w:t>人工智能战略规划与核心算法研发白皮书</w:t></w:r>\n"
       "    </w:p>\n"
       "    <w:p>\n"
-      "      <w:r><w:t>SoEasy 团队于 2026 年正式启动 Office 深度解析流水线。</w:t></w:r>\n"
+      "      <w:r><w:t>Snowrevery 团队于 2026 年正式启动 Office 深度解析流水线。</w:t></w:r>\n"
       "    </w:p>\n"
       "    <w:p>\n"
       "      <w:r><w:t>本文档包含 XML 转义实体：&lt;核心技术&gt; &amp; &quot;卓越创新&quot;。</w:t></w:r>\n"
@@ -211,7 +211,7 @@ void CreateSamplePptx(const std::string &path) {
       "    <p:spTree>\n"
       "      <p:sp>\n"
       "        <p:txBody>\n"
-      "          <a:p><a:r><a:t>SoEasy 桌面级全文检索系统路演发布会</a:t></a:r></a:p>\n"
+      "          <a:p><a:r><a:t>Snowrevery 桌面级全文检索系统路演发布会</a:t></a:r></a:p>\n"
       "          <a:p><a:r><a:t>汇报人：系统架构设计总监</a:t></a:r></a:p>\n"
       "        </p:txBody>\n"
       "      </p:sp>\n"
@@ -231,9 +231,10 @@ void CreateSamplePdf(const std::string &path) {
       "%PDF-1.4\n"
       "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
       "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
-      "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n"
+      "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R "
+      ">> >> >>\nendobj\n"
       "4 0 obj\n<< /Length 71 >>\nstream\n"
-      "BT\n/F1 18 Tf\n100 700 Td\n(SoEasy Deep PDF Document Search Engine) Tj\nET\nendstream\nendobj\n"
+      "BT\n/F1 18 Tf\n100 700 Td\n(Snowrevery Deep PDF Document Search Engine) Tj\nET\nendstream\nendobj\n"
       "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n";
   size_t off1 = pdf_data.find("1 0 obj");
   size_t off2 = pdf_data.find("2 0 obj");
@@ -301,14 +302,14 @@ void CreateScannedSamplePdf(const std::string &path) {
 
 int main(int argc, char *argv[]) {
   std::cout << "========================================================\n";
-  std::cout << "   SoEasy L2 办公文档与富文本深度解析实证测试 (Phase 5)\n";
+  std::cout << "   Snowrevery L2 办公文档与富文本深度解析实证测试 (Phase 5)\n";
   std::cout << "   DocToText (lithiumFlower) + OOXML + PDF + 扫描件识别 + 沙箱与检索\n";
   std::cout << "========================================================\n\n";
 
-  const std::string test_dir = soeasy::test::GetTestTempPath("soeasy_phase5_test").string();
-  const std::string test_db = soeasy::test::GetTestTempPath("soeasy_phase5_test.db").string();
-  const std::string passphrase = "SoEasy_Phase5_Passphrase_2026!";
-  const std::string dict_dir = soeasy::test::FindDictDir();
+  const std::string test_dir = snowrevery::test::GetTestTempPath("snowrevery_phase5_test").string();
+  const std::string test_db = snowrevery::test::GetTestTempPath("snowrevery_phase5_test.db").string();
+  const std::string passphrase = "Snowrevery_Phase5_Passphrase_2026!";
+  const std::string dict_dir = snowrevery::test::FindDictDir();
 
   std::filesystem::remove_all(test_dir);
   std::filesystem::create_directories(test_dir);
@@ -316,7 +317,7 @@ int main(int argc, char *argv[]) {
   std::remove((test_db + "-wal").c_str());
   std::remove((test_db + "-shm").c_str());
 
-  soeasy::worker::L2OfficeParser parser;
+  snowrevery::worker::L2OfficeParser parser;
 
   // -------------------------------------------------------------
   // Test 1: DOCX Parsing & XML Unescaping
@@ -358,7 +359,7 @@ int main(int argc, char *argv[]) {
   std::string pptx_text;
   bool pptx_ok = parser.Parse(pptx_path, "pptx", &pptx_text);
   CHECK(pptx_ok);
-  CHECK(pptx_text.find("SoEasy 桌面级全文检索系统路演发布会") != std::string::npos);
+  CHECK(pptx_text.find("Snowrevery 桌面级全文检索系统路演发布会") != std::string::npos);
   CHECK(pptx_text.find("系统架构设计总监") != std::string::npos);
   std::cout << "  [+] PPTX 提取成功! 文本长度: " << pptx_text.size() << " 字符\n";
 
@@ -374,7 +375,7 @@ int main(int argc, char *argv[]) {
   bool pdf_ok = parser.Parse(pdf_path, "pdf", &pdf_text, &is_scanned);
   CHECK(pdf_ok);
   CHECK(!is_scanned);
-  CHECK(pdf_text.find("SoEasy Deep PDF Document") != std::string::npos);
+  CHECK(pdf_text.find("Snowrevery Deep PDF Document") != std::string::npos);
   std::cout << "  [+] PDF 提取成功! 提取文本: \"" << pdf_text.substr(0, 40)
             << "\", 扫描件标记: " << (is_scanned ? "是" : "否") << "\n";
 
@@ -395,35 +396,35 @@ int main(int argc, char *argv[]) {
   // Test 6: Multi-process Sandbox Worker IPC with Office Files
   // -------------------------------------------------------------
   std::cout << "\n[Step 6] 验证多进程沙箱 Worker 跨进程调度解析 Office 文档...\n";
-  auto worker_guard = std::make_shared<soeasy::service::WorkerGuard>();
-  std::string worker_bin = soeasy::test::FindWorkerBin();
+  auto worker_guard = std::make_shared<snowrevery::service::WorkerGuard>();
+  std::string worker_bin = snowrevery::test::FindWorkerBin();
   CHECK(worker_guard->Init(worker_bin, 2, 8000));
 
-  soeasy::service::ParseTask docx_task;
+  snowrevery::service::ParseTask docx_task;
   docx_task.doc_id = 1001;
   docx_task.file_path = docx_path;
   docx_task.ext = "docx";
   docx_task.parse_level = 2;
 
-  soeasy::service::ParseTaskResult docx_task_res;
+  snowrevery::service::ParseTaskResult docx_task_res;
   bool worker_docx_ok = worker_guard->ExecuteTask(docx_task, &docx_task_res);
   CHECK(worker_docx_ok);
-  CHECK(docx_task_res.status == soeasy::service::TaskStatus::kSuccess);
+  CHECK(docx_task_res.status == snowrevery::service::TaskStatus::kSuccess);
 
   std::string docx_shm_text = docx_task_res.extracted_text;
   CHECK(docx_shm_text.find("人工智能战略规划") != std::string::npos);
   std::cout << "  [+] 沙箱跨进程 DOCX 解析与 RPC 传输成功! 耗时: " << docx_task_res.elapsed_ms << " ms\n";
 
-  soeasy::service::ParseTask xlsx_task;
+  snowrevery::service::ParseTask xlsx_task;
   xlsx_task.doc_id = 1002;
   xlsx_task.file_path = xlsx_path;
   xlsx_task.ext = "xlsx";
   xlsx_task.parse_level = 2;
 
-  soeasy::service::ParseTaskResult xlsx_task_res;
+  snowrevery::service::ParseTaskResult xlsx_task_res;
   bool worker_xlsx_ok = worker_guard->ExecuteTask(xlsx_task, &xlsx_task_res);
   CHECK(worker_xlsx_ok);
-  CHECK(xlsx_task_res.status == soeasy::service::TaskStatus::kSuccess);
+  CHECK(xlsx_task_res.status == snowrevery::service::TaskStatus::kSuccess);
 
   std::string xlsx_shm_text = xlsx_task_res.extracted_text;
   CHECK(xlsx_shm_text.find("2026年度第一季度财务报表") != std::string::npos);
@@ -433,7 +434,7 @@ int main(int argc, char *argv[]) {
   // Test 7: End-to-End Indexing & FTS5 Chinese Keyword Retrieval
   // -------------------------------------------------------------
   std::cout << "\n[Step 7] 将抽取的 Office 全文注入加密存储底座并执行 FTS5 检索...\n";
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
   CHECK(storage->Open(test_db, passphrase, dict_dir));
 
   // Index DOCX, XLSX, PPTX
@@ -451,7 +452,8 @@ int main(int argc, char *argv[]) {
   std::string ai_content;
   CHECK(storage->GetDocumentContent(hits_ai[0].doc_id, &ai_content));
   std::cout << "  [+] 检索 DOCX 成功: \"人工智能\" -> 命中: " << hits_ai[0].file_name
-            << ", 摘要: " << soeasy::common::SnippetHighlighter::GenerateSnippet(ai_content, {"人工智能"}, 100) << "\n";
+            << ", 摘要: " << snowrevery::common::SnippetHighlighter::GenerateSnippet(ai_content, {"人工智能"}, 100)
+            << "\n";
 
   // Search keyword in XLSX
   auto hits_finance = storage->Search("财务报表", 10, 0);
@@ -460,7 +462,7 @@ int main(int argc, char *argv[]) {
   std::string finance_content;
   CHECK(storage->GetDocumentContent(hits_finance[0].doc_id, &finance_content));
   std::cout << "  [+] 检索 XLSX 成功: \"财务报表\" -> 命中: " << hits_finance[0].file_name
-            << ", 摘要: " << soeasy::common::SnippetHighlighter::GenerateSnippet(finance_content, {"财务报表"}, 100)
+            << ", 摘要: " << snowrevery::common::SnippetHighlighter::GenerateSnippet(finance_content, {"财务报表"}, 100)
             << "\n";
 
   // Search keyword in PPTX
@@ -469,9 +471,8 @@ int main(int argc, char *argv[]) {
   CHECK(hits_roadshow[0].doc_id == 1003);
   std::string roadshow_content;
   CHECK(storage->GetDocumentContent(hits_roadshow[0].doc_id, &roadshow_content));
-  std::cout << "  [+] 检索 PPTX 成功: \"路演发布会\" -> 命中: " << hits_roadshow[0].file_name
-            << ", 摘要: " << soeasy::common::SnippetHighlighter::GenerateSnippet(roadshow_content, {"路演发布会"}, 100)
-            << "\n";
+  std::cout << "  [+] 检索 PPTX 成功: \"路演发布会\" -> 命中: " << hits_roadshow[0].file_name << ", 摘要: "
+            << snowrevery::common::SnippetHighlighter::GenerateSnippet(roadshow_content, {"路演发布会"}, 100) << "\n";
 
   // -------------------------------------------------------------
   // Test 8: DocToText Smart File Logging Mode (Disabled vs Enabled)
@@ -481,17 +482,17 @@ int main(int argc, char *argv[]) {
   std::filesystem::remove(dt_log_file);
 
   // 1. Verify default disabled: no log file should be generated
-  soeasy::worker::L2OfficeParser::SetLogging(false, dt_log_file);
+  snowrevery::worker::L2OfficeParser::SetLogging(false, dt_log_file);
   std::string dummy_pdf_text;
   parser.Parse(pdf_path, "pdf", &dummy_pdf_text);
   CHECK(!std::filesystem::exists(dt_log_file));
   std::cout << "  [+] 默认关闭模式验证通过: 无任何日志文件生成且控制台完全静音\n";
 
   // 2. Verify enabled: logs are cleanly captured to file
-  soeasy::worker::L2OfficeParser::SetLogging(true, dt_log_file);
+  snowrevery::worker::L2OfficeParser::SetLogging(true, dt_log_file);
   parser.Parse(pdf_path, "pdf", &dummy_pdf_text);
   // Turn off logging to flush and release file handle before reading
-  soeasy::worker::L2OfficeParser::SetLogging(false);
+  snowrevery::worker::L2OfficeParser::SetLogging(false);
 
   CHECK(std::filesystem::exists(dt_log_file));
   CHECK(std::filesystem::file_size(dt_log_file) > 0);
@@ -512,7 +513,7 @@ int main(int argc, char *argv[]) {
   std::cout << "\n[Step 9] 验证标准 OOXML 直通、异常 XLSX 兜底与并发临时日志安全...\n";
   const std::string ooxml_log_file = test_dir + "/ooxml_concurrent.log";
   std::filesystem::remove(ooxml_log_file);
-  soeasy::worker::L2OfficeParser::SetLogging(true, ooxml_log_file);
+  snowrevery::worker::L2OfficeParser::SetLogging(true, ooxml_log_file);
 
   std::vector<std::thread> threads;
   for (int t = 0; t < 4; ++t) {
@@ -525,7 +526,7 @@ int main(int argc, char *argv[]) {
     });
   }
   for (auto &th : threads) th.join();
-  soeasy::worker::L2OfficeParser::SetLogging(false);
+  snowrevery::worker::L2OfficeParser::SetLogging(false);
 
   {
     std::ifstream ooxml_ifs(ooxml_log_file);
@@ -618,7 +619,7 @@ int main(int argc, char *argv[]) {
   CHECK(alt_docx_text.find("COMMENT_DECOY_MUST_SKIP") == std::string::npos);
   CHECK(alt_docx_text.find("EXTERNAL_DECOY_MUST_SKIP") == std::string::npos);
   std::string alt_docx_fallback_text;
-  CHECK(soeasy::worker::L2OfficeParser::ParseDocx(alt_docx, &alt_docx_fallback_text));
+  CHECK(snowrevery::worker::L2OfficeParser::ParseDocx(alt_docx, &alt_docx_fallback_text));
   CHECK(alt_docx_fallback_text.find("AlternateDocxMainPartOk") != std::string::npos);
   CHECK(alt_docx_fallback_text.find("COMMENT_DECOY_MUST_SKIP") == std::string::npos);
   CHECK(alt_docx_fallback_text.find("EXTERNAL_DECOY_MUST_SKIP") == std::string::npos);
@@ -630,12 +631,12 @@ int main(int argc, char *argv[]) {
     html_ofs << "<p>\xe3\x80\x80\xe3\x80\x80&nbsp;&nbsp;\xe7\xbb\xbf\xe8\x89\xb2\xe5\x86\x9c\xe6\x88\xbf\xe5\xbb\xba\xe8\xae\xbe</p>";
     CHECK(html_ofs.good());
   }
-  soeasy::worker::ParseContext html_docx_ctx;
+  snowrevery::worker::ParseContext html_docx_ctx;
   html_docx_ctx.file_path = html_docx;
   html_docx_ctx.ext = "docx";
-  soeasy::worker::ExtractedDocument html_docx_doc;
+  snowrevery::worker::ExtractedDocument html_docx_doc;
   CHECK(parser.Parse(html_docx_ctx, &html_docx_doc));
-  CHECK(html_docx_doc.outcome == soeasy::worker::ParseOutcome::kOk);
+  CHECK(html_docx_doc.outcome == snowrevery::worker::ParseOutcome::kOk);
   CHECK(html_docx_doc.utf8_text.find("\xe7\xbb\xbf\xe8\x89\xb2\xe5\x86\x9c\xe6\x88\xbf\xe5\xbb\xba\xe8\xae\xbe") != std::string::npos);
   CHECK(html_docx_doc.utf8_text.find("&nbsp;") == std::string::npos);
 
@@ -645,12 +646,12 @@ int main(int argc, char *argv[]) {
     empty_ofs << "<p>&nbsp;&nbsp;</p>";
     CHECK(empty_ofs.good());
   }
-  soeasy::worker::ParseContext empty_html_ctx;
+  snowrevery::worker::ParseContext empty_html_ctx;
   empty_html_ctx.file_path = empty_html_docx;
   empty_html_ctx.ext = "docx";
-  soeasy::worker::ExtractedDocument empty_html_doc;
+  snowrevery::worker::ExtractedDocument empty_html_doc;
   CHECK(parser.Parse(empty_html_ctx, &empty_html_doc));
-  CHECK(empty_html_doc.outcome == soeasy::worker::ParseOutcome::kEmptyContent);
+  CHECK(empty_html_doc.outcome == snowrevery::worker::ParseOutcome::kEmptyContent);
   CHECK(empty_html_doc.utf8_text.empty());
 
   const std::string bin_doc = test_dir + "/_4_Lucene41_0_102.doc";
@@ -660,12 +661,12 @@ int main(int argc, char *argv[]) {
     bin_ofs.write(payload.data(), static_cast<std::streamsize>(payload.size()));
     CHECK(bin_ofs.good());
   }
-  soeasy::worker::ParseContext bin_ctx;
+  snowrevery::worker::ParseContext bin_ctx;
   bin_ctx.file_path = bin_doc;
   bin_ctx.ext = "doc";
-  soeasy::worker::ExtractedDocument bin_out_doc;
+  snowrevery::worker::ExtractedDocument bin_out_doc;
   CHECK(!parser.Parse(bin_ctx, &bin_out_doc));
-  CHECK(bin_out_doc.outcome == soeasy::worker::ParseOutcome::kFailed);
+  CHECK(bin_out_doc.outcome == snowrevery::worker::ParseOutcome::kFailed);
 
   std::cout << "  [+] 异常 XLSX (缺 workbook.xml / 无内容 / 损坏文件) 与替代路径/裸HTML DOCX 校验通过\n";
 
@@ -675,11 +676,11 @@ int main(int argc, char *argv[]) {
   std::cout << "\n[Step 10] 验证 DOCX 内嵌图片 OCR 链路、解析器实例隔离与空闲卸载...\n";
   {
     struct EmbeddedOcrFlagGuard {
-      ~EmbeddedOcrFlagGuard() { soeasy::worker::L2OfficeParser::SetEmbeddedImageOcr(false); }
+      ~EmbeddedOcrFlagGuard() { snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(false); }
     } ocr_flag_guard;
 
     cv::Mat ocr_img(600, 800, CV_8UC3, cv::Scalar(255, 255, 255));
-    cv::putText(ocr_img, "SoEasy Embedded OCR 2026", cv::Point(50, 140), cv::FONT_HERSHEY_SIMPLEX, 1.1,
+    cv::putText(ocr_img, "Snowrevery Embedded OCR 2026", cv::Point(50, 140), cv::FONT_HERSHEY_SIMPLEX, 1.1,
                 cv::Scalar(0, 0, 0), 2);
     cv::putText(ocr_img, "Office Pipeline Verification", cv::Point(50, 260), cv::FONT_HERSHEY_SIMPLEX, 1.1,
                 cv::Scalar(0, 0, 0), 2);
@@ -737,16 +738,16 @@ int main(int argc, char *argv[]) {
       CHECK(mz_zip_writer_end(&zip));
     }
 
-    soeasy::worker::L2OfficeParser embedded_parser;
-    soeasy::worker::L2OfficeParser isolated_parser;
+    snowrevery::worker::L2OfficeParser embedded_parser;
+    snowrevery::worker::L2OfficeParser isolated_parser;
 
-    soeasy::worker::L2OfficeParser::SetEmbeddedImageOcr(false);
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(false);
     std::string text_disabled;
     CHECK(embedded_parser.Parse(embedded_docx, "docx", &text_disabled));
     CHECK(text_disabled.find("EmbeddedAnchorText") != std::string::npos);
     CHECK(!embedded_parser.is_embedded_ocr_loaded());
 
-    soeasy::worker::L2OfficeParser::SetEmbeddedImageOcr(true);
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(true);
     std::string text_enabled;
     CHECK(embedded_parser.Parse(embedded_docx, "docx", &text_enabled));
     CHECK(text_enabled.find("EmbeddedAnchorText") != std::string::npos);
@@ -754,7 +755,7 @@ int main(int argc, char *argv[]) {
     std::string lower_ocr = text_enabled;
     std::transform(lower_ocr.begin(), lower_ocr.end(), lower_ocr.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    CHECK(lower_ocr.find("soeasy") != std::string::npos || lower_ocr.find("2026") != std::string::npos ||
+    CHECK(lower_ocr.find("snowrevery") != std::string::npos || lower_ocr.find("2026") != std::string::npos ||
           lower_ocr.find("office") != std::string::npos);
     CHECK(embedded_parser.is_embedded_ocr_loaded());
     CHECK(!isolated_parser.is_embedded_ocr_loaded());
@@ -772,14 +773,14 @@ int main(int argc, char *argv[]) {
     // 8.1 < 1KB 合法 PDF (已存在 test.pdf 即 < 1KB) 通过 L2OfficeParser 正常提取
     const uint64_t pdf_size = GetFileSize(pdf_path);
     CHECK(pdf_size > 0 && pdf_size < 1024);
-    soeasy::worker::L2OfficeParser parser;
-    soeasy::worker::ParseContext pdf_ctx;
+    snowrevery::worker::L2OfficeParser parser;
+    snowrevery::worker::ParseContext pdf_ctx;
     pdf_ctx.file_path = pdf_path;
     pdf_ctx.ext = "pdf";
-    soeasy::worker::ExtractedDocument pdf_doc;
+    snowrevery::worker::ExtractedDocument pdf_doc;
     CHECK(parser.Parse(pdf_ctx, &pdf_doc));
-    CHECK(pdf_doc.outcome == soeasy::worker::ParseOutcome::kOk);
-    CHECK(pdf_doc.utf8_text.find("SoEasy Deep PDF Document Search Engine") != std::string::npos);
+    CHECK(pdf_doc.outcome == snowrevery::worker::ParseOutcome::kOk);
+    CHECK(pdf_doc.utf8_text.find("Snowrevery Deep PDF Document Search Engine") != std::string::npos);
 
     // 8.2 加密 ODT 触发 DOCTOTEXT_STATUS_ENCRYPTED 且不误入 Fallback
     const std::string encrypted_odt = test_dir + "/encrypted_sample.odt";
@@ -799,25 +800,25 @@ int main(int argc, char *argv[]) {
       CHECK(mz_zip_writer_end(&zip));
     }
 
-    soeasy::worker::ParseContext enc_ctx;
+    snowrevery::worker::ParseContext enc_ctx;
     enc_ctx.file_path = encrypted_odt;
     enc_ctx.ext = "odt";
-    soeasy::worker::ExtractedDocument enc_doc;
+    snowrevery::worker::ExtractedDocument enc_doc;
     CHECK(!parser.Parse(enc_ctx, &enc_doc));
-    CHECK(enc_doc.outcome == soeasy::worker::ParseOutcome::kEncrypted);
+    CHECK(enc_doc.outcome == snowrevery::worker::ParseOutcome::kEncrypted);
     CHECK(!enc_doc.error_message.empty());
     CHECK(!enc_doc.is_scanned_pdf);
 
     // 通过 WorkerGuard RPC 端到端验证 TaskStatus::kEncrypted 透传
-    soeasy::service::ParseTask enc_task;
+    snowrevery::service::ParseTask enc_task;
     enc_task.doc_id = 9001;
     enc_task.file_path = encrypted_odt;
     enc_task.ext = "odt";
     enc_task.parse_level = 1;
     enc_task.timeout_ms = 5000;
-    soeasy::service::ParseTaskResult enc_rpc_res;
+    snowrevery::service::ParseTaskResult enc_rpc_res;
     CHECK(worker_guard->ExecuteTask(enc_task, &enc_rpc_res));
-    CHECK(enc_rpc_res.status == soeasy::service::TaskStatus::kEncrypted);
+    CHECK(enc_rpc_res.status == snowrevery::service::TaskStatus::kEncrypted);
     CHECK(!enc_rpc_res.error_message.empty());
 
     // 8.3 损坏文档返回 kFailed 且携带非空错误原因
@@ -826,12 +827,12 @@ int main(int argc, char *argv[]) {
       std::ofstream ofs(broken_docx, std::ios::binary);
       ofs << "not_a_valid_zip_or_docx_payload";
     }
-    soeasy::worker::ParseContext bad_ctx;
+    snowrevery::worker::ParseContext bad_ctx;
     bad_ctx.file_path = broken_docx;
     bad_ctx.ext = "docx";
-    soeasy::worker::ExtractedDocument bad_doc;
+    snowrevery::worker::ExtractedDocument bad_doc;
     CHECK(!parser.Parse(bad_ctx, &bad_doc));
-    CHECK(bad_doc.outcome == soeasy::worker::ParseOutcome::kFailed);
+    CHECK(bad_doc.outcome == snowrevery::worker::ParseOutcome::kFailed);
     CHECK(!bad_doc.error_message.empty());
 
     // 8.4 空白页 PDF (< 10 KB, 仅换行无文字) 返回 kOk 且不触发扫描件或 Fallback 源码泄漏
@@ -857,12 +858,12 @@ int main(int argc, char *argv[]) {
                   "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n" + std::to_string(xref_off) + "\n%%EOF\n";
       ofs.write(pdf_data.data(), pdf_data.size());
     }
-    soeasy::worker::ParseContext blank_ctx;
+    snowrevery::worker::ParseContext blank_ctx;
     blank_ctx.file_path = blank_pdf;
     blank_ctx.ext = "pdf";
-    soeasy::worker::ExtractedDocument blank_doc;
+    snowrevery::worker::ExtractedDocument blank_doc;
     CHECK(parser.Parse(blank_ctx, &blank_doc));
-    CHECK(blank_doc.outcome == soeasy::worker::ParseOutcome::kOk);
+    CHECK(blank_doc.outcome == snowrevery::worker::ParseOutcome::kOk);
     CHECK(!blank_doc.is_scanned_pdf);
 
     // 8.5 经典二进制空 PPT 不再误触 ParseLegacyOffice 吐出 UTF-16LE 乱码
@@ -942,12 +943,12 @@ int main(int argc, char *argv[]) {
       std::ofstream ofs(empty_ppt, std::ios::binary);
       ofs.write(reinterpret_cast<const char *>(ole.data()), static_cast<std::streamsize>(ole.size()));
     }
-    soeasy::worker::ParseContext ppt_ctx;
+    snowrevery::worker::ParseContext ppt_ctx;
     ppt_ctx.file_path = empty_ppt;
     ppt_ctx.ext = "ppt";
-    soeasy::worker::ExtractedDocument ppt_doc;
+    snowrevery::worker::ExtractedDocument ppt_doc;
     CHECK(parser.Parse(ppt_ctx, &ppt_doc));
-    CHECK(ppt_doc.outcome == soeasy::worker::ParseOutcome::kEmptyContent);
+    CHECK(ppt_doc.outcome == snowrevery::worker::ParseOutcome::kEmptyContent);
     CHECK(ppt_doc.utf8_text.empty());
     std::string legacy_ppt_text;
     CHECK(!parser.Parse(empty_ppt, "ppt", &legacy_ppt_text));
@@ -959,12 +960,12 @@ int main(int argc, char *argv[]) {
       std::ofstream ofs(broken_pdf, std::ios::binary);
       ofs << "NOT_A_VALID_PDF_HEADER_OR_TRAILER";
     }
-    soeasy::worker::ParseContext bad_pdf_ctx;
+    snowrevery::worker::ParseContext bad_pdf_ctx;
     bad_pdf_ctx.file_path = broken_pdf;
     bad_pdf_ctx.ext = "pdf";
-    soeasy::worker::ExtractedDocument bad_pdf_doc;
+    snowrevery::worker::ExtractedDocument bad_pdf_doc;
     CHECK(!parser.Parse(bad_pdf_ctx, &bad_pdf_doc));
-    CHECK(bad_pdf_doc.outcome == soeasy::worker::ParseOutcome::kFailed);
+    CHECK(bad_pdf_doc.outcome == snowrevery::worker::ParseOutcome::kFailed);
 
     std::cout << "  [+] <1KB PDF (" << pdf_size << " B)、空白页 PDF、损坏 PDF、空 PPT 防乱码、加密文档 (TaskStatus::kEncrypted) 与精确错误原因透传验证通过\n";
   }
@@ -1029,17 +1030,17 @@ int main(int argc, char *argv[]) {
     CHECK(mz_zip_writer_finalize_archive(&zip) == MZ_TRUE);
     CHECK(mz_zip_writer_end(&zip) == MZ_TRUE);
 
-    const bool prev_embedded_ocr = soeasy::worker::L2OfficeParser::embedded_image_ocr();
-    soeasy::worker::L2OfficeParser::SetEmbeddedImageOcr(true);
+    const bool prev_embedded_ocr = snowrevery::worker::L2OfficeParser::embedded_image_ocr();
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(true);
 
     // Tight timeout (1 ms -> 3/4 budget = 1 ms) must skip OCR on expiry yet return true with kPartialOcr & native text
-    soeasy::worker::ParseContext budget_ctx;
+    snowrevery::worker::ParseContext budget_ctx;
     budget_ctx.file_path = ocr_docx;
     budget_ctx.ext = "docx";
     budget_ctx.timeout_ms = 1;
-    soeasy::worker::ExtractedDocument budget_doc;
+    snowrevery::worker::ExtractedDocument budget_doc;
     CHECK(parser.Parse(budget_ctx, &budget_doc));
-    CHECK(budget_doc.outcome == soeasy::worker::ParseOutcome::kPartialOcr);
+    CHECK(budget_doc.outcome == snowrevery::worker::ParseOutcome::kPartialOcr);
     CHECK(budget_doc.utf8_text.find("BudgetNativeAnchor2026") != std::string::npos);
     CHECK(!budget_doc.error_message.empty());
 
@@ -1102,30 +1103,30 @@ int main(int argc, char *argv[]) {
       CHECK(mz_zip_writer_finalize_archive(&z) == MZ_TRUE);
       CHECK(mz_zip_writer_end(&z) == MZ_TRUE);
     }
-    soeasy::worker::ParseContext img_only_ctx;
+    snowrevery::worker::ParseContext img_only_ctx;
     img_only_ctx.file_path = img_only_docx;
     img_only_ctx.ext = "docx";
     img_only_ctx.timeout_ms = 1;
-    soeasy::worker::ExtractedDocument img_only_doc;
+    snowrevery::worker::ExtractedDocument img_only_doc;
     CHECK(!parser.Parse(img_only_ctx, &img_only_doc));
-    CHECK(img_only_doc.outcome == soeasy::worker::ParseOutcome::kFailed);
+    CHECK(img_only_doc.outcome == snowrevery::worker::ParseOutcome::kFailed);
     CHECK(img_only_doc.error_message.find("OCR budget") != std::string::npos);
 
     // Generous timeout (60 s -> 45 s OCR budget) completes cleanly with kOk
-    soeasy::worker::ParseContext full_ctx;
+    snowrevery::worker::ParseContext full_ctx;
     full_ctx.file_path = ocr_docx;
     full_ctx.ext = "docx";
     full_ctx.timeout_ms = 60000;
-    soeasy::worker::ExtractedDocument full_doc;
+    snowrevery::worker::ExtractedDocument full_doc;
     CHECK(parser.Parse(full_ctx, &full_doc));
-    CHECK(full_doc.outcome == soeasy::worker::ParseOutcome::kOk);
+    CHECK(full_doc.outcome == snowrevery::worker::ParseOutcome::kOk);
     CHECK(full_doc.utf8_text.find("BudgetNativeAnchor2026") != std::string::npos);
 
     // End-to-end IPC verification: WorkerGuard -> Cap'n Proto timeoutMs -> TaskStatus::kPartialOcr
     {
       cv::Mat dense_img(600, 800, CV_8UC3, cv::Scalar(255, 255, 255));
       for (int row = 0; row < 10; ++row) {
-        cv::putText(dense_img, "SoEasy Budget Line " + std::to_string(row) + " Verification",
+        cv::putText(dense_img, "Snowrevery Budget Line " + std::to_string(row) + " Verification",
                     cv::Point(30, 55 + row * 54), cv::FONT_HERSHEY_SIMPLEX, 0.9, cv::Scalar(0, 0, 0), 2);
       }
       std::vector<uchar> dense_png_bytes;
@@ -1180,27 +1181,27 @@ int main(int argc, char *argv[]) {
       CHECK(mz_zip_writer_finalize_archive(&z) == MZ_TRUE);
       CHECK(mz_zip_writer_end(&z) == MZ_TRUE);
 
-      auto ocr_guard = std::make_shared<soeasy::service::WorkerGuard>();
+      auto ocr_guard = std::make_shared<snowrevery::service::WorkerGuard>();
       ocr_guard->SetLoggingOptions("warn", false, false, false, "", /*embedded_image_ocr=*/true, "");
-      CHECK(ocr_guard->Init(soeasy::test::FindWorkerBin(), 1, 5000));
+      CHECK(ocr_guard->Init(snowrevery::test::FindWorkerBin(), 1, 5000));
 
       // Warm up worker ONNX engine with small ocr_docx first
-      soeasy::service::ParseTask warm_task{9010, ocr_docx, "docx", 1, 10000};
-      soeasy::service::ParseTaskResult warm_res;
+      snowrevery::service::ParseTask warm_task{9010, ocr_docx, "docx", 1, 10000};
+      snowrevery::service::ParseTaskResult warm_res;
       CHECK(ocr_guard->ExecuteTask(warm_task, &warm_res));
-      CHECK(warm_res.status == soeasy::service::TaskStatus::kSuccess);
+      CHECK(warm_res.status == snowrevery::service::TaskStatus::kSuccess);
 
       // 1600 ms total timeout -> 1200 ms OCR budget (400 ms slack); 40 dense images exceed 1200 ms yet finish well under 1600 ms
-      soeasy::service::ParseTask budget_task{9011, ipc_many_docx, "docx", 1, 1600};
-      soeasy::service::ParseTaskResult budget_rpc_res;
+      snowrevery::service::ParseTask budget_task{9011, ipc_many_docx, "docx", 1, 1600};
+      snowrevery::service::ParseTaskResult budget_rpc_res;
       CHECK(ocr_guard->ExecuteTask(budget_task, &budget_rpc_res));
-      CHECK(budget_rpc_res.status == soeasy::service::TaskStatus::kPartialOcr);
+      CHECK(budget_rpc_res.status == snowrevery::service::TaskStatus::kPartialOcr);
       CHECK(budget_rpc_res.extracted_text.find("BudgetNativeAnchor2026") != std::string::npos);
       CHECK(!budget_rpc_res.error_message.empty());
       ocr_guard->Shutdown();
     }
 
-    soeasy::worker::L2OfficeParser::SetEmbeddedImageOcr(prev_embedded_ocr);
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(prev_embedded_ocr);
     std::cout << "  [+] 3/4 OCR 预算超限返回 ParseOutcome::kPartialOcr / IPC TaskStatus::kPartialOcr 与正常 kOk 验证通过\n";
   }
 
@@ -1252,24 +1253,24 @@ int main(int argc, char *argv[]) {
     build_minimal_docx(inner_docx, "EmbeddedChildSecret2026", "");
     build_minimal_docx(outer_docx, "EmbeddedOuterMain2026", inner_docx);
 
-    const bool prev_embed = soeasy::worker::L2OfficeParser::parse_embedded_files();
-    soeasy::worker::ParseContext ctx;
+    const bool prev_embed = snowrevery::worker::L2OfficeParser::parse_embedded_files();
+    snowrevery::worker::ParseContext ctx;
     ctx.file_path = outer_docx;
     ctx.ext = "docx";
 
-    soeasy::worker::L2OfficeParser::SetParseEmbeddedFiles(false);
-    soeasy::worker::ExtractedDocument doc_no_embed;
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(false);
+    snowrevery::worker::ExtractedDocument doc_no_embed;
     CHECK(parser.Parse(ctx, &doc_no_embed));
     CHECK(doc_no_embed.utf8_text.find("EmbeddedOuterMain2026") != std::string::npos);
     CHECK(doc_no_embed.utf8_text.find("EmbeddedChildSecret2026") == std::string::npos);
 
-    soeasy::worker::L2OfficeParser::SetParseEmbeddedFiles(true);
-    soeasy::worker::ExtractedDocument doc_with_embed;
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(true);
+    snowrevery::worker::ExtractedDocument doc_with_embed;
     CHECK(parser.Parse(ctx, &doc_with_embed));
     CHECK(doc_with_embed.utf8_text.find("EmbeddedOuterMain2026") != std::string::npos);
     CHECK(doc_with_embed.utf8_text.find("EmbeddedChildSecret2026") != std::string::npos);
 
-    soeasy::worker::L2OfficeParser::SetParseEmbeddedFiles(prev_embed);
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(prev_embed);
     std::cout << "  [+] DocToText parse_embedded_files 开关独立控制验证通过\n";
   }
 

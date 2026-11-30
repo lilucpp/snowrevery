@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_SERVICE_WORKER_GUARD_H_
-#define SOEASY_SRC_SERVICE_WORKER_GUARD_H_
+#ifndef SNOWREVERY_SRC_SERVICE_WORKER_GUARD_H_
+#define SNOWREVERY_SRC_SERVICE_WORKER_GUARD_H_
 
 #ifdef _WIN32
 #include <windows.h>
@@ -20,7 +20,7 @@
 
 #include "service/worker_process_utils.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 class WorkerRpcChannel;
@@ -159,7 +159,8 @@ class WorkerGuard {
   /**
    * @brief Initialize worker pool.
    *
-   * @param worker_bin_path Absolute path to soeasy-worker binary, or empty to auto-resolve from executable directory
+   * @param worker_bin_path Absolute path to snowrevery-worker binary, or empty to auto-resolve from executable
+   * directory
    * @param worker_count Number of worker processes to spawn
    * @param timeout_ms Max execution time allowed per document before SIGKILL
    * @return true on success
@@ -267,6 +268,6 @@ class WorkerGuard {
 };
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_SERVICE_WORKER_GUARD_H_
+#endif  // SNOWREVERY_SRC_SERVICE_WORKER_GUARD_H_

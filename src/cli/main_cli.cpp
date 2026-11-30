@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <algorithm>
@@ -28,8 +28,8 @@
 #include "service/worker_guard.h"
 #include "storage/storage_engine.h"
 
-#ifndef SOEASY_VERSION
-#define SOEASY_VERSION "0.4.6"
+#ifndef SNOWREVERY_VERSION
+#define SNOWREVERY_VERSION "0.5.0"
 #endif
 
 namespace fs = std::filesystem;
@@ -85,7 +85,7 @@ struct CliOptions {
 };
 
 void PrintUsage(const char *prog_name) {
-  std::cerr << "SoEasy Desktop Search Engine - Command Line Interface (v" << SOEASY_VERSION << ")\n\n"
+  std::cerr << "Snowrevery Desktop Search Engine - Command Line Interface (v" << SNOWREVERY_VERSION << ")\n\n"
             << "Usage:\n"
             << "  " << prog_name << " <command> [options]\n\n"
             << "Commands:\n"
@@ -95,8 +95,8 @@ void PrintUsage(const char *prog_name) {
             << "  help                Show this help message\n\n"
             << "Global Options:\n"
             << "  -d, --db <path>     Path to SQLite3MC encrypted database\n"
-            << "  -c, --config <path> Path to config.json (default: shared with soeasy-gui)\n"
-            << "  -w, --worker <path> Path to soeasy-worker binary\n"
+            << "  -c, --config <path> Path to config.json (default: shared with snowrevery-gui)\n"
+            << "  -w, --worker <path> Path to snowrevery-worker binary\n"
             << "      --key <key>     Database encryption key (default: machine-bound DEK)\n"
             << "      --dict <path>   Path to Jieba dictionary directory\n"
             << "  -v, --verbose       Enable verbose diagnostic output to stderr\n"
@@ -204,7 +204,7 @@ bool ParseCliArgs(int argc, char *argv[], CliOptions *opts, int *out_exit_code) 
       return false;
     }
     if (arg == "--version") {
-      std::cout << "soeasy-cli " << SOEASY_VERSION << '\n';
+      std::cout << "snowrevery-cli " << SNOWREVERY_VERSION << '\n';
       *out_exit_code = 0;
       return false;
     }
@@ -265,10 +265,11 @@ bool ParseCliArgs(int argc, char *argv[], CliOptions *opts, int *out_exit_code) 
   return true;
 }
 
-std::shared_ptr<soeasy::service::NameIndex> LoadNameIndexFromStorage(soeasy::storage::IDocumentSearchReader &storage) {
-  auto name_index = std::make_shared<soeasy::service::NameIndex>();
-  storage.ForEachFileMetadata([&name_index](const soeasy::storage::FileMetaRecord &f) {
-    soeasy::service::NameRecord rec;
+std::shared_ptr<snowrevery::service::NameIndex> LoadNameIndexFromStorage(
+    snowrevery::storage::IDocumentSearchReader &storage) {
+  auto name_index = std::make_shared<snowrevery::service::NameIndex>();
+  storage.ForEachFileMetadata([&name_index](const snowrevery::storage::FileMetaRecord &f) {
+    snowrevery::service::NameRecord rec;
     rec.doc_id = f.doc_id;
     rec.file_name = f.file_name;
     rec.file_path = f.file_path;
@@ -284,14 +285,14 @@ std::string CanonicalPathUtf8(const fs::path &raw) {
   std::error_code ec;
   const fs::path abs_path = fs::weakly_canonical(raw, ec);
   if (!ec) {
-    return soeasy::common::EncodingUtils::PathToUtf8(abs_path);
+    return snowrevery::common::EncodingUtils::PathToUtf8(abs_path);
   }
   std::error_code abs_ec;
   const fs::path fallback = fs::absolute(raw, abs_ec);
-  return soeasy::common::EncodingUtils::PathToUtf8(abs_ec ? raw : fallback);
+  return snowrevery::common::EncodingUtils::PathToUtf8(abs_ec ? raw : fallback);
 }
 
-std::vector<CliSearchResult> ExecuteSearchMode(soeasy::service::SearchCoordinator *coordinator, CliSearchMode mode,
+std::vector<CliSearchResult> ExecuteSearchMode(snowrevery::service::SearchCoordinator *coordinator, CliSearchMode mode,
                                                const std::string &query, int limit, int offset,
                                                const std::string &path_prefix, int *out_total_count) {
   std::vector<CliSearchResult> results;
@@ -323,7 +324,7 @@ std::vector<CliSearchResult> ExecuteSearchMode(soeasy::service::SearchCoordinato
   return results;
 }
 
-void PopulateMissingBodySnippets(const soeasy::service::SearchCoordinator &coordinator, const std::string &query,
+void PopulateMissingBodySnippets(const snowrevery::service::SearchCoordinator &coordinator, const std::string &query,
                                  std::vector<CliSearchResult> *results) {
   if (results == nullptr || results->empty()) {
     return;
@@ -412,17 +413,17 @@ void EmitSearchText(const std::string &query, int total_count, int offset, const
   }
 }
 
-int HandleSearch(const std::shared_ptr<soeasy::storage::StorageEngine> &storage, const CliOptions &opts) {
+int HandleSearch(const std::shared_ptr<snowrevery::storage::StorageEngine> &storage, const CliOptions &opts) {
   if (opts.query.empty()) {
     std::cerr << "[-] Error: Search query cannot be empty.\n";
     return 2;
   }
 
-  std::shared_ptr<soeasy::service::NameIndex> name_index;
+  std::shared_ptr<snowrevery::service::NameIndex> name_index;
   if (opts.search_mode != CliSearchMode::kFulltext) {
     name_index = LoadNameIndexFromStorage(*storage);
   }
-  soeasy::service::SearchCoordinator coordinator(name_index, storage);
+  snowrevery::service::SearchCoordinator coordinator(name_index, storage);
 
   int total_count = 0;
   auto results = ExecuteSearchMode(&coordinator, opts.search_mode, opts.query, opts.limit, opts.offset,
@@ -440,9 +441,9 @@ int HandleSearch(const std::shared_ptr<soeasy::storage::StorageEngine> &storage,
 }
 
 void EmitStatsJson(int64_t total_docs, uint64_t total_indexed_bytes,
-                   const soeasy::common::ParseStatusSummary &parse_summary,
-                   const soeasy::storage::StorageFragmentation &frag, bool frag_ok,
-                   const std::vector<soeasy::common::ParseIssueRecord> &issues) {
+                   const snowrevery::common::ParseStatusSummary &parse_summary,
+                   const snowrevery::storage::StorageFragmentation &frag, bool frag_ok,
+                   const std::vector<snowrevery::common::ParseIssueRecord> &issues) {
   std::cout << "{\n"
             << R"(  "total_documents": )" << total_docs << ",\n"
             << R"(  "normal_documents": )" << parse_summary.ok_count << ",\n"
@@ -463,7 +464,7 @@ void EmitStatsJson(int64_t total_docs, uint64_t total_indexed_bytes,
   for (size_t i = 0; i < issues.size(); ++i) {
     const auto &item = issues[i];
     std::cout << "    {\n"
-              << R"(      "status": ")" << soeasy::common::ParseStatusToKey(item.status) << "\",\n"
+              << R"(      "status": ")" << snowrevery::common::ParseStatusToKey(item.status) << "\",\n"
               << R"(      "file_name": ")" << EscapeJson(item.file_name) << "\",\n"
               << R"(      "file_path": ")" << EscapeJson(item.file_path) << "\",\n"
               << R"(      "ext": ")" << EscapeJson(item.ext) << "\",\n"
@@ -475,11 +476,11 @@ void EmitStatsJson(int64_t total_docs, uint64_t total_indexed_bytes,
 }
 
 void EmitStatsText(int64_t total_docs, uint64_t total_indexed_bytes,
-                   const soeasy::common::ParseStatusSummary &parse_summary,
-                   const soeasy::storage::StorageFragmentation &frag, bool frag_ok,
-                   const std::vector<soeasy::common::ParseIssueRecord> &issues, bool verbose) {
+                   const snowrevery::common::ParseStatusSummary &parse_summary,
+                   const snowrevery::storage::StorageFragmentation &frag, bool frag_ok,
+                   const std::vector<snowrevery::common::ParseIssueRecord> &issues, bool verbose) {
   std::cout << "========================================================\n"
-            << "   SoEasy Storage & Index Statistics\n"
+            << "   Snowrevery Storage & Index Statistics\n"
             << "========================================================\n"
             << "Total Documents Indexed: " << total_docs << '\n'
             << "Normal Parsed:           " << parse_summary.ok_count << '\n'
@@ -504,7 +505,7 @@ void EmitStatsText(int64_t total_docs, uint64_t total_indexed_bytes,
               << (issues.size() < parse_summary.issue_count() ? ", showing first " + std::to_string(issues.size()) : "")
               << "):\n";
     for (const auto &item : issues) {
-      std::cout << "  [" << soeasy::common::ParseStatusToKey(item.status) << "] " << item.file_path;
+      std::cout << "  [" << snowrevery::common::ParseStatusToKey(item.status) << "] " << item.file_path;
       if (!item.reason.empty()) {
         std::cout << "  -- " << item.reason;
       }
@@ -516,18 +517,18 @@ void EmitStatsText(int64_t total_docs, uint64_t total_indexed_bytes,
   }
 }
 
-int HandleStats(soeasy::storage::StorageEngine &storage, bool json_output, bool verbose) {
-  soeasy::storage::StorageFragmentation frag;
+int HandleStats(snowrevery::storage::StorageEngine &storage, bool json_output, bool verbose) {
+  snowrevery::storage::StorageFragmentation frag;
   const bool frag_ok = storage.GetFragmentation(&frag);
 
   int64_t total_docs = 0;
   uint64_t total_indexed_bytes = 0;
-  storage.ForEachFileMetadata([&](const soeasy::storage::FileMetaRecord &r) {
+  storage.ForEachFileMetadata([&](const snowrevery::storage::FileMetaRecord &r) {
     total_docs++;
     total_indexed_bytes += r.file_size;
   });
 
-  const soeasy::common::ParseStatusSummary parse_summary = storage.GetParseStatusSummary();
+  const snowrevery::common::ParseStatusSummary parse_summary = storage.GetParseStatusSummary();
   const size_t issue_limit = (json_output || verbose) ? kCliIssueVerboseLimit : kCliIssueDefaultLimit;
   const auto issues = storage.GetParseIssues(std::nullopt, issue_limit, 0);
 
@@ -539,11 +540,11 @@ int HandleStats(soeasy::storage::StorageEngine &storage, bool json_output, bool 
   return 0;
 }
 
-std::shared_ptr<soeasy::service::WorkerGuard> CreateCliWorkerGuard(
-    const std::shared_ptr<soeasy::service::IndexConfig> &config, const std::string &app_data_dir,
+std::shared_ptr<snowrevery::service::WorkerGuard> CreateCliWorkerGuard(
+    const std::shared_ptr<snowrevery::service::IndexConfig> &config, const std::string &app_data_dir,
     const std::string &worker_bin, bool verbose) {
-  auto worker_guard = std::make_shared<soeasy::service::WorkerGuard>();
-  soeasy::service::WorkerLoggingOptions worker_opts;
+  auto worker_guard = std::make_shared<snowrevery::service::WorkerGuard>();
+  snowrevery::service::WorkerLoggingOptions worker_opts;
   worker_opts.level = verbose ? "debug" : config->log_level();
   worker_opts.enable_console = verbose || config->log_console();
   worker_opts.enable_sync = verbose || config->log_sync();
@@ -553,14 +554,14 @@ std::shared_ptr<soeasy::service::WorkerGuard> CreateCliWorkerGuard(
   worker_opts.parse_embedded_files = config->enable_embedded_files();
   worker_opts.worker_log_dir = app_data_dir + "/logs";
   worker_guard->SetLoggingOptions(worker_opts);
-  if (!worker_guard->Init(worker_bin, config->worker_count(), soeasy::service::WorkerGuard::kDefaultTimeoutMs)) {
+  if (!worker_guard->Init(worker_bin, config->worker_count(), snowrevery::service::WorkerGuard::kDefaultTimeoutMs)) {
     std::cerr << "[-] Warning: WorkerGuard could not pre-spawn '" << worker_bin << "', falling back to lazy spawn.\n";
   }
   return worker_guard;
 }
 
-int IndexConfiguredDirectories(const std::shared_ptr<soeasy::service::IndexPipeline> &pipeline,
-                               const soeasy::service::IndexConfig &config, const std::string &config_path,
+int IndexConfiguredDirectories(const std::shared_ptr<snowrevery::service::IndexPipeline> &pipeline,
+                               const snowrevery::service::IndexConfig &config, const std::string &config_path,
                                bool verbose) {
   const auto configured_dirs = config.GetIndexedDirectories();
   if (configured_dirs.empty()) {
@@ -581,10 +582,10 @@ int IndexConfiguredDirectories(const std::shared_ptr<soeasy::service::IndexPipel
   return 0;
 }
 
-int IndexSingleDirectoryTarget(const std::shared_ptr<soeasy::service::IndexPipeline> &pipeline,
-                               const soeasy::service::IndexConfig &config, const std::string &config_path,
+int IndexSingleDirectoryTarget(const std::shared_ptr<snowrevery::service::IndexPipeline> &pipeline,
+                               const snowrevery::service::IndexConfig &config, const std::string &config_path,
                                const std::string &canonical_target) {
-  std::cout << "[+] Adding & indexing directory (shared with soeasy-gui): " << canonical_target << "...\n";
+  std::cout << "[+] Adding & indexing directory (shared with snowrevery-gui): " << canonical_target << "...\n";
   if (!pipeline->AddAndScanDirectory(canonical_target, true)) {
     std::cerr << "[-] Error: Failed to index directory: " << canonical_target << '\n';
     return 1;
@@ -599,11 +600,11 @@ int IndexSingleDirectoryTarget(const std::shared_ptr<soeasy::service::IndexPipel
   return 0;
 }
 
-int IndexSingleFileTarget(const std::shared_ptr<soeasy::service::IndexPipeline> &pipeline,
+int IndexSingleFileTarget(const std::shared_ptr<snowrevery::service::IndexPipeline> &pipeline,
                           const std::string &canonical_target) {
   std::cout << "[+] Indexing single file via worker sandbox: " << canonical_target << "...\n";
-  soeasy::service::DebouncedEvent ev;
-  ev.action = soeasy::service::FileChangeAction::kAdd;
+  snowrevery::service::DebouncedEvent ev;
+  ev.action = snowrevery::service::FileChangeAction::kAdd;
   ev.file_path = canonical_target;
   const bool ok = pipeline->HandleFileChange(ev);
   pipeline->FlushWriteQueue();
@@ -616,12 +617,12 @@ int IndexSingleFileTarget(const std::shared_ptr<soeasy::service::IndexPipeline> 
   return 0;
 }
 
-int HandleIndex(const std::shared_ptr<soeasy::storage::StorageEngine> &storage,
-                const std::shared_ptr<soeasy::service::IndexConfig> &config, const std::string &config_path,
+int HandleIndex(const std::shared_ptr<snowrevery::storage::StorageEngine> &storage,
+                const std::shared_ptr<snowrevery::service::IndexConfig> &config, const std::string &config_path,
                 const std::string &app_data_dir, const std::string &worker_bin, const std::string &target_path,
                 bool verbose) {
   auto worker_guard = CreateCliWorkerGuard(config, app_data_dir, worker_bin, verbose);
-  auto pipeline = std::make_shared<soeasy::service::IndexPipeline>(config, worker_guard, storage);
+  auto pipeline = std::make_shared<snowrevery::service::IndexPipeline>(config, worker_guard, storage);
   if (!pipeline->Init()) {
     std::cerr << "[-] Error: Failed to initialize IndexPipeline.\n";
     return 1;
@@ -631,7 +632,7 @@ int HandleIndex(const std::shared_ptr<soeasy::storage::StorageEngine> &storage,
     return IndexConfiguredDirectories(pipeline, *config, config_path, verbose);
   }
 
-  const fs::path raw_fs = soeasy::common::EncodingUtils::PathFromUtf8(target_path);
+  const fs::path raw_fs = snowrevery::common::EncodingUtils::PathFromUtf8(target_path);
   std::error_code ec;
   const bool target_exists = fs::exists(raw_fs, ec);
   if (ec) {
@@ -658,29 +659,29 @@ int HandleIndex(const std::shared_ptr<soeasy::storage::StorageEngine> &storage,
 }
 
 void ResolveRuntimePaths(CliOptions *opts, std::string *out_app_data_dir) {
-  *out_app_data_dir = soeasy::common::AppPaths::ResolveAppDataDir();
+  *out_app_data_dir = snowrevery::common::AppPaths::ResolveAppDataDir();
   std::error_code ec_dir;
-  fs::create_directories(soeasy::common::EncodingUtils::PathFromUtf8(*out_app_data_dir), ec_dir);
+  fs::create_directories(snowrevery::common::EncodingUtils::PathFromUtf8(*out_app_data_dir), ec_dir);
 
   const bool custom_db = !opts->db_path.empty();
   if (!custom_db) {
-    opts->db_path = soeasy::common::AppPaths::ResolveDatabasePath(*out_app_data_dir);
+    opts->db_path = snowrevery::common::AppPaths::ResolveDatabasePath(*out_app_data_dir);
   }
   if (opts->config_path.empty()) {
     if (custom_db) {
-      const fs::path db_parent = soeasy::common::EncodingUtils::PathFromUtf8(opts->db_path).parent_path();
-      opts->config_path = soeasy::common::AppPaths::ResolveConfigPath(
-          db_parent.empty() ? *out_app_data_dir : soeasy::common::EncodingUtils::PathToUtf8(db_parent));
+      const fs::path db_parent = snowrevery::common::EncodingUtils::PathFromUtf8(opts->db_path).parent_path();
+      opts->config_path = snowrevery::common::AppPaths::ResolveConfigPath(
+          db_parent.empty() ? *out_app_data_dir : snowrevery::common::EncodingUtils::PathToUtf8(db_parent));
     } else {
-      opts->config_path = soeasy::common::AppPaths::ResolveConfigPath(*out_app_data_dir);
+      opts->config_path = snowrevery::common::AppPaths::ResolveConfigPath(*out_app_data_dir);
     }
   }
 
-  const fs::path db_parent = soeasy::common::EncodingUtils::PathFromUtf8(opts->db_path).parent_path();
+  const fs::path db_parent = snowrevery::common::EncodingUtils::PathFromUtf8(opts->db_path).parent_path();
   if (!db_parent.empty()) {
     fs::create_directories(db_parent, ec_dir);
   }
-  fs::create_directories(soeasy::common::EncodingUtils::PathFromUtf8(*out_app_data_dir + "/logs"), ec_dir);
+  fs::create_directories(snowrevery::common::EncodingUtils::PathFromUtf8(*out_app_data_dir + "/logs"), ec_dir);
 }
 
 }  // namespace
@@ -701,18 +702,18 @@ int main(int argc, char *argv[]) {
   ResolveRuntimePaths(&opts, &app_data_dir);
 
   // Initialize logger before any subsystem (e.g. SystemEnv) can trigger lazy stdout logging.
-  const std::string log_path = app_data_dir + "/logs/soeasy_cli.log";
+  const std::string log_path = app_data_dir + "/logs/snowrevery_cli.log";
   if (opts.verbose && !opts.json_output) {
-    soeasy::common::Logger::Init(log_path, kCliLogMaxBytes, 1, true, spdlog::level::debug);
+    snowrevery::common::Logger::Init(log_path, kCliLogMaxBytes, 1, true, spdlog::level::debug);
   } else {
-    soeasy::common::Logger::Init(log_path, kCliLogMaxBytes, 1, false,
-                                 opts.verbose ? spdlog::level::debug : spdlog::level::off);
+    snowrevery::common::Logger::Init(log_path, kCliLogMaxBytes, 1, false,
+                                     opts.verbose ? spdlog::level::debug : spdlog::level::off);
   }
 
-  soeasy::common::SystemEnv::ConfigureAllocator(2);
-  soeasy::common::SystemEnv::OptimizeProcessFileLimits();
+  snowrevery::common::SystemEnv::ConfigureAllocator(2);
+  snowrevery::common::SystemEnv::OptimizeProcessFileLimits();
 
-  auto config = std::make_shared<soeasy::service::IndexConfig>();
+  auto config = std::make_shared<snowrevery::service::IndexConfig>();
   config->set_config_path(opts.config_path);
   config->LoadFromFile(opts.config_path);
   if (!opts.verbose || opts.json_output) {
@@ -724,18 +725,19 @@ int main(int argc, char *argv[]) {
 
   if (opts.dict_dir.empty()) {
     const std::string cfg_dict = config->dict_dir();
-    opts.dict_dir =
-        soeasy::common::AppPaths::IsValidDictDir(cfg_dict) ? cfg_dict : soeasy::common::AppPaths::FindDefaultDictDir();
+    opts.dict_dir = snowrevery::common::AppPaths::IsValidDictDir(cfg_dict)
+                        ? cfg_dict
+                        : snowrevery::common::AppPaths::FindDefaultDictDir();
   }
   config->set_dict_dir(opts.dict_dir);
 
   if (opts.worker_bin.empty()) {
-    opts.worker_bin = soeasy::common::AppPaths::FindDefaultWorkerBinary();
+    opts.worker_bin = snowrevery::common::AppPaths::FindDefaultWorkerBinary();
   }
 
   if (opts.db_key.empty()) {
-    auto key_res = soeasy::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data_dir);
-    opts.db_key = key_res.success ? key_res.encryption_key : soeasy::common::MachineKeyProvider::kDefaultLegacyKey;
+    auto key_res = snowrevery::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data_dir);
+    opts.db_key = key_res.success ? key_res.encryption_key : snowrevery::common::MachineKeyProvider::kDefaultLegacyKey;
   }
 
   if (opts.verbose) {
@@ -746,10 +748,10 @@ int main(int argc, char *argv[]) {
               << "[+] Worker Bin:  " << opts.worker_bin << '\n';
   }
 
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
   storage->SetResourceProfile(config->resource_profile());
   if (!storage->OpenWithLegacyMigration(opts.db_path, opts.db_key,
-                                        soeasy::common::MachineKeyProvider::kDefaultLegacyKey, opts.dict_dir)) {
+                                        snowrevery::common::MachineKeyProvider::kDefaultLegacyKey, opts.dict_dir)) {
     std::cerr << "[-] Failed to open database at: " << opts.db_path << '\n'
               << "    Error: " << storage->GetLastError() << '\n';
     return 1;

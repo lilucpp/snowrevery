@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "worker/archive_reader.h"
@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <vector>
@@ -23,7 +24,7 @@
 #include "doctotext_c_api.h"
 #include "utf8.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 
 namespace {
@@ -256,7 +257,7 @@ struct ArchiveScope {
   }
 };
 
-enum class MagicRoute { kAutoAll, kRar5, kRar4, k7z, kZip };
+enum class MagicRoute : std::uint8_t { kAutoAll, kRar5, kRar4, k7z, kZip };
 
 MagicRoute DetectMagicRoute(const unsigned char *head, size_t head_len) {
   static constexpr unsigned char kRar5Sig[] = {0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00};
@@ -426,7 +427,13 @@ bool WalkContainer(const std::string &virtual_path, const std::string &container
       }
     }
 
-    const std::string child_vpath = rel_path.empty() ? virtual_path : (virtual_path + "/" + rel_path);
+    std::string child_vpath;
+    if (rel_path.empty()) {
+      child_vpath = virtual_path;
+    } else {
+      child_vpath.reserve(virtual_path.size() + 1 + rel_path.size());
+      child_vpath.append(virtual_path).append(1, '/').append(rel_path);
+    }
     const std::string child_name = ExtractBasename(rel_path.empty() ? virtual_path : rel_path);
     const bool size_known = archive_entry_size_is_set(entry) != 0;
     const int64_t raw_entry_size = size_known ? archive_entry_size(entry) : 0;
@@ -595,4 +602,4 @@ bool ArchiveReader::Extract(const std::string &archive_path, const ArchiveExtrac
 }
 
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery

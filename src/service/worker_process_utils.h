@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_SERVICE_WORKER_PROCESS_UTILS_H_
-#define SOEASY_SRC_SERVICE_WORKER_PROCESS_UTILS_H_
+#ifndef SNOWREVERY_SRC_SERVICE_WORKER_PROCESS_UTILS_H_
+#define SNOWREVERY_SRC_SERVICE_WORKER_PROCESS_UTILS_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +10,7 @@
 
 #include "subprocess.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 inline constexpr size_t kUnpackerWorkerIndex = std::numeric_limits<size_t>::max();
@@ -33,6 +33,6 @@ std::string DeriveWorkerLogPath(const std::string &log_dir, size_t index);
 std::string DeriveWorkerDocToTextLogPath(const std::string &configured_path, const std::string &log_dir, size_t index);
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_SERVICE_WORKER_PROCESS_UTILS_H_
+#endif  // SNOWREVERY_SRC_SERVICE_WORKER_PROCESS_UTILS_H_

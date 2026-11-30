@@ -5,13 +5,13 @@
 #include <QtGlobal>
 
 #if QT_VERSION < QT_VERSION_CHECK(5, 15, 0)
-#error "SoEasy GUI requires Qt 5.15 or later for QWindow::startSystemMove()."
+#error "Snowrevery GUI requires Qt 5.15 or later for QWindow::startSystemMove()."
 #endif
 
 #include "gui/i18n.h"
 #include "gui/icon_provider.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 TitleBar::TitleBar(QWidget *parent) : QWidget(parent) {
@@ -254,4 +254,4 @@ void TitleBar::mouseDoubleClickEvent(QMouseEvent *event) {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

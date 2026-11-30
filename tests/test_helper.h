@@ -1,14 +1,14 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_TESTS_TEST_HELPER_H_
-#define SOEASY_TESTS_TEST_HELPER_H_
+#ifndef SNOWREVERY_TESTS_TEST_HELPER_H_
+#define SNOWREVERY_TESTS_TEST_HELPER_H_
 
 #include <filesystem>
 #include <string>
 #include <vector>
 
-namespace soeasy {
+namespace snowrevery {
 namespace test {
 
 #ifndef _WIN32
@@ -50,9 +50,9 @@ inline std::filesystem::path GetTestTempPath(const std::string &sub_name = "") {
 }
 
 inline std::filesystem::path GetProjectRootDir() {
-#ifdef SOEASY_PROJECT_ROOT_DIR
-  if (std::filesystem::exists(std::filesystem::path(SOEASY_PROJECT_ROOT_DIR) / "CMakeLists.txt")) {
-    return std::filesystem::path(SOEASY_PROJECT_ROOT_DIR);
+#ifdef SNOWREVERY_PROJECT_ROOT_DIR
+  if (std::filesystem::exists(std::filesystem::path(SNOWREVERY_PROJECT_ROOT_DIR) / "CMakeLists.txt")) {
+    return std::filesystem::path(SNOWREVERY_PROJECT_ROOT_DIR);
   }
 #endif
   auto exe_dir = GetExecutableDir();
@@ -70,8 +70,8 @@ inline std::string FindDictDir() {
   auto root = GetProjectRootDir();
   auto exe_dir = GetExecutableDir();
   std::vector<std::filesystem::path> candidates = {root / "third_party/cppjieba/dict", exe_dir / "dict",
-                                                   exe_dir / "../dict", "/usr/local/share/soeasy/dict",
-                                                   "/usr/share/soeasy/dict"};
+                                                   exe_dir / "../dict", "/usr/local/share/snowrevery/dict",
+                                                   "/usr/share/snowrevery/dict"};
   for (const auto &c : candidates) {
     if (std::filesystem::exists(c / "jieba.dict.utf8")) {
       return c.string();
@@ -84,9 +84,9 @@ inline std::string FindWorkerBin() {
   auto root = GetProjectRootDir();
   auto exe_dir = GetExecutableDir();
 #ifdef _WIN32
-  const std::string bin_name = "soeasy-worker.exe";
+  const std::string bin_name = "snowrevery-worker.exe";
 #else
-  const std::string bin_name = "soeasy-worker";
+  const std::string bin_name = "snowrevery-worker";
 #endif
   std::vector<std::filesystem::path> candidates = {
       exe_dir / bin_name,
@@ -108,7 +108,7 @@ inline std::string FindModelsDir() {
   auto exe_dir = GetExecutableDir();
   std::vector<std::filesystem::path> candidates = {
       root / "models/ppocr_v6", exe_dir / "models/ppocr_v6", exe_dir / "../models/ppocr_v6",
-      "/usr/local/share/soeasy/models/ppocr_v6", "/usr/share/soeasy/models/ppocr_v6"};
+      "/usr/local/share/snowrevery/models/ppocr_v6", "/usr/share/snowrevery/models/ppocr_v6"};
   for (const auto &c : candidates) {
     if (std::filesystem::exists(c / "PP-OCRv6_tiny_det_onnx/inference.onnx")) {
       return c.string();
@@ -130,6 +130,6 @@ inline std::string FindTestDatasetDir() {
 }
 
 }  // namespace test
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_TESTS_TEST_HELPER_H_
+#endif  // SNOWREVERY_TESTS_TEST_HELPER_H_

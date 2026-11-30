@@ -1,8 +1,8 @@
-# SoEasy 压缩归档索引架构与设计说明
+# Snowrevery 压缩归档索引架构与设计说明
 
 ## 1. 设计原则：保持 DocToText 职责纯粹
 
-SoEasy 刻意不在 DocToText 内部实现压缩包解包，DocToText 只专注单文档格式提取（Office、WPS、ODF、iWork、PDF、RTF、EML 等）。
+Snowrevery 刻意不在 DocToText 内部实现压缩包解包，DocToText 只专注单文档格式提取（Office、WPS、ODF、iWork、PDF、RTF、EML 等）。
 
 设计原因如下：
 
@@ -16,7 +16,7 @@ SoEasy 刻意不在 DocToText 内部实现压缩包解包，DocToText 只专注�
 
 ```
   IndexOrchestrator / ArchiveIndexRunner（主进程服务层）
-    ├── [1] 单槽位 Unpacker 子进程（soeasy-worker）
+    ├── [1] 单槽位 Unpacker 子进程（snowrevery-worker）
     │        └── ArchiveReader（静态链接 LibArchive）
     │              • 按魔数路由格式并探测编码/原始流
     │              • 内存多层级递归遍历（最大深度 6）

@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "storage/storage_engine.h"
@@ -16,7 +16,7 @@
 #include "storage/fts5_jieba_tokenizer.h"
 #include "zstd.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace storage {
 
 StorageEngine::StorageEngine() = default;
@@ -258,4 +258,4 @@ sqlite3 *StorageEngine::AcquireReadTarget(ScopedReadConnection *out_lease, std::
 }
 
 }  // namespace storage
-}  // namespace soeasy
+}  // namespace snowrevery

@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_GUI_TITLE_BAR_H_
-#define SOEASY_SRC_GUI_TITLE_BAR_H_
+#ifndef SNOWREVERY_SRC_GUI_TITLE_BAR_H_
+#define SNOWREVERY_SRC_GUI_TITLE_BAR_H_
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -8,7 +8,7 @@
 #include <QPushButton>
 #include <QWidget>
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 class TitleBar : public QWidget {
@@ -50,6 +50,6 @@ class TitleBar : public QWidget {
 };
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_TITLE_BAR_H_
+#endif  // SNOWREVERY_SRC_GUI_TITLE_BAR_H_

@@ -1,15 +1,15 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_GUI_THEME_MANAGER_H_
-#define SOEASY_SRC_GUI_THEME_MANAGER_H_
+#ifndef SNOWREVERY_SRC_GUI_THEME_MANAGER_H_
+#define SNOWREVERY_SRC_GUI_THEME_MANAGER_H_
 
 #include <QApplication>
 #include <QFile>
 #include <QString>
 #include <QTextStream>
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 class ThemeManager {
@@ -33,6 +33,6 @@ class ThemeManager {
 };
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_THEME_MANAGER_H_
+#endif  // SNOWREVERY_SRC_GUI_THEME_MANAGER_H_

@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "service/dictionary_service.h"
@@ -11,7 +11,7 @@
 #include "common/encoding_utils.h"
 #include "storage/dat_jieba.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 namespace {
@@ -113,4 +113,4 @@ bool DictionaryService::SaveUserWords(const std::string &user_dict_path, const s
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

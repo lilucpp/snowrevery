@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "service/index_orchestrator.h"
@@ -30,7 +30,7 @@
 #include "common/resource_profile.h"
 #include "common/system_env.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 namespace {
@@ -54,8 +54,8 @@ std::string ExtractExtension(const std::string &filename) {
 }
 
 struct ScopedPhaseResetGuard {
-  ScopedPhaseResetGuard(std::atomic<soeasy::service::OrchestratorPhase> *phase,
-                        soeasy::service::OrchestratorPhase enter_phase, bool active)
+  ScopedPhaseResetGuard(std::atomic<snowrevery::service::OrchestratorPhase> *phase,
+                        snowrevery::service::OrchestratorPhase enter_phase, bool active)
       : phase_(phase), active_(active) {
     if (active_ && phase_) {
       phase_->store(enter_phase, std::memory_order_release);
@@ -63,19 +63,20 @@ struct ScopedPhaseResetGuard {
   }
   ~ScopedPhaseResetGuard() {
     if (active_ && phase_) {
-      phase_->store(soeasy::service::OrchestratorPhase::kIdle, std::memory_order_release);
+      phase_->store(snowrevery::service::OrchestratorPhase::kIdle, std::memory_order_release);
     }
   }
   ScopedPhaseResetGuard(const ScopedPhaseResetGuard &) = delete;
   ScopedPhaseResetGuard &operator=(const ScopedPhaseResetGuard &) = delete;
 
-  std::atomic<soeasy::service::OrchestratorPhase> *phase_;
+  std::atomic<snowrevery::service::OrchestratorPhase> *phase_;
   bool active_;
 };
 
 class ScopedWriteQueuePause {
  public:
-  explicit ScopedWriteQueuePause(std::shared_ptr<soeasy::service::AsyncWriteQueue> queue) : queue_(std::move(queue)) {
+  explicit ScopedWriteQueuePause(std::shared_ptr<snowrevery::service::AsyncWriteQueue> queue)
+      : queue_(std::move(queue)) {
     if (queue_) {
       queue_->Pause();
     }
@@ -89,11 +90,11 @@ class ScopedWriteQueuePause {
   ScopedWriteQueuePause &operator=(const ScopedWriteQueuePause &) = delete;
 
  private:
-  std::shared_ptr<soeasy::service::AsyncWriteQueue> queue_;
+  std::shared_ptr<snowrevery::service::AsyncWriteQueue> queue_;
 };
 
 std::string NormalizeDirPrefixSlash(const std::string &dir_path) {
-  const std::string norm = soeasy::service::NormalizeDirKey(dir_path);
+  const std::string norm = snowrevery::service::NormalizeDirKey(dir_path);
   return (norm == "/") ? norm : (norm + "/");
 }
 
@@ -1848,4 +1849,4 @@ void IndexOrchestrator::BackgroundTaskLoop(IndexTaskKind initial_kind, uint64_t 
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

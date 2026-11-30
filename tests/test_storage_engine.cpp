@@ -26,20 +26,20 @@ std::string ReadFileBinary(const std::string &path) {
 
 int main(int argc, char *argv[]) {
   std::cout << "========================================================\n";
-  std::cout << "   SoEasy (Sou Easy) 存储与检索底座独立实证 Demo (Phase 1)\n";
+  std::cout << "   Snowrevery 存储与检索底座独立实证 Demo (Phase 1)\n";
   std::cout << "   SQLite3MC (AES-128, kdf_iter=1) + FTS5 (Jieba) + Zstd\n";
   std::cout << "========================================================\n\n";
 
-  const std::string db_path = soeasy::test::GetTestTempPath("soeasy_demo_encrypted.db").string();
-  const std::string key = "SoEasy_TopSecret_Passphrase_2026!";
-  const std::string dict_dir = soeasy::test::FindDictDir();
+  const std::string db_path = snowrevery::test::GetTestTempPath("snowrevery_demo_encrypted.db").string();
+  const std::string key = "Snowrevery_TopSecret_Passphrase_2026!";
+  const std::string dict_dir = snowrevery::test::FindDictDir();
 
   // Clean up old demo db
   std::remove(db_path.c_str());
   std::remove((db_path + "-wal").c_str());
   std::remove((db_path + "-shm").c_str());
 
-  soeasy::storage::StorageEngine engine;
+  snowrevery::storage::StorageEngine engine;
 
   // 1. Open and initialize encrypted database
   std::cout << "[Step 1] 打开并初始化加密数据库: " << db_path << "\n";
@@ -68,7 +68,7 @@ int main(int argc, char *argv[]) {
 
   std::vector<SampleDoc> samples = {
       {1, "/home/user/docs/项目总体架构设计.docx", "项目总体架构设计.docx", "docx",
-       "SoEasy (Sou Easy) 是一款基于 C++17 与 Qt5 "
+       "Snowrevery 是一款基于 C++17 与 Qt5 "
        "构建的高性能跨平台桌面全文检索系统。"
        "采用三层多进程沙箱架构：GUI 前端、Service 主服务、Worker "
        "解析进程池。"
@@ -86,9 +86,9 @@ int main(int argc, char *argv[]) {
       {3, "/home/user/code/network_client.cpp", "network_client.cpp", "cpp",
        "#include <iostream>\n"
        "#include <capnp/message.h>\n"
-       "// Network client implementation for SoEasy desktop searcher\n"
+       "// Network client implementation for Snowrevery desktop searcher\n"
        "int main() {\n"
-       "    std::cout << \"Connecting to SoEasy daemon via Unix Domain "
+       "    std::cout << \"Connecting to Snowrevery daemon via Unix Domain "
        "Socket...\" << std::endl;\n"
        "    return 0;\n"
        "}\n"}};
@@ -125,8 +125,8 @@ int main(int argc, char *argv[]) {
 
   // 3. Test Full-text Search with various Chinese and English queries
   std::cout << "[Step 3] 执行全文检索基准测试 (FTS5 + cppjieba)...\n";
-  const std::vector<std::string> test_queries = {"SoEasy", "财务预算", "\"Cap'n Proto\"", "SQLite3MultipleCiphers",
-                                                 "架构",   "国发"};
+  const std::vector<std::string> test_queries = {"Snowrevery", "财务预算", "\"Cap'n Proto\"", "SQLite3MultipleCiphers",
+                                                 "架构",       "国发"};
 
   for (const auto &q : test_queries) {
     auto q_start = std::chrono::high_resolution_clock::now();
@@ -140,7 +140,7 @@ int main(int argc, char *argv[]) {
     for (const auto &hit : hits) {
       std::string content;
       engine.GetDocumentContent(hit.doc_id, &content);
-      std::string snip = soeasy::common::SnippetHighlighter::GenerateSnippet(content, {q}, 80);
+      std::string snip = snowrevery::common::SnippetHighlighter::GenerateSnippet(content, {q}, 80);
       std::cout << "     └─ [" << hit.file_name << "] (BM25评分: " << std::setprecision(4) << hit.rank << ")\n";
       std::cout << "        摘要: " << snip << "\n";
     }
@@ -174,7 +174,7 @@ int main(int argc, char *argv[]) {
   std::string raw_db = ReadFileBinary(db_path);
   std::cout << "    数据库裸文件大小: " << raw_db.size() << " 字节\n";
 
-  const std::vector<std::string> leak_checks = {"财务预算", "项目总体架构设计", "壹仟贰佰万元整", "SoEasy",
+  const std::vector<std::string> leak_checks = {"财务预算", "项目总体架构设计", "壹仟贰佰万元整", "Snowrevery",
                                                 "TopSecret"};
 
   bool leak_found = false;
@@ -195,7 +195,7 @@ int main(int argc, char *argv[]) {
 
   // 6. Test wrong passphrase authentication rejection
   std::cout << "[Step 6] 验证错误密码鉴权熔断...\n";
-  soeasy::storage::StorageEngine wrong_engine;
+  snowrevery::storage::StorageEngine wrong_engine;
   bool wrong_ok = wrong_engine.Open(db_path, "Incorrect_Password_999", dict_dir);
   if (!wrong_ok) {
     std::cout << "[+] 鉴权熔断生效! 错误密码被成功拦截: " << wrong_engine.GetLastError() << "\n\n";
@@ -206,7 +206,7 @@ int main(int argc, char *argv[]) {
 
   // 7. Reopen with correct key and re-verify
   std::cout << "[Step 7] 使用原正确密钥重新打开并验证数据持久性...\n";
-  soeasy::storage::StorageEngine valid_engine;
+  snowrevery::storage::StorageEngine valid_engine;
   bool reopen_ok = valid_engine.Open(db_path, key, dict_dir);
   if (!reopen_ok) {
     std::cerr << "[-] 重新打开失败: " << valid_engine.GetLastError() << "\n";
@@ -218,7 +218,7 @@ int main(int argc, char *argv[]) {
 
   // 8. Test explicit batch transactions, BulkMode, and FTS optimization
   std::cout << "[Step 8] 测试分批事务模式 (Batch Transactions)、BulkMode 与 FTS5 Optimize...\n";
-  soeasy::storage::StorageEngine batch_engine;
+  snowrevery::storage::StorageEngine batch_engine;
   assert(batch_engine.Open(db_path, key, dict_dir));
   assert(!batch_engine.IsInTransaction());
   assert(batch_engine.GetUncommittedCount() == 0);
@@ -253,7 +253,7 @@ int main(int argc, char *argv[]) {
 
   // 9. Test FEAT-001: Cascade DeleteDirectory & in-memory sync
   std::cout << "\n[Step 9] 验证 FEAT-001: 目录级联物理删除 (DeleteDirectory)...\n";
-  soeasy::storage::StorageEngine del_engine;
+  snowrevery::storage::StorageEngine del_engine;
   if (!del_engine.Open(db_path, key, dict_dir)) {
     std::cerr << "[-] del_engine.Open 失败: " << del_engine.GetLastError() << "\n";
     return 1;
@@ -317,12 +317,12 @@ int main(int argc, char *argv[]) {
 
   // 10. Test Adaptive Incremental Vacuum & Space Reclamation
   std::cout << "\n[Step 10] 验证物理页面回收与碎片统计 (Incremental Vacuum)...\n";
-  soeasy::storage::StorageEngine vac_engine;
+  snowrevery::storage::StorageEngine vac_engine;
   if (!vac_engine.Open(db_path, key, dict_dir)) {
     std::cerr << "[-] vac_engine.Open 失败: " << vac_engine.GetLastError() << "\n";
     return 1;
   }
-  soeasy::storage::StorageFragmentation frag;
+  snowrevery::storage::StorageFragmentation frag;
   if (!vac_engine.GetFragmentation(&frag)) {
     std::cerr << "[-] 获取数据库碎片统计失败: " << vac_engine.GetLastError() << "\n";
     return 1;
@@ -351,7 +351,7 @@ int main(int argc, char *argv[]) {
   // 11. Test Concurrent Long Transaction & Search Stress (Lock Reentrancy Defense)
   std::cout << "\n[Step 11] 验证并发批事务与多线程检索竞态压力 (无死锁/重入锁防御)...\n";
   {
-    soeasy::storage::StorageEngine stress_engine;
+    snowrevery::storage::StorageEngine stress_engine;
     if (!stress_engine.Open(db_path, key, dict_dir)) {
       std::cerr << "[-] stress_engine.Open 失败: " << stress_engine.GetLastError() << "\n";
       return 1;
@@ -366,9 +366,9 @@ int main(int argc, char *argv[]) {
       readers.emplace_back([&stress_engine, &stop_flag, &read_ops]() {
         while (!stop_flag.load(std::memory_order_relaxed)) {
           int total_hits = 0;
-          auto hits = stress_engine.Search("SoEasy", 5, 0, "", &total_hits);
+          auto hits = stress_engine.Search("Snowrevery", 5, 0, "", &total_hits);
           (void)hits;
-          soeasy::storage::StorageFragmentation f;
+          snowrevery::storage::StorageFragmentation f;
           stress_engine.GetFragmentation(&f);
           read_ops.fetch_add(1, std::memory_order_relaxed);
           std::this_thread::yield();
@@ -383,7 +383,7 @@ int main(int argc, char *argv[]) {
         int64_t doc_id = 90000 + batch * 100 + i;
         std::string fname = "stress_doc_" + std::to_string(doc_id) + ".txt";
         std::string fpath = "/test/stress/" + fname;
-        std::string body = "SoEasy 并发压力测试正文内容与倒排索引写入验证，批次: " + std::to_string(batch);
+        std::string body = "Snowrevery 并发压力测试正文内容与倒排索引写入验证，批次: " + std::to_string(batch);
         bool idx_ok = stress_engine.IndexDocument(doc_id, fpath, fname, "txt", body.size(), 1700000000, 1, body);
         assert(idx_ok);
         (void)idx_ok;
@@ -404,8 +404,8 @@ int main(int argc, char *argv[]) {
   // 12. Test ResourceProfile Switching, Bulk Mode Shrink & ClearAll WAL Truncation
   std::cout << "\n[Step 12] 验证资源模式切换、批量写模式收缩与 ClearAll WAL 物理截断...\n";
   {
-    soeasy::storage::StorageEngine prof_engine;
-    prof_engine.SetResourceProfile(soeasy::common::ResourceProfile::kLowWrite);
+    snowrevery::storage::StorageEngine prof_engine;
+    prof_engine.SetResourceProfile(snowrevery::common::ResourceProfile::kLowWrite);
     if (!prof_engine.Open(db_path, key, dict_dir)) {
       std::cerr << "[-] prof_engine.Open 失败: " << prof_engine.GetLastError() << "\n";
       return 1;
@@ -420,7 +420,7 @@ int main(int argc, char *argv[]) {
     assert(prof_engine.SetBulkMode(false));
 
     // Runtime switch back to LowMemory while open
-    prof_engine.SetResourceProfile(soeasy::common::ResourceProfile::kLowMemory);
+    prof_engine.SetResourceProfile(snowrevery::common::ResourceProfile::kLowMemory);
     auto found = prof_engine.Search("回归测试", 5, 0);
     assert(!found.empty());
 

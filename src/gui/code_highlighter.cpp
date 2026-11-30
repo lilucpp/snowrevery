@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/code_highlighter.h"
@@ -14,7 +14,7 @@
 
 #include "qsourcehighliter.h"
 
-namespace soeasy::gui {
+namespace snowrevery::gui {
 
 namespace {
 
@@ -301,4 +301,4 @@ bool PreviewHighlighterManager::ApplyForFile(QTextDocument *doc, const QString &
   return true;
 }
 
-}  // namespace soeasy::gui
+}  // namespace snowrevery::gui

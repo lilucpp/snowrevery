@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/settings_dialog.h"
@@ -15,7 +15,7 @@
 #include "gui/settings/general_tab.h"
 #include "gui/settings/performance_tab.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 SettingsDialog::SettingsDialog(std::shared_ptr<service::IndexConfig> config, QWidget *parent,
@@ -410,4 +410,4 @@ void SettingsDialog::OnRebuildIndex() {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

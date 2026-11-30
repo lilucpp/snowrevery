@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/search_table_model.h"
@@ -34,7 +34,7 @@
 #include "gui/i18n.h"
 #include "gui/icon_provider.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 SearchTableModel::SearchTableModel(QObject *parent) : QAbstractTableModel(parent) {}
@@ -250,10 +250,11 @@ void SearchTableModel::sort(int column, Qt::SortOrder order) {
 #else
   std::optional<QCollator> collator;
   if (column == kColFileName || column == kColPath) {
-    collator.emplace(is_zh ? QLocale(QLocale::Chinese, QLocale::China)
-                           : QLocale(QLocale::English, QLocale::UnitedStates));
-    collator->setNumericMode(true);
-    collator->setCaseSensitivity(Qt::CaseInsensitive);
+    QCollator loc_collator(is_zh ? QLocale(QLocale::Chinese, QLocale::China)
+                                 : QLocale(QLocale::English, QLocale::UnitedStates));
+    loc_collator.setNumericMode(true);
+    loc_collator.setCaseSensitivity(Qt::CaseInsensitive);
+    collator.emplace(std::move(loc_collator));
   }
 #endif
 
@@ -336,4 +337,4 @@ DisplayResultItem *SearchTableModel::GetItemMutable(int row) {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

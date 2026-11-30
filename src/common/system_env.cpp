@@ -1,12 +1,12 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "common/system_env.h"
 
 #include <cerrno>
-#include <cstring>
 #include <fstream>
 #include <iostream>
+#include <system_error>
 
 #if defined(__linux__)
 #if defined(__GLIBC__)
@@ -21,14 +21,15 @@
 
 #include "common/logger.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace common {
 
 bool SystemEnv::OptimizeProcessFileLimits() {
 #if defined(__linux__)
   struct rlimit rl;
   if (getrlimit(RLIMIT_NOFILE, &rl) != 0) {
-    LOG_WARN("[SystemEnv] Failed to getrlimit(RLIMIT_NOFILE): {}", std::strerror(errno));
+    LOG_WARN("[SystemEnv] Failed to getrlimit(RLIMIT_NOFILE): {}",
+             std::error_code(errno, std::generic_category()).message());
     return false;
   }
 
@@ -37,7 +38,8 @@ bool SystemEnv::OptimizeProcessFileLimits() {
     uint64_t old_cur = rl.rlim_cur;
     rl.rlim_cur = target;
     if (setrlimit(RLIMIT_NOFILE, &rl) != 0) {
-      LOG_WARN("[SystemEnv] Failed to setrlimit(RLIMIT_NOFILE) to {}: {}", target, std::strerror(errno));
+      LOG_WARN("[SystemEnv] Failed to setrlimit(RLIMIT_NOFILE) to {}: {}", target,
+               std::error_code(errno, std::generic_category()).message());
       return false;
     }
     LOG_INFO("[SystemEnv] Optimized process file descriptor limit: {} -> {}", old_cur, target);
@@ -78,17 +80,20 @@ InotifyLimitInfo SystemEnv::CheckAndOptimizeInotifyWatches(int target_watches) {
     if (current > 0 && current < target_watches) {
       std::ofstream ofs(proc_path);
       if (ofs.is_open()) {
-        ofs << target_watches << std::endl;
+        ofs << target_watches << '\n';
+        ofs.flush();
         if (ofs.good()) {
           info.updated = true;
           LOG_INFO("[SystemEnv] Permission granted: inotify max_user_watches updated from {} to {}",
                    current, target_watches);
           info.current_watches = target_watches;
         } else {
-          LOG_WARN("[SystemEnv] Write to {} failed: {}", proc_path, std::strerror(errno));
+          LOG_WARN("[SystemEnv] Write to {} failed: {}", proc_path,
+                   std::error_code(errno, std::generic_category()).message());
         }
       } else {
-        LOG_WARN("[SystemEnv] Unable to open {} for writing: {}", proc_path, std::strerror(errno));
+        LOG_WARN("[SystemEnv] Unable to open {} for writing: {}", proc_path,
+                 std::error_code(errno, std::generic_category()).message());
       }
     } else if (current >= target_watches) {
       LOG_INFO("[SystemEnv] Inotify max_user_watches ({}) is already sufficient (>= target {}).",
@@ -129,7 +134,8 @@ std::string SystemEnv::GetInotifyTuningGuide(int current_watches) {
 void SystemEnv::ConfigureAllocator(int max_arenas) noexcept {
 #if defined(__linux__) && defined(__GLIBC__) && defined(M_ARENA_MAX)
   if (max_arenas > 0) {
-    mallopt(M_ARENA_MAX, max_arenas);
+    // Startup-only single-threaded allocator tuning before worker threads spawn.
+    mallopt(M_ARENA_MAX, max_arenas);  // NOLINT(concurrency-mt-unsafe)
   }
 #else
   (void)max_arenas;
@@ -143,4 +149,4 @@ void SystemEnv::TrimHeap() noexcept {
 }
 
 }  // namespace common
-}  // namespace soeasy
+}  // namespace snowrevery

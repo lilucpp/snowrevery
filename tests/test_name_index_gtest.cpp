@@ -12,7 +12,7 @@
 
 #include "service/name_index.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 namespace {
 
@@ -348,4 +348,4 @@ TEST(NameIndexTest, Scale100kFootprintAndSearchLatency) {
 
 }  // namespace
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

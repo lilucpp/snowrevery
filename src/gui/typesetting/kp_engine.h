@@ -1,15 +1,15 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_GUI_TYPESETTING_KP_ENGINE_H_
-#define SOEASY_SRC_GUI_TYPESETTING_KP_ENGINE_H_
+#ifndef SNOWREVERY_SRC_GUI_TYPESETTING_KP_ENGINE_H_
+#define SNOWREVERY_SRC_GUI_TYPESETTING_KP_ENGINE_H_
 
 #include <optional>
 #include <vector>
 
 #include "gui/typesetting/kp_types.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 namespace typesetting {
 
@@ -36,6 +36,6 @@ std::optional<std::vector<LineBreakResult>> RunLineBreak(const std::vector<Item>
 
 }  // namespace typesetting
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_TYPESETTING_KP_ENGINE_H_
+#endif  // SNOWREVERY_SRC_GUI_TYPESETTING_KP_ENGINE_H_

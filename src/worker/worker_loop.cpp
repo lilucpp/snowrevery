@@ -22,11 +22,11 @@
 
 #include "common/logger.h"
 #include "common/system_env.h"
-#include "soeasy_ipc.capnp.h"
+#include "snowrevery_ipc.capnp.h"
 #include "worker/archive_reader.h"
 #include "worker/parser_registry.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 
 namespace {
@@ -45,17 +45,20 @@ void CheckTestHooks(const std::string &file_path) {
 #ifdef _WIN32
     RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, NULL);
 #else
-    std::raise(SIGSEGV);
+    if (std::raise(SIGSEGV) != 0) {
+      std::abort();
+    }
 #endif
   }
 }
 
-std::pair<soeasy::ipc::ParseStatusCode, std::string> BuildFailureStatusAndLog(const std::string &file_path,
-                                                                              const std::string &ext,
-                                                                              const ExtractedDocument &doc,
-                                                                              double cost_ms) {
+std::pair<snowrevery::ipc::ParseStatusCode, std::string> BuildFailureStatusAndLog(const std::string &file_path,
+                                                                                  const std::string &ext,
+                                                                                  const ExtractedDocument &doc,
+                                                                                  double cost_ms) {
   const bool is_encrypted = (doc.outcome == ParseOutcome::kEncrypted);
-  const auto status_code = is_encrypted ? soeasy::ipc::ParseStatusCode::ENCRYPTED : soeasy::ipc::ParseStatusCode::FAILED;
+  const auto status_code =
+      is_encrypted ? snowrevery::ipc::ParseStatusCode::ENCRYPTED : snowrevery::ipc::ParseStatusCode::FAILED;
   const std::string err_msg =
       doc.error_message.empty()
           ? (is_encrypted ? "Document is encrypted and requires a password" : "Failed to parse document")
@@ -73,17 +76,17 @@ std::pair<soeasy::ipc::ParseStatusCode, std::string> BuildFailureStatusAndLog(co
 void MaybeTrimWorkerHeap(ParserRegistry &registry, const std::shared_ptr<size_t> &tasks_since_trim,
                          size_t extracted_bytes, double cost_ms) {
   const size_t count = tasks_since_trim ? ++(*tasks_since_trim) : 0;
-  if (extracted_bytes >= 64 * 1024 || cost_ms >= 15.0 || count >= 32) {
+  if (extracted_bytes >= 64ULL * 1024ULL || cost_ms >= 15.0 || count >= 32) {
     if (tasks_since_trim) *tasks_since_trim = 0;
     registry.CheckIdleUnload(60.0);
     common::SystemEnv::TrimHeap();
   }
 }
 
-kj::Promise<void> StreamDocumentResult(ParserRegistry &registry, std::shared_ptr<size_t> tasks_since_trim,
+kj::Promise<void> StreamDocumentResult(ParserRegistry &registry, const std::shared_ptr<size_t> &tasks_since_trim,
                                        const std::string &file_path, const std::string &ext, ExtractedDocument &&doc,
                                        double cost_ms, bool parse_ok,
-                                       soeasy::ipc::TextStreamReceiver::Client receiver) {
+                                       snowrevery::ipc::TextStreamReceiver::Client receiver) {
   if (!parse_ok) {
     const auto failure = BuildFailureStatusAndLog(file_path, ext, doc, cost_ms);
     std::string().swap(doc.utf8_text);
@@ -96,22 +99,22 @@ kj::Promise<void> StreamDocumentResult(ParserRegistry &registry, std::shared_ptr
     return finishReq.send().then([](auto &&) {});
   }
 
-  constexpr size_t kChunkSize = 256 * 1024;
+  constexpr size_t kChunkSize = 256ULL * 1024ULL;
   size_t text_bytes = doc.utf8_text.size();
   size_t num_chunks = (text_bytes + kChunkSize - 1) / kChunkSize;
   auto textShared = std::make_shared<std::string>(std::move(doc.utf8_text));
   const bool is_scanned = doc.is_scanned_pdf;
   const bool partial_ocr = (doc.outcome == ParseOutcome::kPartialOcr);
   const bool empty_content = (doc.outcome == ParseOutcome::kEmptyContent);
-  auto finish_status = soeasy::ipc::ParseStatusCode::OK;
+  auto finish_status = snowrevery::ipc::ParseStatusCode::OK;
   std::string finish_msg = "Success";
   if (partial_ocr) {
-    finish_status = soeasy::ipc::ParseStatusCode::PARTIAL_OCR;
+    finish_status = snowrevery::ipc::ParseStatusCode::PARTIAL_OCR;
     if (!doc.error_message.empty()) finish_msg = doc.error_message;
     LOG_WARN("[Worker] Parse PARTIAL_OCR (stream) | file: '{}' | ext: '{}' | extracted: {} bytes | cost: {:.2f} ms | {}",
              file_path, ext, text_bytes, cost_ms, finish_msg);
   } else if (empty_content) {
-    finish_status = soeasy::ipc::ParseStatusCode::EMPTY_CONTENT;
+    finish_status = snowrevery::ipc::ParseStatusCode::EMPTY_CONTENT;
     finish_msg = !doc.error_message.empty() ? doc.error_message : "Document contains no extractable text";
     text_bytes = 0;
     num_chunks = 0;
@@ -148,7 +151,7 @@ kj::Promise<void> StreamDocumentResult(ParserRegistry &registry, std::shared_ptr
       });
 }
 
-class BufferParseSessionImpl final : public soeasy::ipc::BufferParseSession::Server {
+class BufferParseSessionImpl final : public snowrevery::ipc::BufferParseSession::Server {
  public:
   BufferParseSessionImpl(ParserRegistry &registry, std::shared_ptr<size_t> tasks_since_trim, int64_t doc_id,
                          std::string file_path, std::string ext, uint64_t total_bytes, uint32_t timeout_ms)
@@ -205,7 +208,7 @@ class BufferParseSessionImpl final : public soeasy::ipc::BufferParseSession::Ser
 
 }  // namespace
 
-class WorkerAgentImpl final : public soeasy::ipc::WorkerAgent::Server {
+class WorkerAgentImpl final : public snowrevery::ipc::WorkerAgent::Server {
  public:
   explicit WorkerAgentImpl(ParserRegistry &registry)
       : registry_(registry), tasks_since_trim_(std::make_shared<size_t>(0)) {}
@@ -240,13 +243,13 @@ class WorkerAgentImpl final : public soeasy::ipc::WorkerAgent::Server {
       ArchiveItemEvent event = ArchiveItemEvent::kData;
       std::string raw_bytes;
       std::string message;
-      soeasy::ipc::ParseStatusCode finish_code = soeasy::ipc::ParseStatusCode::OK;
+      snowrevery::ipc::ParseStatusCode finish_code = snowrevery::ipc::ParseStatusCode::OK;
     };
 
     struct BridgeState {
-      explicit BridgeState(soeasy::ipc::ArchiveStreamReceiver::Client recv) : receiver(kj::mv(recv)) {}
+      explicit BridgeState(snowrevery::ipc::ArchiveStreamReceiver::Client recv) : receiver(kj::mv(recv)) {}
 
-      soeasy::ipc::ArchiveStreamReceiver::Client receiver;
+      snowrevery::ipc::ArchiveStreamReceiver::Client receiver;
       std::mutex mtx;
       std::condition_variable ack_cv;
       bool has_pending = false;
@@ -342,7 +345,7 @@ class WorkerAgentImpl final : public soeasy::ipc::WorkerAgent::Server {
 
       PendingMessage fin_msg;
       fin_msg.is_finish = true;
-      fin_msg.finish_code = ok ? soeasy::ipc::ParseStatusCode::OK : soeasy::ipc::ParseStatusCode::FAILED;
+      fin_msg.finish_code = ok ? snowrevery::ipc::ParseStatusCode::OK : snowrevery::ipc::ParseStatusCode::FAILED;
       fin_msg.message = ok ? "Success" : (err_msg.empty() ? "Archive extraction failed" : err_msg);
       send_and_wait_ack(state, std::move(fin_msg));
       common::SystemEnv::TrimHeap();
@@ -395,19 +398,19 @@ class WorkerAgentImpl final : public soeasy::ipc::WorkerAgent::Server {
         req.setEntryMtime(msg.entry_mtime);
         switch (msg.event) {
           case ArchiveItemEvent::kEncrypted:
-            req.setEvent(soeasy::ipc::ArchiveItemEvent::ENCRYPTED);
+            req.setEvent(snowrevery::ipc::ArchiveItemEvent::ENCRYPTED);
             break;
           case ArchiveItemEvent::kSkippedTooLarge:
-            req.setEvent(soeasy::ipc::ArchiveItemEvent::SKIPPED_TOO_LARGE);
+            req.setEvent(snowrevery::ipc::ArchiveItemEvent::SKIPPED_TOO_LARGE);
             break;
           case ArchiveItemEvent::kFailed:
-            req.setEvent(soeasy::ipc::ArchiveItemEvent::FAILED);
+            req.setEvent(snowrevery::ipc::ArchiveItemEvent::FAILED);
             break;
           case ArchiveItemEvent::kHeartbeat:
-            req.setEvent(soeasy::ipc::ArchiveItemEvent::HEARTBEAT);
+            req.setEvent(snowrevery::ipc::ArchiveItemEvent::HEARTBEAT);
             break;
           default:
-            req.setEvent(soeasy::ipc::ArchiveItemEvent::DATA);
+            req.setEvent(snowrevery::ipc::ArchiveItemEvent::DATA);
             break;
         }
         req.setMessage(msg.message);
@@ -559,4 +562,4 @@ int RunWorkerLoop(const std::string &rpc_addr, ParserRegistry *custom_registry) 
 }
 
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery

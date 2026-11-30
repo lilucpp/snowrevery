@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_SERVICE_FILE_CRAWLER_H_
-#define SOEASY_SRC_SERVICE_FILE_CRAWLER_H_
+#ifndef SNOWREVERY_SRC_SERVICE_FILE_CRAWLER_H_
+#define SNOWREVERY_SRC_SERVICE_FILE_CRAWLER_H_
 
 #include <atomic>
 #include <cstdint>
@@ -13,7 +13,7 @@
 
 #include "service/index_config.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 struct ScanCandidatesResult {
@@ -36,12 +36,12 @@ class FileCrawler {
 
   static void WalkDirectory(
       const std::string &dir_path, const IndexConfig &config, const std::atomic<bool> &cancel_signal,
-      std::function<void(const std::string &file_path, uint64_t file_size, int64_t mtime)> on_file);
+      const std::function<void(const std::string &file_path, uint64_t file_size, int64_t mtime)> &on_file);
 
   static int64_t GenerateDocId(const std::string &path);
 };
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_SERVICE_FILE_CRAWLER_H_
+#endif  // SNOWREVERY_SRC_SERVICE_FILE_CRAWLER_H_

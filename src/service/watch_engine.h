@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_SERVICE_WATCH_ENGINE_H_
-#define SOEASY_SRC_SERVICE_WATCH_ENGINE_H_
+#ifndef SNOWREVERY_SRC_SERVICE_WATCH_ENGINE_H_
+#define SNOWREVERY_SRC_SERVICE_WATCH_ENGINE_H_
 
 #include <functional>
 #include <memory>
@@ -12,7 +12,7 @@
 #include "service/event_debouncer.h"
 #include "service/index_config.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 class WatchEngine : public efsw::FileWatchListener {
@@ -87,6 +87,6 @@ class WatchEngine : public efsw::FileWatchListener {
 };
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_SERVICE_WATCH_ENGINE_H_
+#endif  // SNOWREVERY_SRC_SERVICE_WATCH_ENGINE_H_

@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_GUI_PREVIEW_PANEL_H_
-#define SOEASY_SRC_GUI_PREVIEW_PANEL_H_
+#ifndef SNOWREVERY_SRC_GUI_PREVIEW_PANEL_H_
+#define SNOWREVERY_SRC_GUI_PREVIEW_PANEL_H_
 
 #include <QLabel>
 #include <QPushButton>
@@ -18,7 +18,7 @@
 #include "gui/gui_utils.h"
 #include "service/isearch_coordinator.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 class PreviewPanel : public QWidget {
@@ -75,6 +75,6 @@ class PreviewPanel : public QWidget {
 };
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_PREVIEW_PANEL_H_
+#endif  // SNOWREVERY_SRC_GUI_PREVIEW_PANEL_H_

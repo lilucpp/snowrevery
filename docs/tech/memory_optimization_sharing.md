@@ -1,12 +1,12 @@
-# 从 954 MiB 峰值到 35 MiB 匿名私有内存：SoEasy 桌面端内存治理实战与 Linux 内存观测指南
+# 从 954 MiB 峰值到 35 MiB 匿名私有内存：Snowrevery 桌面端内存治理实战与 Linux 内存观测指南
 
-> 本文复盘 `SoEasy` 文件搜索与预览工具在 Linux 环境下的一次完整内存治理实践：从用户反馈“**明明之前调优过，但 `btop` 里常驻内存还是飙到 694M、重建索引峰值近 1 GiB**”出发，系统介绍 Linux 内存核心指标口径、现场 `/proc` 诊断脚本、打破直觉的压测发现，以及历经三轮架构收敛的工程实践。
+> 本文复盘 `Snowrevery` 文件搜索与预览工具在 Linux 环境下的一次完整内存治理实践：从用户反馈“**明明之前调优过，但 `btop` 里常驻内存还是飙到 694M、重建索引峰值近 1 GiB**”出发，系统介绍 Linux 内存核心指标口径、现场 `/proc` 诊断脚本、打破直觉的压测发现，以及历经三轮架构收敛的工程实践。
 
 ---
 
 ## 引言：一个反直觉的现场警报
 
-项目早已做过一轮基础 SQLite 参数调优，但实机观察 `dist/soeasy-gui`（索引约 `2.46 万` 个文件、加密索引库体积约 `306 MB`）时，监控工具里的数字依然触目惊心：
+项目早已做过一轮基础 SQLite 参数调优，但实机观察 `dist/snowrevery-gui`（索引约 `2.46 万` 个文件、加密索引库体积约 `306 MB`）时，监控工具里的数字依然触目惊心：
 
 - **`btop` / `top` 常驻内存（RES）**：闲置状态下高达 `694 MiB`（`712,712 kB`）
 - **历史最高水位（VmHWM）**：全量重建索引期间冲到 `954 MiB`（`977,280 kB`）
@@ -73,14 +73,14 @@ $$VmRSS \approx RssAnon + RssFile + RssShmem$$
 
 ## 二、现场诊断：我们是如何抓取“三大元凶”的？
 
-回到 `SoEasy` 的现场。针对正在运行的异常进程（`PID 77286`），我们没有急着翻代码，而是直接向 Linux `/proc` 文件系统要第一手物理证据。
+回到 `Snowrevery` 的现场。针对正在运行的异常进程（`PID 77286`），我们没有急着翻代码，而是直接向 Linux `/proc` 文件系统要第一手物理证据。
 
 ### 2.1 一键聚合脚本：让 `/proc/status` 与 `smaps` 开口说话
 
 以下这段 shell + `awk` 脚本是本次排查的“CT 扫描仪”，能在不重启进程的情况下把常驻内存按来源文件/匿名段精确归类：
 
 ```bash
-PID=$(pgrep -xo "soeasy-gui" || pgrep -f "soeasy-gui" | head -n1)
+PID=$(pgrep -xo "snowrevery-gui" || pgrep -f "snowrevery-gui" | head -n1)
 
 # 1. 查看内存全局摘要与三驾马车拆解 (VmHWM / VmRSS / RssAnon / RssFile / RssShmem)
 grep -E "^(Name|Threads|VmPeak|VmSize|VmHWM|VmRSS|RssAnon|RssFile|RssShmem|VmData)" /proc/$PID/status
@@ -121,7 +121,7 @@ END {
   - **`Pss`**: **`620,104 kB`**（约 **`605.6 MiB`**，`Private_Dirty: 322,304 kB`，`Private_Clean: 286,980 kB`）
   - 组成明细：`RssAnon = 316,156 kB`（`308.7 MiB`）、`RssFile = 386,656 kB`、`RssShmem = 9,900 kB`
 - **`smaps` 聚合 Top 热点直接锁定三大元凶**：
-  1. **加密库独占 `db_mmap`**：`soeasy_index.db` 单文件就吃掉了 **`256,576 kB` RSS / `256,576 kB` PSS**（几乎撑爆 `RssFile`）。
+  1. **加密库独占 `db_mmap`**：`snowrevery_index.db` 单文件就吃掉了 **`256,576 kB` RSS / `256,576 kB` PSS**（几乎撑爆 `RssFile`）。
   2. **69 块神秘匿名大块 `[anon:rw-p]`**：合计 **`222,336 kB`**，拆开看竟然藏着 `65,536 kB`（`64 MiB`！典型 glibc Thread Arena）、`63,244 kB`、`48,920 kB`、`20,112 kB`、`15,772 kB` 等巨型碎块。
   3. **`[heap]` 传统堆**：占 **`83,308 kB`**。
 
@@ -177,7 +177,7 @@ END {
 
 ### 3.2 第二轮（暗漏清理：`7f1f0e2`）：静止共享字典、惰性 `tmpfs` 回收与早释放
 
-第一轮之后，全程序 `dist/soeasy-gui` 在 `2.46 万` 文件下的闲置 `VmRSS` 已从 `701 MiB` 骤降到 `246.15 MiB`（`PSS 151.41 MiB`，`RssAnon 103.49 MiB`）。但细查 `smaps` 仍有 `6.00 MiB` 的 `/dev/shm/soeasy_shm_*` 与多份重复分词词典驻留。
+第一轮之后，全程序 `dist/snowrevery-gui` 在 `2.46 万` 文件下的闲置 `VmRSS` 已从 `701 MiB` 骤降到 `246.15 MiB`（`PSS 151.41 MiB`，`RssAnon 103.49 MiB`）。但细查 `smaps` 仍有 `6.00 MiB` 的 `/dev/shm/snowrevery_shm_*` 与多份重复分词词典驻留。
 
 1. **分词词典从“多实例各自加载”到 `DatJieba::Freeze()` 只读单例**
    - 原先不同写入/查询 FTS5 分词器上下文各自持有 Jieba 字典内存，且存在冗余静态字典开销；在 [dat_jieba.h](../../src/storage/dat_jieba.h) / [fts5_jieba_tokenizer.cpp](../../src/storage/fts5_jieba_tokenizer.cpp) 中通过 `DatJieba::Freeze()` 构建只读共享单例 `AcquireSharedJieba()`，多线程零拷贝复用同一份词典。
@@ -226,7 +226,7 @@ END {
 
 ### 4.1 同一数据集（~2.46 万文件）端到端实机演进总账
 
-下面这张表记录了真正编译出的桌面端 `dist/soeasy-gui` 在相同数据集上的逐轮 `/proc/<PID>` 实机数字（包含 Qt 桌面框架、C++ 运行时、`libLLVM` 图形栈及字体等全部真实开销）：
+下面这张表记录了真正编译出的桌面端 `dist/snowrevery-gui` 在相同数据集上的逐轮 `/proc/<PID>` 实机数字（包含 Qt 桌面框架、C++ 运行时、`libLLVM` 图形栈及字体等全部真实开销）：
 
 | 版本阶段 | 场景状态 | `VmRSS` | `PSS` | `RssAnon` (硬核私有内存) | `RssFile` | `RssShmem` (含 `/dev/shm`) | 峰值 `VmHWM` |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -256,7 +256,7 @@ END {
    ```
 3. **验证共享内存物理页是否真的还给了内核**
    ```bash
-   ls -lh /dev/shm/soeasy*    # 注意：ls 显示的是逻辑文件长度，真实物理页必须看 RSS/PSS!
+   ls -lh /dev/shm/snowrevery*    # 注意：ls 显示的是逻辑文件长度，真实物理页必须看 RSS/PSS!
    grep -A 15 "/dev/shm/" /proc/$PID/smaps | grep -E "Rss:|Pss:|Shared"
    ```
 4. **写 C++ 内存微基准的防欺骗技巧**：

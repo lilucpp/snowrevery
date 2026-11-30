@@ -17,7 +17,7 @@
 #include <pthread.h>
 #endif
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 namespace {
@@ -1200,7 +1200,8 @@ std::vector<NameMatchResult> NameIndex::Search(const std::string &query, int lim
   };
 
   if (end_idx < total_matches) {
-    std::partial_sort(candidates.begin(), candidates.begin() + end_idx, candidates.end(), cmp);
+    std::partial_sort(candidates.begin(), candidates.begin() + static_cast<std::ptrdiff_t>(end_idx), candidates.end(),
+                      cmp);
   } else {
     std::sort(candidates.begin(), candidates.end(), cmp);
   }
@@ -1333,4 +1334,4 @@ bool NameIndex::ContainsPathOrPrefix(const std::string &path) const {
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

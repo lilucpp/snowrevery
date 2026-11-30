@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Benchmark and investigation for the impact of log printing on parsing performance.
 
 #include <chrono>
@@ -148,9 +148,10 @@ void RunDatasetBenchmark(const std::string &dataset_name,
     return;
   }
 
-  soeasy::worker::L1TextParser l1_parser;
-  soeasy::worker::L2OfficeParser l2_parser;
-  soeasy::worker::L3ImageParser l3_parser(soeasy::worker::ocr::OcrMode::kNormal, soeasy::test::FindModelsDir());
+  snowrevery::worker::L1TextParser l1_parser;
+  snowrevery::worker::L2OfficeParser l2_parser;
+  snowrevery::worker::L3ImageParser l3_parser(snowrevery::worker::ocr::OcrMode::kNormal,
+                                              snowrevery::test::FindModelsDir());
 
   auto parse_file = [&](const std::string &path, const std::string &ext, std::string *out) {
     bool is_scanned_pdf = false;
@@ -282,7 +283,7 @@ void RunDoubleLogBenchmark() {
 }
 
 int main(int argc, char *argv[]) {
-  const std::string ds_root = soeasy::test::FindTestDatasetDir();
+  const std::string ds_root = snowrevery::test::FindTestDatasetDir();
 
   bool full_dataset = false;
   for (int i = 1; i < argc; ++i) {
@@ -291,7 +292,7 @@ int main(int argc, char *argv[]) {
       full_dataset = true;
     }
   }
-  const char *env_full = std::getenv("SOEASY_TEST_FULL_IMAGES");
+  const char *env_full = std::getenv("SNOWREVERY_TEST_FULL_IMAGES");
   if (env_full && (std::string(env_full) == "1" || std::string(env_full) == "true")) {
     full_dataset = true;
   }
@@ -301,12 +302,12 @@ int main(int argc, char *argv[]) {
   size_t image_limit = full_dataset ? 50 : 3;
 
   std::cout << "######################################################\n";
-  std::cout << "  SoEasy Parser Log Printing Performance Investigation\n";
+  std::cout << "  Snowrevery Parser Log Printing Performance Investigation\n";
   std::cout << "  Dataset: " << ds_root << "\n";
   std::cout << "  Mode: " << (full_dataset ? "FULL DATASET BENCHMARK" : "FAST TEST SUITE (Representative Sample)")
             << "\n";
   if (!full_dataset) {
-    std::cout << "  (Tip: Run with --full or SOEASY_TEST_FULL_IMAGES=1 to test all dataset images)\n";
+    std::cout << "  (Tip: Run with --full or SNOWREVERY_TEST_FULL_IMAGES=1 to test all dataset images)\n";
   }
   std::cout << "######################################################\n";
 

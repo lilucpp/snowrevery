@@ -1,15 +1,15 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_STORAGE_ISTORAGE_MAINTENANCE_H_
-#define SOEASY_SRC_STORAGE_ISTORAGE_MAINTENANCE_H_
+#ifndef SNOWREVERY_SRC_STORAGE_ISTORAGE_MAINTENANCE_H_
+#define SNOWREVERY_SRC_STORAGE_ISTORAGE_MAINTENANCE_H_
 
 #include <cstdint>
 #include <string>
 
 #include "common/resource_profile.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace storage {
 
 struct StorageFragmentation {
@@ -38,6 +38,6 @@ class IStorageMaintenance {
 };
 
 }  // namespace storage
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_STORAGE_ISTORAGE_MAINTENANCE_H_
+#endif  // SNOWREVERY_SRC_STORAGE_ISTORAGE_MAINTENANCE_H_

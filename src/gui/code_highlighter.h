@@ -1,8 +1,8 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_GUI_CODE_HIGHLIGHTER_H_
-#define SOEASY_SRC_GUI_CODE_HIGHLIGHTER_H_
+#ifndef SNOWREVERY_SRC_GUI_CODE_HIGHLIGHTER_H_
+#define SNOWREVERY_SRC_GUI_CODE_HIGHLIGHTER_H_
 
 #include <QString>
 #include <QSyntaxHighlighter>
@@ -15,7 +15,7 @@ namespace QSourceHighlite {
 class QSourceHighliter;
 }  // namespace QSourceHighlite
 
-namespace soeasy::gui {
+namespace snowrevery::gui {
 
 /**
  * @brief Three-way preview rendering mode determined by document format.
@@ -94,6 +94,6 @@ class PreviewHighlighterManager {
   bool is_highlighting_ = false;
 };
 
-}  // namespace soeasy::gui
+}  // namespace snowrevery::gui
 
-#endif  // SOEASY_SRC_GUI_CODE_HIGHLIGHTER_H_
+#endif  // SNOWREVERY_SRC_GUI_CODE_HIGHLIGHTER_H_

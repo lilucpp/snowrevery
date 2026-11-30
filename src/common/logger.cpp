@@ -10,7 +10,7 @@
 #include "spdlog/sinks/rotating_file_sink.h"
 #include "spdlog/sinks/stdout_color_sinks.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace common {
 
 namespace {
@@ -19,7 +19,10 @@ std::shared_ptr<spdlog::logger> g_logger;
 std::shared_ptr<spdlog::sinks::stdout_color_sink_mt> g_console_sink;
 std::shared_ptr<spdlog::sinks::rotating_file_sink_mt> g_file_sink;
 std::mutex g_logger_mutex;
-std::string g_log_file_path = "logs/soeasy.log";
+std::string &MutableLogFilePath() {
+  static std::string path("logs/snowrevery.log");
+  return path;
+}
 bool g_console_enabled = false;
 bool g_sync_mode = false;
 spdlog::level::level_enum g_log_level = spdlog::level::info;
@@ -44,11 +47,11 @@ void Logger::Init(const std::string &log_file, size_t max_size, size_t max_files
   // If already initialized, flush and drop old logger
   if (g_logger) {
     g_logger->flush();
-    spdlog::drop("soeasy");
+    spdlog::drop("snowrevery");
     g_logger.reset();
   }
 
-  g_log_file_path = log_file;
+  MutableLogFilePath() = log_file;
   g_console_enabled = enable_console;
   g_log_level = level;
   EnsureLogDirectoryExists(log_file);
@@ -68,7 +71,7 @@ void Logger::Init(const std::string &log_file, size_t max_size, size_t max_files
     std::cerr << "[-] Failed to create rotating file sink for " << log_file << ": " << e.what() << "\n";
   }
 
-  g_logger = std::make_shared<spdlog::logger>("soeasy", sinks.begin(), sinks.end());
+  g_logger = std::make_shared<spdlog::logger>("snowrevery", sinks.begin(), sinks.end());
   g_logger->set_level(level);
   g_logger->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%^%l%$] [%t] %v");
   g_logger->flush_on(g_sync_mode ? spdlog::level::trace : spdlog::level::warn);
@@ -180,21 +183,22 @@ std::shared_ptr<spdlog::logger> Logger::Get() {
   std::lock_guard<std::mutex> lock(g_logger_mutex);
   if (!g_logger) {
     // Lazy default initialization
-    g_log_file_path = "logs/soeasy.log";
-    EnsureLogDirectoryExists(g_log_file_path);
+    MutableLogFilePath() = "logs/snowrevery.log";
+    EnsureLogDirectoryExists(MutableLogFilePath());
 
     std::vector<spdlog::sink_ptr> sinks;
     sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
 
     try {
-      sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(g_log_file_path, 10 * 1024 * 1024, 3));
+      sinks.push_back(
+          std::make_shared<spdlog::sinks::rotating_file_sink_mt>(MutableLogFilePath(), 10 * 1024 * 1024, 3));
     } catch (const std::exception &ex) {
       std::cerr << "[Logger] Failed to create rotating file sink: " << ex.what() << '\n';
     } catch (...) {
       std::cerr << "[Logger] Failed to create rotating file sink: unknown exception\n";
     }
 
-    g_logger = std::make_shared<spdlog::logger>("soeasy", sinks.begin(), sinks.end());
+    g_logger = std::make_shared<spdlog::logger>("snowrevery", sinks.begin(), sinks.end());
     g_logger->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%^%l%$] [%t] %v");
     g_logger->flush_on(spdlog::level::warn);
     spdlog::register_logger(g_logger);
@@ -204,8 +208,8 @@ std::shared_ptr<spdlog::logger> Logger::Get() {
 
 std::string Logger::GetLogFilePath() {
   std::lock_guard<std::mutex> lock(g_logger_mutex);
-  return g_log_file_path;
+  return MutableLogFilePath();
 }
 
 }  // namespace common
-}  // namespace soeasy
+}  // namespace snowrevery

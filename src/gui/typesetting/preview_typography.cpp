@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/typesetting/preview_typography.h"
@@ -13,7 +13,7 @@
 
 #include "common/logger.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 namespace typesetting {
 
@@ -28,15 +28,14 @@ QStringList CandidateResourceDirs(const QString &sub_dir) {
          << (app_dir + "/../resources/" + sub_dir)
          << (app_dir + "/../../resources/" + sub_dir);
   }
-#ifdef SOEASY_PROJECT_ROOT_DIR
-  dirs << (QString::fromUtf8(SOEASY_PROJECT_ROOT_DIR) + "/resources/" + sub_dir);
+#ifdef SNOWREVERY_PROJECT_ROOT_DIR
+  dirs << (QString::fromUtf8(SNOWREVERY_PROJECT_ROOT_DIR) + "/resources/" + sub_dir);
   if (sub_dir == "dict") {
-    dirs << (QString::fromUtf8(SOEASY_PROJECT_ROOT_DIR) + "/third_party/hyphen");
+    dirs << (QString::fromUtf8(SNOWREVERY_PROJECT_ROOT_DIR) + "/third_party/hyphen");
   }
 #endif
-  dirs << ("/opt/soeasy/" + sub_dir)
-       << ("/usr/share/soeasy/" + sub_dir)
-       << ("/usr/local/share/soeasy/" + sub_dir);
+  dirs << ("/opt/snowrevery/" + sub_dir) << ("/usr/share/snowrevery/" + sub_dir)
+       << ("/usr/local/share/snowrevery/" + sub_dir);
   return dirs;
 }
 
@@ -93,7 +92,7 @@ PreviewTypographyStore::PreviewTypographyStore() { Load(); }
 QString PreviewTypographyStore::ConfigFilePath() const {
   QString app_data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
   if (app_data.isEmpty()) {
-    app_data = QDir::homePath() + "/.soeasy";
+    app_data = QDir::homePath() + "/.snowrevery";
   }
   QDir().mkpath(app_data);
   return app_data + "/preview.ini";
@@ -237,4 +236,4 @@ const Hyphenator *PreviewTypographyStore::GetHyphenator(const QString &lang) con
 
 }  // namespace typesetting
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

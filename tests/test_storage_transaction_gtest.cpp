@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <gmock/gmock.h>
@@ -12,10 +12,10 @@
 #include "storage/storage_engine.h"
 #include "tests/test_helper.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace test {
 
-using namespace soeasy::storage;
+using namespace snowrevery::storage;
 using ::testing::NiceMock;
 using ::testing::Return;
 using ::testing::StrictMock;
@@ -26,10 +26,12 @@ using ::testing::StrictMock;
 class StorageTransactionTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    test_db_path_ = (std::filesystem::temp_directory_path() /
-                     ("soeasy_gtest_tx_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + ".db")).string();
-    key_ = "SoEasy_GTest_Key_2026!";
-    dict_dir_ = soeasy::test::FindDictDir();
+    test_db_path_ =
+        (std::filesystem::temp_directory_path() /
+         ("snowrevery_gtest_tx_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + ".db"))
+            .string();
+    key_ = "Snowrevery_GTest_Key_2026!";
+    dict_dir_ = snowrevery::test::FindDictDir();
 
     CleanUpFiles();
 
@@ -277,4 +279,4 @@ TEST(TransactionGuardMockTest, EnforcesRollbackOnExceptionPath) {
 }
 
 }  // namespace test
-}  // namespace soeasy
+}  // namespace snowrevery

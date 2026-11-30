@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <gtest/gtest.h>
@@ -13,7 +13,7 @@
 #include "storage/storage_engine.h"
 #include "tests/test_helper.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace test {
 
 using storage::DocumentIndexEntry;
@@ -23,11 +23,12 @@ class Fts5SyntaxTest : public ::testing::Test {
  protected:
   void SetUp() override {
     test_db_path_ = (std::filesystem::temp_directory_path() /
-                     ("soeasy_fts5_syntax_" + std::to_string(soeasy::test::GetProcessIdCompat()) + "_" +
+                     ("snowrevery_fts5_syntax_" + std::to_string(snowrevery::test::GetProcessIdCompat()) + "_" +
                       std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + "_" +
-                      std::to_string(reinterpret_cast<uintptr_t>(this)) + ".db")).string();
+                      std::to_string(reinterpret_cast<uintptr_t>(this)) + ".db"))
+                        .string();
     key_ = "Fts5_GTest_Secret_Key_2026!";
-    dict_dir_ = soeasy::test::FindDictDir();
+    dict_dir_ = snowrevery::test::FindDictDir();
 
     CleanUpFiles();
 
@@ -79,9 +80,8 @@ class Fts5SyntaxTest : public ::testing::Test {
          "基于 SQLite FTS5 的全文检索与分词优化技术方案，结合结巴中文分词引擎"},
         {9, "/docs/linux_kernel.c", "linux_kernel.c", "c",
          "Linux 操作系统内核调试：使用 GDB 与 eBPF 进行系统调用跟踪与性能剖析"},
-        {10, "/docs/soeasy_readme.md", "soeasy_readme.md", "md",
-         "SoEasy 本地极速桌面搜索工具：使用 Qt6、SQLite3MC 和 Zstandard 压缩存储"}
-    };
+        {10, "/docs/snowrevery_readme.md", "snowrevery_readme.md", "md",
+         "Snowrevery 本地极速桌面搜索工具：使用 Qt6、SQLite3MC 和 Zstandard 压缩存储"}};
 
     ASSERT_TRUE(engine_->BeginTransaction());
     for (const auto &d : docs) {
@@ -674,4 +674,4 @@ TEST_F(Fts5SyntaxTest, InvalidUtf8ChunkIsDiscardedWhileValidChunksAreIndexed) {
 }
 
 }  // namespace test
-}  // namespace soeasy
+}  // namespace snowrevery

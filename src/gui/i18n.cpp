@@ -1,6 +1,6 @@
 #include "gui/i18n.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 I18n &I18n::Instance() {
@@ -69,8 +69,8 @@ void I18n::InitDictionary() {
   // -----------------------------------------------------------
   zh_dict_ = {
       // Common & Window
-      {"app_title", "SoEasy | 让电脑没有难搜的文件"},
-      {"app_name", "SoEasy"},
+      {"app_title", "Snowrevery | 让电脑没有难搜的文件"},
+      {"app_name", "Snowrevery"},
       {"app_slogan", "让电脑没有难搜的文件"},
       {"minimize", "最小化"},
       {"maximize", "最大化 / 还原"},
@@ -79,9 +79,9 @@ void I18n::InitDictionary() {
       {"msg_tip", "提示"},
       {"save_apply", "保存并应用"},
       {"cancel", "取消"},
-      {"err_key_title", "SoEasy - 密钥错误"},
+      {"err_key_title", "Snowrevery - 密钥错误"},
       {"err_key_msg", "获取本机数据库加密密钥失败:\n%1\n请检查设备权限或环境。"},
-      {"err_startup_title", "SoEasy - 启动错误"},
+      {"err_startup_title", "Snowrevery - 启动错误"},
       {"err_db_open_msg", "无法打开加密索引数据库:\n%1\n请检查权限或磁盘空间。"},
       {"err_pipeline_init_msg", "初始化索引流水线与文件监视引擎失败。"},
 
@@ -127,7 +127,7 @@ void I18n::InitDictionary() {
       {"btn_next", "▼ 下一个"},
       {"match_count", "匹配: %1 / %2"},
       {"no_content_extracted", "无正文提取内容或尚未建立正文索引"},
-      {"guide_title", "SoEasy 桌面搜索引擎"},
+      {"guide_title", "Snowrevery 桌面搜索引擎"},
       {"guide_subtitle", "让电脑没有难搜的文件 · 快捷操作速查"},
       {"guide_kbd_title", "⌨️ 常用快捷键"},
       {"guide_tips_title", "<span style=\"color:#D97706;\">★</span> 高效搜索技巧"},
@@ -248,7 +248,7 @@ void I18n::InitDictionary() {
       {"tray_show", "显示主界面"},
       {"tray_settings", "系统设置..."},
       {"tray_quit", "退出程序"},
-      {"tray_tip_msg", "SoEasy 已最小化到托盘，后台持续保持文件监控与索引。"},
+      {"tray_tip_msg", "Snowrevery 已最小化到托盘，后台持续保持文件监控与索引。"},
 
       // Settings Dialog
       {"settings_title", "系统设置"},
@@ -513,8 +513,8 @@ void I18n::InitDictionary() {
   // -----------------------------------------------------------
   en_dict_ = {
       // Common & Window
-      {"app_title", "SoEasy | Make Every File Searchable"},
-      {"app_name", "SoEasy"},
+      {"app_title", "Snowrevery | Make Every File Searchable"},
+      {"app_name", "Snowrevery"},
       {"app_slogan", "Make Every File Searchable"},
       {"minimize", "Minimize"},
       {"maximize", "Maximize / Restore"},
@@ -523,10 +523,10 @@ void I18n::InitDictionary() {
       {"msg_tip", "Notice"},
       {"save_apply", "Save && Apply"},
       {"cancel", "Cancel"},
-      {"err_key_title", "SoEasy - Key Error"},
+      {"err_key_title", "Snowrevery - Key Error"},
       {"err_key_msg",
        "Failed to retrieve local database encryption key:\n%1\nPlease check device permissions or environment."},
-      {"err_startup_title", "SoEasy - Startup Error"},
+      {"err_startup_title", "Snowrevery - Startup Error"},
       {"err_db_open_msg", "Failed to open encrypted index database:\n%1\nPlease check permissions or disk space."},
       {"err_pipeline_init_msg", "Failed to initialize index pipeline and file watching engine."},
 
@@ -572,7 +572,7 @@ void I18n::InitDictionary() {
       {"btn_next", "▼ Next"},
       {"match_count", "Match: %1 / %2"},
       {"no_content_extracted", "No text extracted or document not yet indexed"},
-      {"guide_title", "SoEasy Desktop Search"},
+      {"guide_title", "Snowrevery Desktop Search"},
       {"guide_subtitle", "Fast, local & secure desktop search · Quick Reference"},
       {"guide_kbd_title", "⌨️ Keyboard Shortcuts"},
       {"guide_tips_title", "<span style=\"color:#D97706;\">★</span> Search Tips"},
@@ -694,8 +694,8 @@ void I18n::InitDictionary() {
       // Tray Icon
       {"tray_show", "Show MainWindow"},
       {"tray_settings", "System Settings..."},
-      {"tray_quit", "Quit SoEasy"},
-      {"tray_tip_msg", "SoEasy is minimized to system tray and watching files in background."},
+      {"tray_quit", "Quit Snowrevery"},
+      {"tray_tip_msg", "Snowrevery is minimized to system tray and watching files in background."},
 
       // Settings Dialog
       {"settings_title", "System Settings"},
@@ -1072,4 +1072,4 @@ void I18n::InitDictionary() {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

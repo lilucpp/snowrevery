@@ -8,7 +8,7 @@
 
 #include "gui/gui_utils.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 HoverPreviewPopup::HoverPreviewPopup(QWidget *parent) : QWidget(parent, Qt::ToolTip | Qt::FramelessWindowHint) {
@@ -115,4 +115,4 @@ void HoverPreviewPopup::HidePopup() {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 SoEasy Team. All rights reserved.
+# Copyright 2026 Snowrevery Team. All rights reserved.
 # Automated PE dependency resolver for MinGW Win64 cross-compiled builds.
 
 import argparse
@@ -132,7 +132,7 @@ def main():
         sys.exit(1)
 
     print("========================================================")
-    print("   SoEasy PE Dependency Collector (MinGW Win64)")
+    print("   Snowrevery PE Dependency Collector (MinGW Win64)")
     print(f"   Target directory: {target_dir}")
     print(f"   Search paths: {search_dirs}")
     print("========================================================")

@@ -1,9 +1,9 @@
-#ifndef SOEASY_SRC_WORKER_WORKER_LOOP_H_
-#define SOEASY_SRC_WORKER_WORKER_LOOP_H_
+#ifndef SNOWREVERY_SRC_WORKER_WORKER_LOOP_H_
+#define SNOWREVERY_SRC_WORKER_WORKER_LOOP_H_
 
 #include <string>
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 
 class ParserRegistry;
@@ -18,6 +18,6 @@ class ParserRegistry;
 int RunWorkerLoop(const std::string &rpc_addr, ParserRegistry *custom_registry = nullptr);
 
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_WORKER_WORKER_LOOP_H_
+#endif  // SNOWREVERY_SRC_WORKER_WORKER_LOOP_H_

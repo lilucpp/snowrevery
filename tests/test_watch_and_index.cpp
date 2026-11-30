@@ -26,14 +26,14 @@ void WriteFile(const std::string &path, const std::string &content) {
 
 int main(int argc, char *argv[]) {
   std::cout << "========================================================\n";
-  std::cout << "   SoEasy 文件变动监控与实时增量引擎独立实证 Demo (Phase 3)\n";
+  std::cout << "   Snowrevery 文件变动监控与实时增量引擎独立实证 Demo (Phase 3)\n";
   std::cout << "   efsw 跨平台监控 + 去抖动流水线 + 内存文件名秒搜 + 范围限定\n";
   std::cout << "========================================================\n\n";
 
-  const std::string test_dir = soeasy::test::GetTestTempPath("soeasy_watch_test").string();
-  const std::string test_db = soeasy::test::GetTestTempPath("soeasy_phase3_test.db").string();
-  const std::string passphrase = "SoEasy_Phase3_Passphrase_2026!";
-  const std::string dict_dir = soeasy::test::FindDictDir();
+  const std::string test_dir = snowrevery::test::GetTestTempPath("snowrevery_watch_test").string();
+  const std::string test_db = snowrevery::test::GetTestTempPath("snowrevery_phase3_test.db").string();
+  const std::string passphrase = "Snowrevery_Phase3_Passphrase_2026!";
+  const std::string dict_dir = snowrevery::test::FindDictDir();
 
   // Clean up any leftovers
   std::error_code init_ec;
@@ -49,7 +49,7 @@ int main(int argc, char *argv[]) {
 
   // 1. Initialize StorageEngine
   std::cout << "[Step 1] 初始化存储底座与加密数据库...\n";
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
   if (!storage->Open(test_db, passphrase, dict_dir)) {
     std::cerr << "[-] 存储底座打开失败: " << storage->GetLastError() << "\n";
     return 1;
@@ -58,8 +58,8 @@ int main(int argc, char *argv[]) {
 
   // 2. Initialize WorkerGuard
   std::cout << "[Step 2] 初始化 Worker 解析沙箱进程池...\n";
-  const std::string worker_bin = soeasy::test::FindWorkerBin();
-  auto worker_guard = std::make_shared<soeasy::service::WorkerGuard>();
+  const std::string worker_bin = snowrevery::test::FindWorkerBin();
+  auto worker_guard = std::make_shared<snowrevery::service::WorkerGuard>();
   if (!worker_guard->Init(worker_bin, 2, 8000)) {
     std::cerr << "[-] WorkerGuard 初始化失败!\n";
     return 1;
@@ -68,10 +68,10 @@ int main(int argc, char *argv[]) {
 
   // 3. Initialize IndexConfig and IndexPipeline
   std::cout << "[Step 3] 初始化索引配置与增量流水线...\n";
-  auto config = std::make_shared<soeasy::service::IndexConfig>();
+  auto config = std::make_shared<snowrevery::service::IndexConfig>();
   config->set_debounce_ms(150);  // 150ms debounce for rapid test response
 
-  auto pipeline = std::make_shared<soeasy::service::IndexPipeline>(config, worker_guard, storage);
+  auto pipeline = std::make_shared<snowrevery::service::IndexPipeline>(config, worker_guard, storage);
   if (!pipeline->Init()) {
     std::cerr << "[-] 流水线初始化失败!\n";
     return 1;
@@ -85,7 +85,7 @@ int main(int argc, char *argv[]) {
   std::string f3 = test_dir + "/network_main.cpp";
 
   WriteFile(f1, "2026年度企业营收与财务报表审计报告，各项支出核算准确无误。");
-  WriteFile(f2, "SoEasy 桌面搜索引擎采用 Cap'n Proto RPC 混合零拷贝架构设计。");
+  WriteFile(f2, "Snowrevery 桌面搜索引擎采用 Cap'n Proto RPC 混合零拷贝架构设计。");
   WriteFile(f3, "#include <iostream>\nint main() { return 0; }");
 
   auto t_scan0 = std::chrono::high_resolution_clock::now();
@@ -128,7 +128,7 @@ int main(int argc, char *argv[]) {
   WriteFile(f_new, "高新技术企业核心技术转让保密合同协议书，发文字号国发2026号。");
 
   // Wait for debounce and worker processing (with polling for reliable test convergence)
-  std::vector<soeasy::service::SearchResultItem> hits_new;
+  std::vector<snowrevery::service::SearchResultItem> hits_new;
   for (int retry = 0; retry < 40; ++retry) {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     hits_new = pipeline->SearchFulltext("技术转让", 10, 0);
@@ -148,8 +148,8 @@ int main(int argc, char *argv[]) {
 
   // 7. Test Dynamic File Modification
   std::cout << "[Step 7] 验证动态文件修改与正文更新...\n";
-  WriteFile(f2, "SoEasy 桌面搜索引擎全新升级：集成 efsw 实时变动监控与事件去抖动引擎。");
-  std::vector<soeasy::service::SearchResultItem> hits_mod;
+  WriteFile(f2, "Snowrevery 桌面搜索引擎全新升级：集成 efsw 实时变动监控与事件去抖动引擎。");
+  std::vector<snowrevery::service::SearchResultItem> hits_mod;
   for (int retry = 0; retry < 40; ++retry) {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     hits_mod = pipeline->SearchFulltext("去抖动", 10, 0);
@@ -168,8 +168,8 @@ int main(int argc, char *argv[]) {
   // 8. Test Dynamic File Deletion
   std::cout << "[Step 8] 验证文件删除后索引自动注销与清理...\n";
   std::remove(f1.c_str());
-  std::vector<soeasy::service::SearchResultItem> hits_del;
-  std::vector<soeasy::service::NameMatchResult> name_del;
+  std::vector<snowrevery::service::SearchResultItem> hits_del;
+  std::vector<snowrevery::service::NameMatchResult> name_del;
   for (int retry = 0; retry < 40; ++retry) {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     hits_del = pipeline->SearchFulltext("财务报表", 10, 0);
@@ -248,7 +248,7 @@ int main(int argc, char *argv[]) {
   WriteFile(f_personal, "私人生活备忘录：关于周末家庭聚餐规划。");
 
   // Search constrained to work directory with retry loop for reliable test convergence
-  std::vector<soeasy::service::SearchResultItem> scoped_hits;
+  std::vector<snowrevery::service::SearchResultItem> scoped_hits;
   for (int retry = 0; retry < 50; ++retry) {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     pipeline->FlushWriteQueue();
@@ -273,7 +273,7 @@ int main(int argc, char *argv[]) {
   {
     std::string big_content;
     big_content.reserve(kSpillDocBytes);
-    big_content += "SoEasyPipelineSpillSuperBigDocument2026: 深度架构优化验证正文。";
+    big_content += "SnowreveryPipelineSpillSuperBigDocument2026: 深度架构优化验证正文。";
     while (big_content.size() + 64 <= kSpillDocBytes) {
       big_content += " 性能调优多进程沙箱共享内存溢出与双写检索验证数据测试。";
     }
@@ -281,10 +281,10 @@ int main(int argc, char *argv[]) {
   }
 
   // Wait for efsw debounce and worker parse & spill pipeline with retry loop
-  std::vector<soeasy::service::SearchResultItem> spill_hits;
+  std::vector<snowrevery::service::SearchResultItem> spill_hits;
   for (int retry = 0; retry < 50; ++retry) {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    spill_hits = pipeline->SearchFulltext("SoEasyPipelineSpillSuperBigDocument2026", 10, 0);
+    spill_hits = pipeline->SearchFulltext("SnowreveryPipelineSpillSuperBigDocument2026", 10, 0);
     if (!spill_hits.empty()) break;
   }
   assert(!spill_hits.empty());
@@ -298,7 +298,7 @@ int main(int argc, char *argv[]) {
   // 11. In-memory Filename Search Benchmark (10,000 files)
   std::cout << "[Step 11] 测试千万量级内存文件名秒搜基准性能 (10,000 文件规模)...\n";
   for (int i = 0; i < 10000; ++i) {
-    soeasy::service::NameRecord nr;
+    snowrevery::service::NameRecord nr;
     nr.doc_id = 100000 + i;
     nr.file_name = "document_auto_gen_" + std::to_string(i) + ".docx";
     nr.file_path = "/home/data/docs/" + nr.file_name;

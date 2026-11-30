@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_STORAGE_MMAP_FILE_H_
-#define SOEASY_SRC_STORAGE_MMAP_FILE_H_
+#ifndef SNOWREVERY_SRC_STORAGE_MMAP_FILE_H_
+#define SNOWREVERY_SRC_STORAGE_MMAP_FILE_H_
 
 #include <cstddef>
 #include <string>
@@ -13,7 +13,7 @@
 #include <unistd.h>
 #endif
 
-namespace soeasy {
+namespace snowrevery {
 namespace storage {
 
 class MmapFile {
@@ -166,6 +166,6 @@ class MmapFile {
 };
 
 }  // namespace storage
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_STORAGE_MMAP_FILE_H_
+#endif  // SNOWREVERY_SRC_STORAGE_MMAP_FILE_H_

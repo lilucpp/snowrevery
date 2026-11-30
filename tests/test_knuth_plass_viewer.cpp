@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <QApplication>
@@ -27,8 +27,8 @@
 
 namespace {
 
-using namespace soeasy::gui;
-using namespace soeasy::gui::typesetting;
+using namespace snowrevery::gui;
+using namespace snowrevery::gui::typesetting;
 
 int g_failures = 0;
 
@@ -95,7 +95,7 @@ void TestCodeVsProseRoutingAndToggle() {
 
   // Prose files (.txt, Office, PDF, RTF) -> KP active by default
   const QString sample_prose =
-      "SoEasy 全文检索引擎支持 Knuth-Plass 段落断行精排。\n\n"
+      "Snowrevery 全文检索引擎支持 Knuth-Plass 段落断行精排。\n\n"
       "第二段包含 English typography 与中文标点：“引号、顿号、句号。”";
   viewer.LoadContent(sample_prose, {"Knuth-Plass", "精排"}, "/tmp/report.txt");
   QApplication::processEvents();

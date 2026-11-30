@@ -1,12 +1,12 @@
-#ifndef SOEASY_SRC_GUI_I18N_H_
-#define SOEASY_SRC_GUI_I18N_H_
+#ifndef SNOWREVERY_SRC_GUI_I18N_H_
+#define SNOWREVERY_SRC_GUI_I18N_H_
 
 #include <QString>
 #include <atomic>
 #include <string>
 #include <unordered_map>
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 enum class Language {
@@ -45,6 +45,6 @@ inline QString Tr(const char *key) {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_GUI_I18N_H_
+#endif  // SNOWREVERY_SRC_GUI_I18N_H_

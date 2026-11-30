@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "worker/ocr/image_filter.h"
@@ -13,7 +13,7 @@
 
 #include "common/encoding_utils.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 namespace ocr {
 
@@ -246,8 +246,8 @@ ImageDimension ImageFilter::ProbeBufferDimensions(const uint8_t *buf, size_t byt
     // VP8L (lossless)
     if (buf[12] == 'V' && buf[13] == 'P' && buf[14] == '8' && buf[15] == 'L' && bytes >= 25) {
       uint32_t b0 = buf[21], b1 = buf[22], b2 = buf[23], b3 = buf[24];
-      dim.width = 1 + (((b1 & 0x3F) << 8) | b0);
-      dim.height = 1 + (((b3 & 0x0F) << 10) | (b2 << 2) | ((b1 & 0xC0) >> 6));
+      dim.width = static_cast<int>(1U + (((b1 & 0x3FU) << 8U) | b0));
+      dim.height = static_cast<int>(1U + (((b3 & 0x0FU) << 10U) | (b2 << 2U) | ((b1 & 0xC0U) >> 6U)));
       dim.valid = (dim.width > 0 && dim.height > 0);
       return dim;
     }
@@ -301,7 +301,7 @@ ImageDimension ImageFilter::ProbeHeaderDimensions(const std::string &file_path) 
   if (!f.is_open()) return dim;
 
   std::vector<uint8_t> buf(65536);
-  f.read(reinterpret_cast<char *>(buf.data()), buf.size());
+  f.read(reinterpret_cast<char *>(buf.data()), static_cast<std::streamsize>(buf.size()));
   size_t bytes = static_cast<size_t>(f.gcount());
   if (bytes < 10) return dim;
 
@@ -310,4 +310,4 @@ ImageDimension ImageFilter::ProbeHeaderDimensions(const std::string &file_path) 
 
 }  // namespace ocr
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery

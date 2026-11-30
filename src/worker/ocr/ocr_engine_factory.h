@@ -1,15 +1,15 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_WORKER_OCR_OCR_ENGINE_FACTORY_H_
-#define SOEASY_SRC_WORKER_OCR_OCR_ENGINE_FACTORY_H_
+#ifndef SNOWREVERY_SRC_WORKER_OCR_OCR_ENGINE_FACTORY_H_
+#define SNOWREVERY_SRC_WORKER_OCR_OCR_ENGINE_FACTORY_H_
 
 #include <memory>
 #include <string>
 
 #include "worker/ocr/i_ocr_engine.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 namespace ocr {
 
@@ -30,6 +30,6 @@ class OcrEngineFactory {
 
 }  // namespace ocr
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_WORKER_OCR_OCR_ENGINE_FACTORY_H_
+#endif  // SNOWREVERY_SRC_WORKER_OCR_OCR_ENGINE_FACTORY_H_

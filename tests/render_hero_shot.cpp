@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <QApplication>
@@ -28,11 +28,11 @@ int main(int argc, char *argv[]) {
 
   QApplication app(argc, argv);
 
-  soeasy::gui::MainWindow main_win(nullptr);
+  snowrevery::gui::MainWindow main_win(nullptr);
   main_win.resize(1190, 670);
 
   // 1. Set Mock Search Query
-  auto *search_bar = main_win.findChild<soeasy::gui::SearchBar *>();
+  auto *search_bar = main_win.findChild<snowrevery::gui::SearchBar *>();
   if (search_bar) {
     search_bar->SetQuery("财务审计");
   }
@@ -44,13 +44,13 @@ int main(int argc, char *argv[]) {
   }
 
   // 3. Populate ResultView with 4 representative items
-  auto *result_view = main_win.findChild<soeasy::gui::ResultView *>();
+  auto *result_view = main_win.findChild<snowrevery::gui::ResultView *>();
   if (result_view) {
-    std::vector<soeasy::gui::DisplayResultItem> items;
+    std::vector<snowrevery::gui::DisplayResultItem> items;
 
     // Item 1: Excel Audit Report (Selected)
     {
-      soeasy::gui::DisplayResultItem it;
+      snowrevery::gui::DisplayResultItem it;
       it.doc_id = 101;
       it.file_name = "2026年度第一季度财务审计报告.xlsx";
       it.file_path = "D:\\Workspaces\\Finance\\2026\\2026年度第一季度财务审计报告.xlsx";
@@ -63,7 +63,7 @@ int main(int argc, char *argv[]) {
 
     // Item 2: Word Spec
     {
-      soeasy::gui::DisplayResultItem it;
+      snowrevery::gui::DisplayResultItem it;
       it.doc_id = 102;
       it.file_name = "企业级数据密态存储与合规设计说明.docx";
       it.file_path = "D:\\Workspaces\\Security\\Specs\\企业级数据密态存储与合规设计说明.docx";
@@ -76,7 +76,7 @@ int main(int argc, char *argv[]) {
 
     // Item 3: PDF Invoices
     {
-      soeasy::gui::DisplayResultItem it;
+      snowrevery::gui::DisplayResultItem it;
       it.doc_id = 103;
       it.file_name = "研发采购报销凭证与发票扫描件.pdf";
       it.file_path = "D:\\Workspaces\\Invoices\\2026\\研发采购报销凭证与发票扫描件.pdf";
@@ -89,7 +89,7 @@ int main(int argc, char *argv[]) {
 
     // Item 4: Markdown Architecture
     {
-      soeasy::gui::DisplayResultItem it;
+      snowrevery::gui::DisplayResultItem it;
       it.doc_id = 104;
       it.file_name = "核心服务架构设计与IPC通信协议.md";
       it.file_path = "D:\\Workspaces\\Architecture\\Docs\\核心服务架构设计与IPC通信协议.md";
@@ -103,7 +103,7 @@ int main(int argc, char *argv[]) {
     result_view->SetResults(items);
 
     // Explicitly configure clean column widths to eliminate any truncation
-    using STCol = soeasy::gui::SearchTableModel;
+    using STCol = snowrevery::gui::SearchTableModel;
     auto *hdr = result_view->horizontalHeader();
     hdr->setSectionResizeMode(STCol::kColIndex, QHeaderView::Fixed);
     result_view->setColumnWidth(STCol::kColIndex, 56);
@@ -123,7 +123,7 @@ int main(int argc, char *argv[]) {
   }
 
   // 4. Populate PreviewPanel
-  auto *preview_panel = main_win.findChild<soeasy::gui::PreviewPanel *>();
+  auto *preview_panel = main_win.findChild<snowrevery::gui::PreviewPanel *>();
   if (preview_panel) {
     // Specifically target the header labels inside header card
     auto labels = preview_panel->findChildren<QLabel *>();
@@ -139,7 +139,7 @@ int main(int argc, char *argv[]) {
     for (auto *lbl : labels) {
       if (lbl->pixmap(Qt::ReturnByValue).isNull() && lbl->styleSheet().contains("border: none;") &&
           lbl->text().isEmpty()) {
-        lbl->setPixmap(soeasy::gui::IconProvider::GetFileIcon("xlsx").pixmap(24, 24));
+        lbl->setPixmap(snowrevery::gui::IconProvider::GetFileIcon("xlsx").pixmap(24, 24));
       }
     }
 
@@ -166,7 +166,7 @@ int main(int argc, char *argv[]) {
         "经全面财务审计与数据交叉复核，本季度财务报告客观、公允地反映了各项资产配置、\n"
         "工程研发投入及核心知识产权投资现况。内控机制健全，各项合规指标运行优良。\n\n"
         "--------------------------------------------------\n"
-        "审计单位：SoEasy 联合财务审计复核组\n"
+        "审计单位：Snowrevery 联合财务审计复核组\n"
         "审计完成日期：2026年10月31日";
 
     if (preview_panel->viewer()) {
@@ -189,7 +189,7 @@ int main(int argc, char *argv[]) {
 
   // Grab pristine window rendering
   QPixmap pix = main_win.grab();
-  QString out_path = "/tmp/soeasy_real_window_raw.png";
+  QString out_path = "/tmp/snowrevery_real_window_raw.png";
   if (argc > 1) {
     out_path = argv[1];
   }

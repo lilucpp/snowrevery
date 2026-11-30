@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <cassert>
@@ -16,31 +16,32 @@
 
 int main() {
   std::cout << "========================================================\n";
-  std::cout << "   SoEasy SearchCoordinator CQRS Query-Side Unit Test\n";
+  std::cout << "   Snowrevery SearchCoordinator CQRS Query-Side Unit Test\n";
   std::cout << "========================================================\n\n";
 
-  const std::string db_path = soeasy::test::GetTestTempPath("soeasy_test_search_coordinator.db").string();
+  const std::string db_path = snowrevery::test::GetTestTempPath("snowrevery_test_search_coordinator.db").string();
   const std::string key = "Coordinator_Secret_2026!";
-  const std::string dict_dir = soeasy::test::FindDictDir();
+  const std::string dict_dir = snowrevery::test::FindDictDir();
 
   std::remove(db_path.c_str());
   std::remove((db_path + "-wal").c_str());
   std::remove((db_path + "-shm").c_str());
 
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
   if (!storage->Open(db_path, key, dict_dir)) {
     std::cerr << "[-] Failed to open StorageEngine: " << storage->GetLastError() << "\n";
     return 1;
   }
 
-  auto name_index = std::make_shared<soeasy::service::NameIndex>();
+  auto name_index = std::make_shared<snowrevery::service::NameIndex>();
 
   // 1. Seed NameIndex with sample files
-  soeasy::service::NameRecord r1{101,       "机器学习实战指南.pdf", "/data/docs/机器学习实战指南.pdf", ".pdf", 2048,
-                                 1600000001};
-  soeasy::service::NameRecord r2{102,       "人工智能系统架构.docx", "/data/docs/人工智能系统架构.docx", ".docx", 4096,
-                                 1600000002};
-  soeasy::service::NameRecord r3{103, "数据库索引优化.txt", "/data/docs/数据库索引优化.txt", ".txt", 1024, 1600000003};
+  snowrevery::service::NameRecord r1{101,       "机器学习实战指南.pdf", "/data/docs/机器学习实战指南.pdf", ".pdf", 2048,
+                                     1600000001};
+  snowrevery::service::NameRecord r2{
+      102, "人工智能系统架构.docx", "/data/docs/人工智能系统架构.docx", ".docx", 4096, 1600000002};
+  snowrevery::service::NameRecord r3{103,       "数据库索引优化.txt", "/data/docs/数据库索引优化.txt", ".txt", 1024,
+                                     1600000003};
   name_index->Upsert(r1);
   name_index->Upsert(r2);
   name_index->Upsert(r3);
@@ -53,7 +54,7 @@ int main() {
   storage->IndexDocument(103, r3.file_path, r3.file_name, r3.ext, r3.file_size, r3.mtime, 1,
                          "深入浅出分析 SQLite B-Tree 与 WAL 机制在大规模向量检索中的应用。");
 
-  soeasy::service::SearchCoordinator coordinator(name_index, storage);
+  snowrevery::service::SearchCoordinator coordinator(name_index, storage);
 
   // -------------------------------------------------------------
   // Test 1: Filename Fast Substring & Prefix Search

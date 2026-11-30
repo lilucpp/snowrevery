@@ -21,7 +21,7 @@
 #include "storage/storage_engine.h"
 #include "tests/test_helper.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 namespace {
 
@@ -77,7 +77,7 @@ class IndexStateMachineTest : public ::testing::Test {
     const auto stamp = std::to_string(
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
             .count());
-    root_ = soeasy::test::GetTestTempPath("soeasy_sm_test_" + stamp);
+    root_ = snowrevery::test::GetTestTempPath("snowrevery_sm_test_" + stamp);
     dir_a_ = root_ / "dir_a";
     dir_b_ = root_ / "dir_b";
     outside_dir_ = root_ / "outside";
@@ -109,10 +109,10 @@ class IndexStateMachineTest : public ::testing::Test {
 
   void InitPipeline(uint32_t debounce_ms = 60) {
     storage_ = std::make_shared<storage::StorageEngine>();
-    ASSERT_TRUE(storage_->Open(db_path_.string(), "SoEasy_SM_Test_Passphrase!", soeasy::test::FindDictDir()));
+    ASSERT_TRUE(storage_->Open(db_path_.string(), "Snowrevery_SM_Test_Passphrase!", snowrevery::test::FindDictDir()));
 
     worker_guard_ = std::make_shared<WorkerGuard>();
-    ASSERT_TRUE(worker_guard_->Init(soeasy::test::FindWorkerBin(), 2, 5000));
+    ASSERT_TRUE(worker_guard_->Init(snowrevery::test::FindWorkerBin(), 2, 5000));
 
     config_ = std::make_shared<IndexConfig>();
     config_->set_debounce_ms(debounce_ms);
@@ -814,4 +814,4 @@ TEST_F(IndexStateMachineTest, WpsPresetExtensionsDefaultEnabled) {
 
 }  // namespace
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

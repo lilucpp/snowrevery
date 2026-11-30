@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "service/search_coordinator.h"
@@ -9,7 +9,7 @@
 #include "common/logger.h"
 #include "common/snippet_highlighter.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 namespace {
@@ -326,4 +326,4 @@ std::vector<common::ParseIssueRecord> SearchCoordinator::DoGetParseIssues(
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

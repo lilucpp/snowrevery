@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <gtest/gtest.h>
@@ -25,7 +25,7 @@ class MachineKeyProviderTest : public ::testing::Test {
   void SetUp() override {
     const auto *info = ::testing::UnitTest::GetInstance()->current_test_info();
     std::string test_name = info ? info->name() : "default";
-    test_dir_ = fs::temp_directory_path() / ("soeasy_key_test_" + std::to_string(getpid()) + "_" + test_name);
+    test_dir_ = fs::temp_directory_path() / ("snowrevery_key_test_" + std::to_string(getpid()) + "_" + test_name);
     std::error_code ec;
     fs::remove_all(test_dir_, ec);
     fs::create_directories(test_dir_, ec);
@@ -44,8 +44,8 @@ class MachineKeyProviderTest : public ::testing::Test {
 // 1. Machine ID Stability: Must be non-empty, >= 32 chars, and 100% stable
 TEST_F(MachineKeyProviderTest, MachineIdStabilityAndNonEmpty) {
   // Act
-  std::string id1 = soeasy::common::MachineKeyProvider::GetMachineLifecycleId();
-  std::string id2 = soeasy::common::MachineKeyProvider::GetMachineLifecycleId();
+  std::string id1 = snowrevery::common::MachineKeyProvider::GetMachineLifecycleId();
+  std::string id2 = snowrevery::common::MachineKeyProvider::GetMachineLifecycleId();
 
   // Assert
   EXPECT_FALSE(id1.empty());
@@ -57,11 +57,11 @@ TEST_F(MachineKeyProviderTest, MachineIdStabilityAndNonEmpty) {
 TEST_F(MachineKeyProviderTest, FirstTimeKeyGenerationAndPermissions) {
   // Arrange
   std::string app_data = test_dir_.string();
-  fs::path key_path = test_dir_ / soeasy::common::MachineKeyProvider::kKeyFileName;
+  fs::path key_path = test_dir_ / snowrevery::common::MachineKeyProvider::kKeyFileName;
   EXPECT_FALSE(fs::exists(key_path));
 
   // Act
-  auto result = soeasy::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data);
+  auto result = snowrevery::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data);
 
   // Assert
   EXPECT_TRUE(result.success);
@@ -84,12 +84,12 @@ TEST_F(MachineKeyProviderTest, SubsequentKeyRetrievalIdempotency) {
   std::string app_data = test_dir_.string();
 
   // Act: First call creates the key
-  auto res1 = soeasy::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data);
+  auto res1 = snowrevery::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data);
   ASSERT_TRUE(res1.success);
   ASSERT_TRUE(res1.is_newly_generated);
 
   // Act: Second call reads existing sealed key
-  auto res2 = soeasy::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data);
+  auto res2 = snowrevery::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data);
 
   // Assert
   EXPECT_TRUE(res2.success);
@@ -100,23 +100,23 @@ TEST_F(MachineKeyProviderTest, SubsequentKeyRetrievalIdempotency) {
 // 4. Foreign Machine Defense: Unsealing with mismatched machine_id must fail
 TEST_F(MachineKeyProviderTest, ForeignMachineDefenseRejectsMismatchedId) {
   // Arrange
-  std::string real_machine_id = soeasy::common::MachineKeyProvider::GetMachineLifecycleId();
+  std::string real_machine_id = snowrevery::common::MachineKeyProvider::GetMachineLifecycleId();
   std::string foreign_machine_id = "0123456789abcdef0123456789abcdef";
   ASSERT_NE(real_machine_id, foreign_machine_id);
 
-  std::string raw_dek = "soeasy_dek_super_secret_test_key_12345678";
-  std::string sealed_envelope = soeasy::common::MachineKeyProvider::SealKey(raw_dek, real_machine_id);
+  std::string raw_dek = "snowrevery_dek_super_secret_test_key_12345678";
+  std::string sealed_envelope = snowrevery::common::MachineKeyProvider::SealKey(raw_dek, real_machine_id);
 
   // Act: Unseal on the genuine machine
   std::string recovered_dek;
-  bool genuine_ok = soeasy::common::MachineKeyProvider::UnsealKey(sealed_envelope, real_machine_id, &recovered_dek);
+  bool genuine_ok = snowrevery::common::MachineKeyProvider::UnsealKey(sealed_envelope, real_machine_id, &recovered_dek);
   EXPECT_TRUE(genuine_ok);
   EXPECT_EQ(recovered_dek, raw_dek);
 
   // Act: Attempt to unseal with foreign machine ID
   std::string foreign_recovered_dek;
   bool foreign_ok =
-      soeasy::common::MachineKeyProvider::UnsealKey(sealed_envelope, foreign_machine_id, &foreign_recovered_dek);
+      snowrevery::common::MachineKeyProvider::UnsealKey(sealed_envelope, foreign_machine_id, &foreign_recovered_dek);
 
   // Assert: Foreign unseal MUST fail and MUST NOT leak any DEK
   EXPECT_FALSE(foreign_ok);
@@ -126,19 +126,19 @@ TEST_F(MachineKeyProviderTest, ForeignMachineDefenseRejectsMismatchedId) {
 // 5. StorageEngine Integration with Machine Key
 TEST_F(MachineKeyProviderTest, StorageEngineIntegrationWithMachineKey) {
   // Arrange
-  auto key_result = soeasy::common::MachineKeyProvider::GetOrCreateDatabaseKey(test_dir_.string());
+  auto key_result = snowrevery::common::MachineKeyProvider::GetOrCreateDatabaseKey(test_dir_.string());
   ASSERT_TRUE(key_result.success);
   std::string machine_key = key_result.encryption_key;
   std::string db_path = (test_dir_ / "test_machine_bound.db").string();
 
   // Act: Open database and index document
-  soeasy::storage::StorageEngine engine;
+  snowrevery::storage::StorageEngine engine;
   ASSERT_TRUE(engine.Open(db_path, machine_key, dict_dir_));
   EXPECT_TRUE(engine.IndexDocument(1, "/home/user/doc.txt", "doc.txt", "txt", 100, 1000, 1, "保密测试内容"));
   engine.Close();
 
   // Assert: Reopen with machine key succeeds and can read document
-  soeasy::storage::StorageEngine reopen_engine;
+  snowrevery::storage::StorageEngine reopen_engine;
   ASSERT_TRUE(reopen_engine.Open(db_path, machine_key, dict_dir_));
   std::string content;
   EXPECT_TRUE(reopen_engine.GetDocumentContent(1, &content));
@@ -146,7 +146,7 @@ TEST_F(MachineKeyProviderTest, StorageEngineIntegrationWithMachineKey) {
   reopen_engine.Close();
 
   // Assert: Opening with wrong key fails
-  soeasy::storage::StorageEngine wrong_key_engine;
+  snowrevery::storage::StorageEngine wrong_key_engine;
   EXPECT_FALSE(wrong_key_engine.Open(db_path, "WRONG_ATTACKER_KEY", dict_dir_));
 }
 
@@ -154,11 +154,11 @@ TEST_F(MachineKeyProviderTest, StorageEngineIntegrationWithMachineKey) {
 TEST_F(MachineKeyProviderTest, LegacyMigrationRekeyRoundtrip) {
   // Arrange
   std::string db_path = (test_dir_ / "legacy_migration.db").string();
-  const std::string legacy_key = soeasy::common::MachineKeyProvider::kDefaultLegacyKey;
+  const std::string legacy_key = snowrevery::common::MachineKeyProvider::kDefaultLegacyKey;
 
   // 1. Create legacy database with hardcoded key
   {
-    soeasy::storage::StorageEngine legacy_engine;
+    snowrevery::storage::StorageEngine legacy_engine;
     ASSERT_TRUE(legacy_engine.Open(db_path, legacy_key, dict_dir_));
     EXPECT_TRUE(
         legacy_engine.IndexDocument(42, "/data/report.docx", "report.docx", "docx", 500, 2000, 2, "重要财务数据"));
@@ -166,13 +166,13 @@ TEST_F(MachineKeyProviderTest, LegacyMigrationRekeyRoundtrip) {
   }
 
   // 2. Obtain machine key
-  auto key_result = soeasy::common::MachineKeyProvider::GetOrCreateDatabaseKey(test_dir_.string());
+  auto key_result = snowrevery::common::MachineKeyProvider::GetOrCreateDatabaseKey(test_dir_.string());
   ASSERT_TRUE(key_result.success);
   std::string machine_key = key_result.encryption_key;
 
   // 3. Open with legacy key and perform Rekey
   {
-    soeasy::storage::StorageEngine migrate_engine;
+    snowrevery::storage::StorageEngine migrate_engine;
     ASSERT_TRUE(migrate_engine.Open(db_path, legacy_key, dict_dir_));
     EXPECT_TRUE(migrate_engine.Rekey(machine_key));
     migrate_engine.Close();
@@ -180,13 +180,13 @@ TEST_F(MachineKeyProviderTest, LegacyMigrationRekeyRoundtrip) {
 
   // 4. Assert: Legacy key now FAILS to open the migrated database
   {
-    soeasy::storage::StorageEngine old_key_engine;
+    snowrevery::storage::StorageEngine old_key_engine;
     EXPECT_FALSE(old_key_engine.Open(db_path, legacy_key, dict_dir_));
   }
 
   // 5. Assert: Machine key SUCCEEDS and content is 100% intact
   {
-    soeasy::storage::StorageEngine new_key_engine;
+    snowrevery::storage::StorageEngine new_key_engine;
     ASSERT_TRUE(new_key_engine.Open(db_path, machine_key, dict_dir_));
     std::string content;
     EXPECT_TRUE(new_key_engine.GetDocumentContent(42, &content));

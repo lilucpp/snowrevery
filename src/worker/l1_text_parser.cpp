@@ -14,7 +14,7 @@
 #include "uchardet/uchardet.h"
 #include "utf8.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace worker {
 
 namespace {
@@ -99,11 +99,12 @@ bool L1TextParser::ConvertToUtf8(const char *in_bytes, size_t in_size, const std
     return true;
   }
 
+  const iconv_t invalid_cd = reinterpret_cast<iconv_t>(-1);  // NOLINT(performance-no-int-to-ptr)
   iconv_t cd = iconv_open("UTF-8//IGNORE", from_encoding.c_str());
-  if (cd == reinterpret_cast<iconv_t>(-1)) {
+  if (cd == invalid_cd) {
     // Fallback: try without //IGNORE
     cd = iconv_open("UTF-8", from_encoding.c_str());
-    if (cd == reinterpret_cast<iconv_t>(-1)) {
+    if (cd == invalid_cd) {
       return false;
     }
   }
@@ -136,13 +137,8 @@ void L1TextParser::CleanControlChars(std::string *text) {
 
   for (char c : *text) {
     unsigned char uc = static_cast<unsigned char>(c);
-    // Retain newline, carriage return, and tab
-    if (uc == '\n' || uc == '\r' || uc == '\t') {
-      clean.push_back(c);
-    } else if (uc < 0x20 || uc == 0x7F) {
-      // Skip non-printable control characters
-      continue;
-    } else {
+    // Retain newline, carriage return, tab, and printable/non-ASCII bytes
+    if (uc == '\n' || uc == '\r' || uc == '\t' || (uc >= 0x20 && uc != 0x7F)) {
       clean.push_back(c);
     }
   }
@@ -331,13 +327,13 @@ bool L1TextParser::ParseStream(std::istream &stream, const ParseContext &ctx, Ex
   out_doc->metadata_json.clear();
 
   std::string buffer;
-  if (ctx.file_size > 0 && ctx.file_size <= 64 * 1024 * 1024) {
+  if (ctx.file_size > 0 && ctx.file_size <= 64ULL * 1024ULL * 1024ULL) {
     buffer.reserve(ctx.file_size);
   }
   constexpr size_t kChunkSize = 65536;
   char chunk[kChunkSize];
   size_t total_read = 0;
-  constexpr size_t kMaxStreamSize = 64 * 1024 * 1024;  // 64MB safeguard
+  constexpr size_t kMaxStreamSize = 64ULL * 1024ULL * 1024ULL;  // 64MB safeguard
   while (stream.read(chunk, kChunkSize) || stream.gcount() > 0) {
     size_t count = static_cast<size_t>(stream.gcount());
     if (total_read + count > kMaxStreamSize) {
@@ -351,4 +347,4 @@ bool L1TextParser::ParseStream(std::istream &stream, const ParseContext &ctx, Ex
 }
 
 }  // namespace worker
-}  // namespace soeasy
+}  // namespace snowrevery

@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "common/snippet_highlighter.h"
@@ -11,7 +11,7 @@
 
 #include "utf8.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace common {
 
 namespace {
@@ -263,4 +263,4 @@ std::string SnippetHighlighter::GenerateSnippet(const std::string &full_text,
 }
 
 }  // namespace common
-}  // namespace soeasy
+}  // namespace snowrevery

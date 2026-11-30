@@ -1,12 +1,12 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
-#ifndef SOEASY_SRC_COMMON_MACHINE_KEY_PROVIDER_H_
-#define SOEASY_SRC_COMMON_MACHINE_KEY_PROVIDER_H_
+#ifndef SNOWREVERY_SRC_COMMON_MACHINE_KEY_PROVIDER_H_
+#define SNOWREVERY_SRC_COMMON_MACHINE_KEY_PROVIDER_H_
 
 #include <string>
 
-namespace soeasy {
+namespace snowrevery {
 namespace common {
 
 struct KeyRetrievalResult {
@@ -25,13 +25,13 @@ struct KeyRetrievalResult {
  */
 class MachineKeyProvider {
  public:
-  static constexpr const char *kDefaultLegacyKey = "soeasy_master_page_key_2026";
+  static constexpr const char *kDefaultLegacyKey = "snowrevery_master_page_key_2026";
   static constexpr const char *kKeyFileName = ".db_envelope.key";
 
   /**
    * @brief Get or create machine-bound persistent database encryption key.
    *
-   * @param app_data_dir Application data directory (e.g. ~/.local/share/soeasy or ~/.soeasy)
+   * @param app_data_dir Application data directory (e.g. ~/.local/share/snowrevery or ~/.snowrevery)
    * @return KeyRetrievalResult with status and the decrypted high-entropy DEK
    */
   static KeyRetrievalResult GetOrCreateDatabaseKey(const std::string &app_data_dir);
@@ -64,6 +64,6 @@ class MachineKeyProvider {
 };
 
 }  // namespace common
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_COMMON_MACHINE_KEY_PROVIDER_H_
+#endif  // SNOWREVERY_SRC_COMMON_MACHINE_KEY_PROVIDER_H_

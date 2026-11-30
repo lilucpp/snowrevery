@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <QApplication>
@@ -73,17 +73,17 @@ int main(int argc, char *argv[]) {
   qputenv("QT_QPA_PLATFORM", QByteArray("offscreen"));
 
   QApplication app(argc, argv);
-  app.setApplicationName("SoEasy-SmokeTest");
+  app.setApplicationName("Snowrevery-SmokeTest");
 
   std::cout << "========================================================\n";
-  std::cout << "   SoEasy Qt5 GUI 桌面交互前端全套组件集成验证 (Phase 4)\n";
+  std::cout << "   Snowrevery Qt5 GUI 桌面交互前端全套组件集成验证 (Phase 4)\n";
   std::cout << "   SearchBar + SettingsDialog + HoverPopup + Preview + MainWindow\n";
   std::cout << "========================================================\n\n";
 
-  const std::string test_dir = soeasy::test::GetTestTempPath("soeasy_gui_test").string();
-  const std::string test_db = soeasy::test::GetTestTempPath("soeasy_gui_test.db").string();
-  const std::string passphrase = "SoEasy_Phase4_Passphrase_2026!";
-  const std::string dict_dir = soeasy::test::FindDictDir();
+  const std::string test_dir = snowrevery::test::GetTestTempPath("snowrevery_gui_test").string();
+  const std::string test_db = snowrevery::test::GetTestTempPath("snowrevery_gui_test.db").string();
+  const std::string passphrase = "Snowrevery_Phase4_Passphrase_2026!";
+  const std::string dict_dir = snowrevery::test::FindDictDir();
 
   std::error_code init_ec;
   std::filesystem::remove_all(test_dir, init_ec);
@@ -97,29 +97,30 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "[Step 1] 测试 SearchBar 搜索栏组件交互与信号触发...\n";
   {
-    soeasy::gui::SearchBar bar;
+    snowrevery::gui::SearchBar bar;
     QString captured_query;
     int captured_mode = -1;
     QString captured_scope;
     bool settings_clicked = false;
 
-    QObject::connect(&bar, &soeasy::gui::SearchBar::SearchTriggered, [&](const QString &q, int m, const QString &s) {
-      captured_query = q;
-      captured_mode = m;
-      captured_scope = s;
-    });
-    QObject::connect(&bar, &soeasy::gui::SearchBar::SettingsRequested, [&]() { settings_clicked = true; });
+    QObject::connect(&bar, &snowrevery::gui::SearchBar::SearchTriggered,
+                     [&](const QString &q, int m, const QString &s) {
+                       captured_query = q;
+                       captured_mode = m;
+                       captured_scope = s;
+                     });
+    QObject::connect(&bar, &snowrevery::gui::SearchBar::SettingsRequested, [&]() { settings_clicked = true; });
 
     // Simulate user typing query
     bar.SetQuery("人工智能");
     CHECK(bar.query() == "人工智能");
     CHECK(captured_query == "人工智能");
-    CHECK(captured_mode == soeasy::gui::kModeFulltext);
+    CHECK(captured_mode == snowrevery::gui::kModeFulltext);
 
     // Switch mode to filename
-    bar.SetMode(soeasy::gui::kModeFilename);
-    CHECK(bar.mode() == soeasy::gui::kModeFilename);
-    CHECK(captured_mode == soeasy::gui::kModeFilename);
+    bar.SetMode(snowrevery::gui::kModeFilename);
+    CHECK(bar.mode() == snowrevery::gui::kModeFilename);
+    CHECK(captured_mode == snowrevery::gui::kModeFilename);
 
     // Set path scope
     bar.SetPathScope("/home/user/docs");
@@ -133,12 +134,12 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "\n[Step 2] 测试 SettingsDialog 设置中心组件与配置持久化...\n";
   {
-    auto config = std::make_shared<soeasy::service::IndexConfig>();
+    auto config = std::make_shared<snowrevery::service::IndexConfig>();
     size_t default_pats_count = config->GetExcludedPatterns().size();
     config->AddIndexedDirectory(test_dir);
     config->AddExcludedPattern(".custom_cache_dir");
 
-    soeasy::gui::SettingsDialog dlg(config);
+    snowrevery::gui::SettingsDialog dlg(config);
 
     // Verify initial values
     CHECK(config->GetIndexedDirectories().size() == 1);
@@ -153,7 +154,7 @@ int main(int argc, char *argv[]) {
     CHECK(config->max_file_size() == 32 * 1024 * 1024);
 
     // Verify ExtensionsTab two independent embedded toggles round-trip cleanly
-    soeasy::gui::ExtensionsTab ext_tab;
+    snowrevery::gui::ExtensionsTab ext_tab;
     ext_tab.PopulateFromConfig(*config);
     auto checks = ext_tab.findChildren<QCheckBox *>();
     CHECK(checks.size() == 2);
@@ -176,32 +177,32 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "\n[Step 2.5] 测试中英双语国际化 (i18n) 与设置中心语言切换...\n";
   {
-    auto config = std::make_shared<soeasy::service::IndexConfig>();
+    auto config = std::make_shared<snowrevery::service::IndexConfig>();
     CHECK(config->ui_language() == "zh");
-    soeasy::gui::I18n::Instance().SetLanguage("zh");
-    CHECK(soeasy::gui::Tr("app_title") == "SoEasy | 让电脑没有难搜的文件");
-    CHECK(soeasy::gui::Tr("btn_preview") == "◨ 预览");
-    CHECK(soeasy::gui::Tr("th_filename") == "文件名称");
+    snowrevery::gui::I18n::Instance().SetLanguage("zh");
+    CHECK(snowrevery::gui::Tr("app_title") == "Snowrevery | 让电脑没有难搜的文件");
+    CHECK(snowrevery::gui::Tr("btn_preview") == "◨ 预览");
+    CHECK(snowrevery::gui::Tr("th_filename") == "文件名称");
 
     // Switch to English
-    soeasy::gui::I18n::Instance().SetLanguage("en");
-    CHECK(soeasy::gui::Tr("app_title") == "SoEasy | Make Every File Searchable");
-    CHECK(soeasy::gui::Tr("btn_preview") == "◨ Preview");
-    CHECK(soeasy::gui::Tr("th_filename") == "File Name");
+    snowrevery::gui::I18n::Instance().SetLanguage("en");
+    CHECK(snowrevery::gui::Tr("app_title") == "Snowrevery | Make Every File Searchable");
+    CHECK(snowrevery::gui::Tr("btn_preview") == "◨ Preview");
+    CHECK(snowrevery::gui::Tr("th_filename") == "File Name");
 
     // Verify format categories & format descriptions in English
-    CHECK(soeasy::gui::I18n::Instance().GetCategoryName(0, "default") == "Microsoft Office OOXML Formats");
-    CHECK(soeasy::gui::I18n::Instance().GetCategoryName(3, "default") == "Kingsoft WPS Office Formats");
-    CHECK(soeasy::gui::I18n::Instance().GetCategoryName(5, "default") == "Comma-Separated Values (CSV)");
-    CHECK(soeasy::gui::I18n::Instance().GetCategoryName(10, "default") == "Web Pages & Stylesheets");
-    for (size_t i = 0; i < soeasy::common::GetPresetCategories().size(); ++i) {
-      CHECK(soeasy::gui::I18n::Instance().GetCategoryName(i, "") != QString("cat_name_%1").arg(i));
-      CHECK(soeasy::gui::I18n::Instance().GetCategoryDesc(i, "") != QString("cat_desc_%1").arg(i));
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(0, "default") == "Microsoft Office OOXML Formats");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(3, "default") == "Kingsoft WPS Office Formats");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(5, "default") == "Comma-Separated Values (CSV)");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(10, "default") == "Web Pages & Stylesheets");
+    for (size_t i = 0; i < snowrevery::common::GetPresetCategories().size(); ++i) {
+      CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(i, "") != QString("cat_name_%1").arg(i));
+      CHECK(snowrevery::gui::I18n::Instance().GetCategoryDesc(i, "") != QString("cat_desc_%1").arg(i));
     }
-    CHECK(soeasy::gui::I18n::Instance().GetFormatDesc("docx", "default") == "Word 2007+ Document");
-    CHECK(soeasy::gui::I18n::Instance().GetFormatDesc("wps", "default") == "WPS Office Writer Document");
-    CHECK(soeasy::gui::I18n::Instance().GetFormatDesc("pdf", "default") == "Adobe PDF Portable Document");
-    CHECK(soeasy::gui::I18n::Instance().GetFormatDesc("cpp", "default") == "C++ Source Code");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("docx", "default") == "Word 2007+ Document");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("wps", "default") == "WPS Office Writer Document");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("pdf", "default") == "Adobe PDF Portable Document");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("cpp", "default") == "C++ Source Code");
 
     // Verify config persistence for language
     config->set_ui_language("en");
@@ -209,82 +210,85 @@ int main(int argc, char *argv[]) {
 
     // Test SettingsDialog rendering in English on Tab 0 (General & Scope) and Tab 1 (File Formats)
     {
-      soeasy::gui::SettingsDialog dlg_en(config);
+      snowrevery::gui::SettingsDialog dlg_en(config);
       dlg_en.resize(860, 600);
       dlg_en.show();
       dlg_en.SetCurrentTab(0);
       app.processEvents();
-      dlg_en.grab().save(QString::fromStdString(soeasy::test::GetTestTempPath("soeasy_settings_tab0_en.png").string()));
+      dlg_en.grab().save(
+          QString::fromStdString(snowrevery::test::GetTestTempPath("snowrevery_settings_tab0_en.png").string()));
       dlg_en.SetCurrentTab(1);
       app.processEvents();
       QPixmap pix = dlg_en.grab();
-      bool ok = pix.save(QString::fromStdString(soeasy::test::GetTestTempPath("soeasy_settings_dlg_en.png").string()));
+      bool ok = pix.save(
+          QString::fromStdString(snowrevery::test::GetTestTempPath("snowrevery_settings_dlg_en.png").string()));
       std::cout << "  -> dlg_en save ok: " << ok << ", isNull: " << pix.isNull() << ", size: " << pix.width() << "x"
                 << pix.height() << "\n";
     }
 
     // Verify Tab 2 (Performance & Logs) Combobox and worker restart hint rendering
     {
-      soeasy::gui::SettingsDialog dlg_perf(config);
+      snowrevery::gui::SettingsDialog dlg_perf(config);
       dlg_perf.resize(860, 600);
       dlg_perf.show();
       dlg_perf.SetCurrentTab(2);
       app.processEvents();
       auto *hint_en = dlg_perf.findChild<QLabel *>("label_workers_hint");
       CHECK(hint_en != nullptr && hint_en->text().isEmpty());
-      dlg_perf.grab().save(QString::fromStdString(soeasy::test::GetTestTempPath("tab5_combo_fixed.png").string()));
+      dlg_perf.grab().save(QString::fromStdString(snowrevery::test::GetTestTempPath("tab5_combo_fixed.png").string()));
     }
 
-    std::string test_cfg_file = soeasy::test::GetTestTempPath("soeasy_i18n_test_config.json").string();
+    std::string test_cfg_file = snowrevery::test::GetTestTempPath("snowrevery_i18n_test_config.json").string();
     CHECK(config->SaveToFile(test_cfg_file));
 
-    auto loaded_cfg = std::make_shared<soeasy::service::IndexConfig>();
+    auto loaded_cfg = std::make_shared<snowrevery::service::IndexConfig>();
     CHECK(loaded_cfg->LoadFromFile(test_cfg_file));
     CHECK(loaded_cfg->ui_language() == "en");
     std::remove(test_cfg_file.c_str());
 
     // Switch back to Chinese
-    soeasy::gui::I18n::Instance().SetLanguage("zh");
+    snowrevery::gui::I18n::Instance().SetLanguage("zh");
     config->set_ui_language("zh");
-    CHECK(soeasy::gui::Tr("hint_workers_restart").isEmpty());
-    CHECK(!soeasy::gui::Tr("guide_tips_title").contains(QString::fromUtf8("\xF0\x9F\x92\xA1")));
-    CHECK(soeasy::gui::Tr("guide_tips_title").contains("★"));
-    CHECK(soeasy::gui::Tr("guide_tips_html").contains("NEAR("));
-    CHECK(soeasy::gui::Tr("guide_tips_html").contains("file_name:"));
-    CHECK(soeasy::gui::Tr("guide_tips_html").contains("body:"));
-    CHECK(soeasy::gui::Tr("app_title") == "SoEasy | 让电脑没有难搜的文件");
-    CHECK(soeasy::gui::I18n::Instance().GetCategoryName(0, "default") == "Microsoft Office 新版格式 (OOXML)");
-    CHECK(soeasy::gui::I18n::Instance().GetCategoryName(3, "default") == "金山办公格式 (WPS Office)");
-    CHECK(soeasy::gui::I18n::Instance().GetCategoryName(5, "default") == "逗号分隔值表格 (CSV)");
-    CHECK(soeasy::gui::I18n::Instance().GetCategoryName(10, "default") == "网页与样式表");
-    for (size_t i = 0; i < soeasy::common::GetPresetCategories().size(); ++i) {
-      CHECK(soeasy::gui::I18n::Instance().GetCategoryName(i, "") != QString("cat_name_%1").arg(i));
-      CHECK(soeasy::gui::I18n::Instance().GetCategoryDesc(i, "") != QString("cat_desc_%1").arg(i));
+    CHECK(snowrevery::gui::Tr("hint_workers_restart").isEmpty());
+    CHECK(!snowrevery::gui::Tr("guide_tips_title").contains(QString::fromUtf8("\xF0\x9F\x92\xA1")));
+    CHECK(snowrevery::gui::Tr("guide_tips_title").contains("★"));
+    CHECK(snowrevery::gui::Tr("guide_tips_html").contains("NEAR("));
+    CHECK(snowrevery::gui::Tr("guide_tips_html").contains("file_name:"));
+    CHECK(snowrevery::gui::Tr("guide_tips_html").contains("body:"));
+    CHECK(snowrevery::gui::Tr("app_title") == "Snowrevery | 让电脑没有难搜的文件");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(0, "default") == "Microsoft Office 新版格式 (OOXML)");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(3, "default") == "金山办公格式 (WPS Office)");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(5, "default") == "逗号分隔值表格 (CSV)");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(10, "default") == "网页与样式表");
+    for (size_t i = 0; i < snowrevery::common::GetPresetCategories().size(); ++i) {
+      CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(i, "") != QString("cat_name_%1").arg(i));
+      CHECK(snowrevery::gui::I18n::Instance().GetCategoryDesc(i, "") != QString("cat_desc_%1").arg(i));
     }
-    CHECK(soeasy::gui::I18n::Instance().GetFormatDesc("docx", "Word 2007+ 文本文档") == "Word 2007+ 文本文档");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("docx", "Word 2007+ 文本文档") == "Word 2007+ 文本文档");
 
     // Test SettingsDialog rendering in Chinese on Tab 0 and Tab 1
     {
-      soeasy::gui::SettingsDialog dlg_zh(config);
+      snowrevery::gui::SettingsDialog dlg_zh(config);
       dlg_zh.resize(860, 600);
       dlg_zh.show();
       dlg_zh.SetCurrentTab(0);
       app.processEvents();
-      dlg_zh.grab().save(QString::fromStdString(soeasy::test::GetTestTempPath("soeasy_settings_tab0_zh.png").string()));
+      dlg_zh.grab().save(
+          QString::fromStdString(snowrevery::test::GetTestTempPath("snowrevery_settings_tab0_zh.png").string()));
       dlg_zh.SetCurrentTab(1);
       app.processEvents();
       QPixmap pix = dlg_zh.grab();
-      pix.save(QString::fromStdString(soeasy::test::GetTestTempPath("soeasy_settings_dlg_zh.png").string()));
+      pix.save(QString::fromStdString(snowrevery::test::GetTestTempPath("snowrevery_settings_dlg_zh.png").string()));
     }
 
     // Verify consolidated GeneralTab populates and applies directories, patterns, and thumbnail filter
     {
-      auto gen_cfg = std::make_shared<soeasy::service::IndexConfig>();
+      auto gen_cfg = std::make_shared<snowrevery::service::IndexConfig>();
       gen_cfg->AddIndexedDirectory(test_dir);
       gen_cfg->AddExcludedPattern(".tmp_ignore");
       gen_cfg->set_filter_cache_thumbnails(false);
 
-      soeasy::gui::GeneralTab gen_tab;
+      snowrevery::gui::GeneralTab gen_tab;
       gen_tab.PopulateFromConfig(*gen_cfg);
       auto lists = gen_tab.findChildren<QListWidget *>();
       auto checks = gen_tab.findChildren<QCheckBox *>();
@@ -295,7 +299,7 @@ int main(int argc, char *argv[]) {
       CHECK(!checks[0]->isChecked());
 
       checks[0]->setChecked(true);
-      auto apply_cfg = std::make_shared<soeasy::service::IndexConfig>();
+      auto apply_cfg = std::make_shared<snowrevery::service::IndexConfig>();
       gen_tab.ApplyToConfig(apply_cfg.get());
       CHECK(apply_cfg->GetIndexedDirectories().size() == 1);
       CHECK(apply_cfg->filter_cache_thumbnails());
@@ -309,7 +313,7 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "\n[Step 3] 测试 HoverPreviewPopup 悬浮摘要卡片渲染...\n";
   {
-    soeasy::gui::HoverPreviewPopup popup;
+    snowrevery::gui::HoverPreviewPopup popup;
     popup.ShowSnippet(QPoint(100, 100), "深度学习笔记.md", QString::fromStdString(test_dir + "/深度学习笔记.md"),
                       "这里是正文摘要: <mark>深度学习</mark> 是机器学习的核心分支...", 1024, 1700000000, 0.95);
 
@@ -324,22 +328,22 @@ int main(int argc, char *argv[]) {
   // Test 4: Pipeline Data Preparation (Storage + Worker + Watcher)
   // -------------------------------------------------------------
   std::cout << "\n[Step 4] 准备后端流水线与测试数据集...\n";
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
   bool ok = storage->Open(test_db, passphrase, dict_dir);
   CHECK(ok);
 
-  auto worker_guard = std::make_shared<soeasy::service::WorkerGuard>();
-  std::string worker_bin = soeasy::test::FindWorkerBin();
+  auto worker_guard = std::make_shared<snowrevery::service::WorkerGuard>();
+  std::string worker_bin = snowrevery::test::FindWorkerBin();
   bool worker_ok = worker_guard->Init(worker_bin, 2, 8000);
   CHECK(worker_ok);
 
-  auto config = std::make_shared<soeasy::service::IndexConfig>();
+  auto config = std::make_shared<snowrevery::service::IndexConfig>();
   config->AddIndexedDirectory(test_dir);
   config->AddSupportedExtension("txt");
   config->AddSupportedExtension("md");
   config->AddSupportedExtension("doc");
 
-  auto pipeline = std::make_shared<soeasy::service::IndexPipeline>(config, worker_guard, storage);
+  auto pipeline = std::make_shared<snowrevery::service::IndexPipeline>(config, worker_guard, storage);
   bool pipe_ok = pipeline->Init();
   CHECK(pipe_ok);
 
@@ -347,12 +351,12 @@ int main(int argc, char *argv[]) {
   std::string doc1 = test_dir + "/chinese_ai.txt";
   WriteFile(doc1,
             "人工智能与深度学习正在深刻变革桌面检索与全文本地知识库检索系统。\n"
-            "SoEasy 采用 SQLite3MC 加密与 FTS5 结巴分词底座，保障高性能与隐私安全。");
+            "Snowrevery 采用 SQLite3MC 加密与 FTS5 结巴分词底座，保障高性能与隐私安全。");
 
   std::string doc2 = test_dir + "/rust_system.md";
   WriteFile(doc2,
             "Rust 拥有内存安全与无畏并发的特性，常用于构建底层系统与沙箱进程。\n"
-            "SoEasy 沙箱使用 C++17 与 POSIX SHM 共享内存进行高速数据交换。");
+            "Snowrevery 沙箱使用 C++17 与 POSIX SHM 共享内存进行高速数据交换。");
 
   std::string doc3 = test_dir + "/sample_specification_016.doc";
   WriteFile(doc3,
@@ -376,11 +380,11 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "\n[Step 5] 测试 ContentPreviewDialog 解密预览与关键词高亮定位...\n";
   {
-    int64_t doc_id = soeasy::service::IndexPipeline::GenerateDocId(doc1);
-    std::vector<std::string> kws = {"人工智能", "SoEasy"};
+    int64_t doc_id = snowrevery::service::IndexPipeline::GenerateDocId(doc1);
+    std::vector<std::string> kws = {"人工智能", "Snowrevery"};
 
-    soeasy::gui::ContentPreviewDialog preview_dlg(doc_id, "chinese_ai.txt", QString::fromStdString(doc1), kws,
-                                                  pipeline->search_coordinator());
+    snowrevery::gui::ContentPreviewDialog preview_dlg(doc_id, "chinese_ai.txt", QString::fromStdString(doc1), kws,
+                                                      pipeline->search_coordinator());
 
     // Verify document loaded and displayed
     CHECK(preview_dlg.windowTitle().contains("chinese_ai.txt"));
@@ -392,12 +396,12 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "\n[Step 6] 测试 MainWindow 主窗口全文检索与列表呈现联动...\n";
   {
-    soeasy::gui::MainWindow main_win(pipeline);
+    snowrevery::gui::MainWindow main_win(pipeline);
     main_win.show();
 
     // Trigger full-text search: "人工智能"
     pipeline->FlushWriteQueue();
-    std::vector<soeasy::service::SearchResultItem> results_ai;
+    std::vector<snowrevery::service::SearchResultItem> results_ai;
     for (int retry = 0; retry < 50; ++retry) {
       results_ai = pipeline->SearchFulltext("人工智能", 10, 0);
       if (!results_ai.empty()) break;
@@ -422,38 +426,38 @@ int main(int argc, char *argv[]) {
     app.processEvents();
 
     QPixmap pix_unselected = main_win.grab();
-    const QString unselected_path = QDir::tempPath() + "/soeasy_unselected_preview_ui.png";
+    const QString unselected_path = QDir::tempPath() + "/snowrevery_unselected_preview_ui.png";
     pix_unselected.save(unselected_path);
     std::cout << "  -> 未选中/初始预览界面截屏已成功保存: " << unselected_path.toStdString() << "\n";
 
     // Test Master-Detail live preview panel integration
-    auto *sbar = main_win.findChild<soeasy::gui::SearchBar *>();
+    auto *sbar = main_win.findChild<snowrevery::gui::SearchBar *>();
     if (sbar) {
       sbar->SetQuery("规格说明");
     }
     app.processEvents();
 
     QPixmap pix = main_win.grab();
-    const QString snapshot_path = QDir::tempPath() + "/soeasy_master_detail_ui.png";
+    const QString snapshot_path = QDir::tempPath() + "/snowrevery_master_detail_ui.png";
     pix.save(snapshot_path);
     std::cout << "  -> Master-Detail 双栏即时预览界面截屏已成功保存: " << snapshot_path.toStdString() << "\n";
 
     // Regression: Ultra-long unbroken filename/path/keyword in PreviewPanel must NOT crush ResultView
-    auto *rview = main_win.findChild<soeasy::gui::ResultView *>();
-    auto *ppanel = main_win.findChild<soeasy::gui::PreviewPanel *>();
+    auto *rview = main_win.findChild<snowrevery::gui::ResultView *>();
+    auto *ppanel = main_win.findChild<snowrevery::gui::PreviewPanel *>();
     CHECK(rview != nullptr);
     CHECK(ppanel != nullptr);
     const int initial_rview_w = rview->width();
     const QString ultra_long_name =
         "上海市市场监督管理局江苏省市场监督管理局浙江省市场监督管理局安徽省市场监督管理局"
         "关于公布2022年长三角产业计量技术创新挑战赛表彰名单的通知_42898.docx";
-    const QString ultra_long_path = QString::fromStdString(test_dir) + "/_gen_word/" + ultra_long_name;
+    const QString ultra_long_path = QString::fromStdString(test_dir) + "/gen_docs/" + ultra_long_name;
     QDir().mkpath(QFileInfo(ultra_long_path).absolutePath());
     WriteFile(ultra_long_path.toStdString(), "正文内容：超长无空格检索关键词用来检验预览工具栏标签...");
     CHECK(QFile::exists(ultra_long_path));
     CHECK(storage->IndexDocument(999999, ultra_long_path.toStdString(), ultra_long_name.toStdString(), "docx", 96,
                                  1700000100, 2, "正文内容：超长无空格检索关键词用来检验预览工具栏标签...",
-                                 static_cast<int>(soeasy::common::ParseStatus::kOk), ""));
+                                 static_cast<int>(snowrevery::common::ParseStatus::kOk), ""));
     const std::string ultra_long_kw =
         "超长无空格检索关键词用来检验预览工具栏标签在极端窄栏下不会把左侧文件列表撑爆_"
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789";
@@ -464,7 +468,7 @@ int main(int argc, char *argv[]) {
     CHECK(rview->width() >= 550);
     CHECK(std::abs(rview->width() - initial_rview_w) <= 20);
     CHECK(ppanel->minimumSizeHint().width() <= 350);
-    auto elided_labels = ppanel->findChildren<soeasy::gui::ElidedLabel *>();
+    auto elided_labels = ppanel->findChildren<snowrevery::gui::ElidedLabel *>();
     CHECK(elided_labels.size() >= 3);
     for (auto *lbl : elided_labels) {
       CHECK(lbl->text().size() < lbl->full_text().size());
@@ -479,7 +483,7 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "\n[Step 6.5] 测试状态栏索引耗时瞬态横幅、检索联动防覆盖与右侧持久遥测...\n";
   {
-    soeasy::gui::MainWindow main_win(pipeline);
+    snowrevery::gui::MainWindow main_win(pipeline);
     main_win.show();
     app.processEvents();
 
@@ -490,7 +494,7 @@ int main(int argc, char *argv[]) {
     QLabel *latency_lbl = labels.back();
 
     int finish_count = 0;
-    QObject::connect(&main_win, &soeasy::gui::MainWindow::IndexFinished,
+    QObject::connect(&main_win, &snowrevery::gui::MainWindow::IndexFinished,
                      [&](int, int, bool, double, bool, quint64) { ++finish_count; });
 
     auto pump_for = [&](int ms) {
@@ -503,9 +507,9 @@ int main(int argc, char *argv[]) {
     };
 
     // 1. Trigger rebuild while search bar has an active query: completion banner must NOT be clobbered at 0ms
-    auto *sbar = main_win.findChild<soeasy::gui::SearchBar *>();
+    auto *sbar = main_win.findChild<snowrevery::gui::SearchBar *>();
     CHECK(sbar != nullptr);
-    sbar->SetQuery("SoEasy");
+    sbar->SetQuery("Snowrevery");
     pump_for(250);
 
     CHECK(QMetaObject::invokeMethod(&main_win, "OnRebuildIndexRequested", Qt::DirectConnection));
@@ -548,13 +552,13 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "\n[Step 7] 测试 ResultView 序号列显示与懒加载 AppendResults 追加...\n";
   {
-    soeasy::gui::ResultView rv;
+    snowrevery::gui::ResultView rv;
     CHECK(rv.columnCount() == 6);
     CHECK(rv.horizontalHeaderItem(0)->text() == "序号");
 
-    std::vector<soeasy::gui::DisplayResultItem> batch1;
+    std::vector<snowrevery::gui::DisplayResultItem> batch1;
     for (int i = 1; i <= 100; ++i) {
-      soeasy::gui::DisplayResultItem it;
+      snowrevery::gui::DisplayResultItem it;
       it.doc_id = i;
       it.file_name = QString("file_%1.txt").arg(i);
       it.file_path = QString("/path/file_%1.txt").arg(i);
@@ -570,9 +574,9 @@ int main(int argc, char *argv[]) {
     CHECK(rv.item(99, 0)->text() == "100");
 
     // Test Lazy Loading Append next batch (101..150)
-    std::vector<soeasy::gui::DisplayResultItem> batch2;
+    std::vector<snowrevery::gui::DisplayResultItem> batch2;
     for (int i = 101; i <= 150; ++i) {
-      soeasy::gui::DisplayResultItem it;
+      snowrevery::gui::DisplayResultItem it;
       it.doc_id = i;
       it.file_name = QString("file_%1.txt").arg(i);
       it.file_path = QString("/path/file_%1.txt").arg(i);
@@ -589,9 +593,9 @@ int main(int argc, char *argv[]) {
     std::cout << "  -> 序号列精准对齐渲染与懒加载数据无缝追加通过 (1..100 -> 101..150)!\n";
 
     // Test NameIndex pagination with offset
-    soeasy::service::NameIndex name_idx;
+    snowrevery::service::NameIndex name_idx;
     for (int i = 1; i <= 250; ++i) {
-      soeasy::service::NameRecord rec;
+      snowrevery::service::NameRecord rec;
       rec.doc_id = i;
       rec.file_name = "doc_" + std::to_string(i) + ".txt";
       rec.file_path = "/path/" + rec.file_name;
@@ -617,7 +621,7 @@ int main(int argc, char *argv[]) {
 
     // Test StorageEngine full-text total_count
     int total_storage_hits = 0;
-    auto st_hits = storage->Search("SoEasy", 10, 0, "", &total_storage_hits);
+    auto st_hits = storage->Search("Snowrevery", 10, 0, "", &total_storage_hits);
     CHECK(total_storage_hits > 0);
     CHECK(static_cast<int>(st_hits.size()) <= 10);
     std::cout << "  -> NameIndex 与 StorageEngine 总匹配数与分页逻辑验证完全通过!\n";
@@ -628,10 +632,10 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "\n[Step 7] 测试 ResourceProfile 默认值、JSON 往返、设置页与运行时切换...\n";
   {
-    auto prof_cfg = std::make_shared<soeasy::service::IndexConfig>();
-    CHECK(prof_cfg->resource_profile() == soeasy::common::ResourceProfile::kLowMemory);
+    auto prof_cfg = std::make_shared<snowrevery::service::IndexConfig>();
+    CHECK(prof_cfg->resource_profile() == snowrevery::common::ResourceProfile::kLowMemory);
 
-    soeasy::gui::PerformanceTab perf_tab;
+    snowrevery::gui::PerformanceTab perf_tab;
     perf_tab.PopulateFromConfig(*prof_cfg);
     auto spins = perf_tab.findChildren<QSpinBox *>();
     CHECK(spins.size() == 3);
@@ -653,34 +657,34 @@ int main(int argc, char *argv[]) {
     CHECK(lw_idx >= 0);
     profile_combo->setCurrentIndex(lw_idx);
     perf_tab.ApplyToConfig(prof_cfg.get());
-    CHECK(prof_cfg->resource_profile() == soeasy::common::ResourceProfile::kLowWrite);
+    CHECK(prof_cfg->resource_profile() == snowrevery::common::ResourceProfile::kLowWrite);
 
-    const std::string cfg_path = soeasy::test::GetTestTempPath("soeasy_resource_profile_cfg.json").string();
+    const std::string cfg_path = snowrevery::test::GetTestTempPath("snowrevery_resource_profile_cfg.json").string();
     CHECK(prof_cfg->SaveToFile(cfg_path));
-    auto loaded = std::make_shared<soeasy::service::IndexConfig>();
+    auto loaded = std::make_shared<snowrevery::service::IndexConfig>();
     CHECK(loaded->LoadFromFile(cfg_path));
-    CHECK(loaded->resource_profile() == soeasy::common::ResourceProfile::kLowWrite);
+    CHECK(loaded->resource_profile() == snowrevery::common::ResourceProfile::kLowWrite);
 
     // Unknown string in JSON falls back safely to kLowMemory
     WriteFile(cfg_path, R"({"resource_profile": "unknown_legacy_mode"})");
     CHECK(loaded->LoadFromFile(cfg_path));
-    CHECK(loaded->resource_profile() == soeasy::common::ResourceProfile::kLowMemory);
+    CHECK(loaded->resource_profile() == snowrevery::common::ResourceProfile::kLowMemory);
     std::remove(cfg_path.c_str());
 
     // Exercise live pipeline ApplyRuntimeConfig() across both presets
-    config->set_resource_profile(soeasy::common::ResourceProfile::kLowWrite);
+    config->set_resource_profile(snowrevery::common::ResourceProfile::kLowWrite);
     pipeline->ApplyRuntimeConfig();
-    config->set_resource_profile(soeasy::common::ResourceProfile::kLowMemory);
+    config->set_resource_profile(snowrevery::common::ResourceProfile::kLowMemory);
     pipeline->ApplyRuntimeConfig();
 
     // Verify AsyncWriteQueue byte-pressure wakes worker immediately instead of stalling for batch_timeout
-    soeasy::service::AsyncWriteQueue byte_queue;
+    snowrevery::service::AsyncWriteQueue byte_queue;
     byte_queue.Start(storage, /*batch_size=*/100, std::chrono::milliseconds(5000), /*max_queue_size=*/150,
                      /*max_queue_bytes=*/1024 * 1024);
     const auto t_start = std::chrono::steady_clock::now();
     for (int i = 0; i < 3; ++i) {
-      soeasy::service::WriteOp op;
-      op.type = soeasy::service::WriteOpType::kIndex;
+      snowrevery::service::WriteOp op;
+      op.type = snowrevery::service::WriteOpType::kIndex;
       op.doc_id = 880000 + i;
       op.file_name = "byte_pressure.txt";
       op.file_path = test_dir + "/byte_pressure_" + std::to_string(i) + ".txt";
@@ -703,7 +707,7 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "\n[Step 8] 测试 SettingsDialog 在后台索引期间的结构只读锁定、语言可编辑及停止按钮解锁...\n";
   {
-    const std::string lock_dir = soeasy::test::GetTestTempPath("soeasy_gui_lock_test").string();
+    const std::string lock_dir = snowrevery::test::GetTestTempPath("snowrevery_gui_lock_test").string();
     std::error_code lock_init_ec;
     std::filesystem::remove_all(lock_dir, lock_init_ec);
     std::filesystem::create_directories(lock_dir);
@@ -711,23 +715,23 @@ int main(int argc, char *argv[]) {
       WriteFile(lock_dir + "/doc_" + std::to_string(i) + ".txt", "lock test payload " + std::to_string(i));
     }
 
-    auto lock_cfg = std::make_shared<soeasy::service::IndexConfig>();
+    auto lock_cfg = std::make_shared<snowrevery::service::IndexConfig>();
     lock_cfg->SetIndexedDirectories({lock_dir});
     lock_cfg->SetSupportedExtensions({"txt"});
-    const std::string lock_cfg_path = soeasy::test::GetTestTempPath("soeasy_gui_lock_cfg.json").string();
+    const std::string lock_cfg_path = snowrevery::test::GetTestTempPath("snowrevery_gui_lock_cfg.json").string();
     lock_cfg->set_config_path(lock_cfg_path);
 
-    auto lock_storage = std::make_shared<soeasy::storage::StorageEngine>();
-    const std::string lock_db = soeasy::test::GetTestTempPath("soeasy_gui_lock_test.db").string();
+    auto lock_storage = std::make_shared<snowrevery::storage::StorageEngine>();
+    const std::string lock_db = snowrevery::test::GetTestTempPath("snowrevery_gui_lock_test.db").string();
     std::remove(lock_db.c_str());
-    CHECK(lock_storage->Open(lock_db, "SoEasy_GuiLock_Pass!", soeasy::test::FindDictDir()));
+    CHECK(lock_storage->Open(lock_db, "Snowrevery_GuiLock_Pass!", snowrevery::test::FindDictDir()));
 
-    auto lock_pipeline = std::make_shared<soeasy::service::IndexPipeline>(lock_cfg, worker_guard, lock_storage);
+    auto lock_pipeline = std::make_shared<snowrevery::service::IndexPipeline>(lock_cfg, worker_guard, lock_storage);
     CHECK(lock_pipeline->Init());
 
     std::atomic<bool> progress_entered{false};
-    soeasy::service::BackgroundIndexCallbacks lock_cb;
-    lock_cb.on_progress = [&](soeasy::service::IndexTaskKind, uint64_t, size_t, size_t, const std::string &) {
+    snowrevery::service::BackgroundIndexCallbacks lock_cb;
+    lock_cb.on_progress = [&](snowrevery::service::IndexTaskKind, uint64_t, size_t, size_t, const std::string &) {
       progress_entered.store(true);
       std::this_thread::sleep_for(std::chrono::milliseconds(150));
     };
@@ -740,9 +744,9 @@ int main(int argc, char *argv[]) {
     }
     CHECK(lock_pipeline->IsIndexing());
 
-    soeasy::gui::SettingsDialog locked_dlg(
+    snowrevery::gui::SettingsDialog locked_dlg(
         lock_cfg, nullptr,
-        soeasy::gui::SettingsDialog::IndexingControl{
+        snowrevery::gui::SettingsDialog::IndexingControl{
             [&lock_pipeline]() { return lock_pipeline && lock_pipeline->IsIndexing(); },
             [&lock_pipeline]() {
               if (lock_pipeline) {
@@ -760,7 +764,7 @@ int main(int argc, char *argv[]) {
     CHECK(rebuild_btn != nullptr && !rebuild_btn->isEnabled());
 
     // Language combo in GeneralTab remains enabled while directory/exclusion groups are disabled
-    auto *gen_tab = locked_dlg.findChild<soeasy::gui::GeneralTab *>();
+    auto *gen_tab = locked_dlg.findChild<snowrevery::gui::GeneralTab *>();
     CHECK(gen_tab != nullptr);
     auto gen_combos = gen_tab->findChildren<QComboBox *>();
     auto gen_groups = gen_tab->findChildren<QGroupBox *>();
@@ -771,7 +775,7 @@ int main(int argc, char *argv[]) {
     CHECK(!gen_groups[2]->isEnabled());  // Exclusions locked
 
     // ExtensionsTab tree is disabled while indexing
-    auto *exts_tab = locked_dlg.findChild<soeasy::gui::ExtensionsTab *>();
+    auto *exts_tab = locked_dlg.findChild<snowrevery::gui::ExtensionsTab *>();
     CHECK(exts_tab != nullptr);
     auto *tree = exts_tab->findChild<QTreeWidget *>();
     CHECK(tree != nullptr && !tree->isEnabled());
@@ -791,11 +795,11 @@ int main(int argc, char *argv[]) {
     CHECK(gen_groups[1]->isEnabled());
     CHECK(gen_groups[2]->isEnabled());
     CHECK(tree->isEnabled());
-    CHECK(lock_pipeline->GetPersistedIndexState() == soeasy::service::PersistedIndexState::kRebuildingIncomplete);
+    CHECK(lock_pipeline->GetPersistedIndexState() == snowrevery::service::PersistedIndexState::kRebuildingIncomplete);
 
     // MainWindow status bar must persistently warn about incomplete index until healed cleanly.
     {
-      soeasy::gui::MainWindow incomplete_win(lock_pipeline);
+      snowrevery::gui::MainWindow incomplete_win(lock_pipeline);
       incomplete_win.show();
       app.processEvents();
       auto inc_labels = incomplete_win.statusBar()->findChildren<QLabel *>();
@@ -804,9 +808,9 @@ int main(int argc, char *argv[]) {
       CHECK(inc_labels.back()->text().contains("索引未完成"));
     }
     lock_pipeline->PerformInitialScan();
-    CHECK(lock_pipeline->GetPersistedIndexState() == soeasy::service::PersistedIndexState::kReady);
+    CHECK(lock_pipeline->GetPersistedIndexState() == snowrevery::service::PersistedIndexState::kReady);
     {
-      soeasy::gui::MainWindow recovered_win(lock_pipeline);
+      snowrevery::gui::MainWindow recovered_win(lock_pipeline);
       recovered_win.show();
       app.processEvents();
       auto rec_labels = recovered_win.statusBar()->findChildren<QLabel *>();
@@ -831,12 +835,12 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "\n[Step 9] 测试 TitleBar 拖拽阈值防抖、拖动兜底与双击最大化...\n";
   {
-    soeasy::gui::MainWindow drag_win(pipeline);
+    snowrevery::gui::MainWindow drag_win(pipeline);
     drag_win.move(100, 100);
     drag_win.show();
     app.processEvents();
 
-    auto *tb = drag_win.findChild<soeasy::gui::TitleBar *>();
+    auto *tb = drag_win.findChild<snowrevery::gui::TitleBar *>();
     CHECK(tb != nullptr);
     const QPoint initial_top_left = drag_win.frameGeometry().topLeft();
     const QPoint local_pt(80, 18);
@@ -895,20 +899,20 @@ int main(int argc, char *argv[]) {
   std::cout << "\n[Step 10] 测试 MainWindow 状态栏解析健康徽章与 ParseIssuesDialog 异常筛选展示...\n";
   {
     CHECK(storage->IndexDocument(990001, test_dir + "/locked.docx", "locked.docx", "docx", 512, 1700000200, 1, "",
-                                 static_cast<int>(soeasy::common::ParseStatus::kEncrypted),
+                                 static_cast<int>(snowrevery::common::ParseStatus::kEncrypted),
                                  "Document is encrypted and requires a password"));
     CHECK(storage->IndexDocument(990002, test_dir + "/stalled.pdf", "stalled.pdf", "pdf", 4096, 1700000201, 1, "",
-                                 static_cast<int>(soeasy::common::ParseStatus::kTimeout),
+                                 static_cast<int>(snowrevery::common::ParseStatus::kTimeout),
                                  "Task timed out after 60000 ms"));
 
     auto *parse_btn = [&]() -> QPushButton * {
-      soeasy::gui::MainWindow issues_win(pipeline);
+      snowrevery::gui::MainWindow issues_win(pipeline);
       issues_win.show();
       app.processEvents();
       auto *btn = issues_win.findChild<QPushButton *>("statusParseBtn");
       CHECK(btn != nullptr);
       CHECK(!btn->text().isEmpty());
-      soeasy::gui::ParseIssuesDialog issues_dlg(pipeline->search_coordinator(), &issues_win);
+      snowrevery::gui::ParseIssuesDialog issues_dlg(pipeline->search_coordinator(), &issues_win);
       issues_dlg.show();
       app.processEvents();
 
@@ -917,7 +921,7 @@ int main(int argc, char *argv[]) {
       CHECK(table->rowCount() >= 2);
       auto *filter_box = issues_dlg.findChild<QComboBox *>();
       CHECK(filter_box != nullptr);
-      const int enc_idx = filter_box->findData(static_cast<int>(soeasy::common::ParseStatus::kEncrypted));
+      const int enc_idx = filter_box->findData(static_cast<int>(snowrevery::common::ParseStatus::kEncrypted));
       CHECK(enc_idx >= 0);
       filter_box->setCurrentIndex(enc_idx);
       app.processEvents();
@@ -934,27 +938,27 @@ int main(int argc, char *argv[]) {
     std::filesystem::create_directories(preview_dir);
     const QString locked_pdf_path = QString::fromStdString(preview_dir) + "/locked_preview.pdf";
     WriteFile(locked_pdf_path.toStdString(), "%PDF-1.4\n1 0 obj\n<< /Encrypt 2 0 R >>\nendobj\n%%EOF\n");
-    CHECK(storage->IndexDocument(990003, locked_pdf_path.toStdString(), "locked_preview.pdf", "pdf", 64, 1700000202,
-                                 1, "", static_cast<int>(soeasy::common::ParseStatus::kEncrypted),
+    CHECK(storage->IndexDocument(990003, locked_pdf_path.toStdString(), "locked_preview.pdf", "pdf", 64, 1700000202, 1,
+                                 "", static_cast<int>(snowrevery::common::ParseStatus::kEncrypted),
                                  "Document is encrypted and requires a password"));
-    auto locked_preview = soeasy::gui::DocumentViewerWidget::LoadPreviewDocument(
-        990003, locked_pdf_path, pipeline->search_coordinator());
+    auto locked_preview = snowrevery::gui::DocumentViewerWidget::LoadPreviewDocument(990003, locked_pdf_path,
+                                                                                     pipeline->search_coordinator());
     CHECK(!locked_preview.has_content);
-    CHECK(locked_preview.parse_status == soeasy::common::ParseStatus::kEncrypted);
+    CHECK(locked_preview.parse_status == snowrevery::common::ParseStatus::kEncrypted);
     CHECK(locked_preview.content.empty());
-    const QString locked_html = soeasy::gui::DocumentViewerWidget::BuildStatusNoticeHtml(locked_preview);
+    const QString locked_html = snowrevery::gui::DocumentViewerWidget::BuildStatusNoticeHtml(locked_preview);
     CHECK(!locked_html.contains("%PDF-"));
 
     const QString blank_pdf_path = QString::fromStdString(preview_dir) + "/blank_preview.pdf";
     WriteFile(blank_pdf_path.toStdString(), "%PDF-1.6\n1 0 obj\n<< /Title (Blank Page) >>\nendobj\n%%EOF\n");
-    CHECK(storage->IndexDocument(990004, blank_pdf_path.toStdString(), "blank_preview.pdf", "pdf", 68, 1700000203,
-                                 1, "\n\n", static_cast<int>(soeasy::common::ParseStatus::kOk), ""));
-    auto blank_preview = soeasy::gui::DocumentViewerWidget::LoadPreviewDocument(
-        990004, blank_pdf_path, pipeline->search_coordinator());
+    CHECK(storage->IndexDocument(990004, blank_pdf_path.toStdString(), "blank_preview.pdf", "pdf", 68, 1700000203, 1,
+                                 "\n\n", static_cast<int>(snowrevery::common::ParseStatus::kOk), ""));
+    auto blank_preview = snowrevery::gui::DocumentViewerWidget::LoadPreviewDocument(990004, blank_pdf_path,
+                                                                                    pipeline->search_coordinator());
     CHECK(!blank_preview.has_content);
-    CHECK(blank_preview.parse_status == soeasy::common::ParseStatus::kOk);
+    CHECK(blank_preview.parse_status == snowrevery::common::ParseStatus::kOk);
     CHECK(blank_preview.content.empty());
-    const QString blank_html = soeasy::gui::DocumentViewerWidget::BuildStatusNoticeHtml(blank_preview);
+    const QString blank_html = snowrevery::gui::DocumentViewerWidget::BuildStatusNoticeHtml(blank_preview);
     CHECK(!blank_html.contains("%PDF-"));
 
     // Partial OCR documents must still allow full text preview + appear in ParseIssuesDialog
@@ -962,22 +966,21 @@ int main(int argc, char *argv[]) {
     WriteFile(partial_odt_path.toStdString(), "dummy odt zip placeholder");
     CHECK(storage->IndexDocument(990005, partial_odt_path.toStdString(), "partial_ocr_preview.odt", "odt", 2048,
                                  1700000204, 1, "PartialOcrExtractedBodyText",
-                                 static_cast<int>(soeasy::common::ParseStatus::kPartialOcr),
-                                 "OCR budget reached"));
-    auto partial_preview = soeasy::gui::DocumentViewerWidget::LoadPreviewDocument(
-        990005, partial_odt_path, pipeline->search_coordinator());
+                                 static_cast<int>(snowrevery::common::ParseStatus::kPartialOcr), "OCR budget reached"));
+    auto partial_preview = snowrevery::gui::DocumentViewerWidget::LoadPreviewDocument(990005, partial_odt_path,
+                                                                                      pipeline->search_coordinator());
     CHECK(partial_preview.has_content);
-    CHECK(partial_preview.parse_status == soeasy::common::ParseStatus::kPartialOcr);
+    CHECK(partial_preview.parse_status == snowrevery::common::ParseStatus::kPartialOcr);
     CHECK(partial_preview.content.find("PartialOcrExtractedBodyText") != std::string::npos);
 
     {
-      soeasy::gui::ParseIssuesDialog issues_dlg(pipeline->search_coordinator());
+      snowrevery::gui::ParseIssuesDialog issues_dlg(pipeline->search_coordinator());
       issues_dlg.Reload();
       auto *tbl = issues_dlg.findChild<QTableWidget *>();
       auto *combo = issues_dlg.findChild<QComboBox *>();
       CHECK(tbl != nullptr && combo != nullptr);
       CHECK(tbl->rowCount() >= 1);
-      const int partial_idx = combo->findData(static_cast<int>(soeasy::common::ParseStatus::kPartialOcr));
+      const int partial_idx = combo->findData(static_cast<int>(snowrevery::common::ParseStatus::kPartialOcr));
       CHECK(partial_idx >= 0);
       combo->setCurrentIndex(partial_idx);
       app.processEvents();
@@ -989,21 +992,21 @@ int main(int argc, char *argv[]) {
     const QString empty_docx_path = QString::fromStdString(preview_dir) + "/empty_body_preview.docx";
     WriteFile(empty_docx_path.toStdString(), "dummy empty docx placeholder");
     CHECK(storage->IndexDocument(990006, empty_docx_path.toStdString(), "empty_body_preview.docx", "docx", 1024,
-                                 1700000205, 1, "", static_cast<int>(soeasy::common::ParseStatus::kEmptyContent),
+                                 1700000205, 1, "", static_cast<int>(snowrevery::common::ParseStatus::kEmptyContent),
                                  "Document contains no extractable text"));
-    auto empty_preview = soeasy::gui::DocumentViewerWidget::LoadPreviewDocument(
-        990006, empty_docx_path, pipeline->search_coordinator());
+    auto empty_preview = snowrevery::gui::DocumentViewerWidget::LoadPreviewDocument(990006, empty_docx_path,
+                                                                                    pipeline->search_coordinator());
     CHECK(!empty_preview.has_content);
-    CHECK(empty_preview.parse_status == soeasy::common::ParseStatus::kEmptyContent);
-    const QString empty_html = soeasy::gui::DocumentViewerWidget::BuildStatusNoticeHtml(empty_preview);
+    CHECK(empty_preview.parse_status == snowrevery::common::ParseStatus::kEmptyContent);
+    const QString empty_html = snowrevery::gui::DocumentViewerWidget::BuildStatusNoticeHtml(empty_preview);
     CHECK(empty_html.contains("#475569") && !empty_html.contains("#991B1B") && !empty_html.contains("#FEF2F2"));
     {
-      soeasy::gui::ParseIssuesDialog issues_dlg(pipeline->search_coordinator());
+      snowrevery::gui::ParseIssuesDialog issues_dlg(pipeline->search_coordinator());
       issues_dlg.Reload();
       auto *tbl = issues_dlg.findChild<QTableWidget *>();
       auto *combo = issues_dlg.findChild<QComboBox *>();
       CHECK(tbl != nullptr && combo != nullptr);
-      const int empty_idx = combo->findData(static_cast<int>(soeasy::common::ParseStatus::kEmptyContent));
+      const int empty_idx = combo->findData(static_cast<int>(snowrevery::common::ParseStatus::kEmptyContent));
       CHECK(empty_idx >= 0);
       combo->setCurrentIndex(empty_idx);
       app.processEvents();
@@ -1015,7 +1018,7 @@ int main(int argc, char *argv[]) {
     // Status bar badge + [Details] button & IndexProgressDialog lifecycle (cancel sync, RetranslateUi, has_followup, auto-close)
     {
       pipeline->PerformInitialScan();  // Reset any prior CancelScan state from earlier MainWindow teardown
-      soeasy::gui::MainWindow detail_win(pipeline);
+      snowrevery::gui::MainWindow detail_win(pipeline);
       detail_win.show();
       app.processEvents();
       auto *parse_btn = detail_win.findChild<QPushButton *>("statusParseBtn");
@@ -1043,7 +1046,7 @@ int main(int argc, char *argv[]) {
       CHECK(detail_btn->isVisible());
       detail_btn->click();
       app.processEvents();
-      auto *progress_dlg = detail_win.findChild<soeasy::gui::IndexProgressDialog *>();
+      auto *progress_dlg = detail_win.findChild<snowrevery::gui::IndexProgressDialog *>();
       CHECK(progress_dlg != nullptr && progress_dlg->isVisible());
       progress_dlg->Refresh();
       // has_followup = true must keep detail dialog & button active
@@ -1092,47 +1095,48 @@ int main(int argc, char *argv[]) {
       CHECK(!progress_dlg->isVisible());
     }
 
-    auto unindexed_pdf_preview = soeasy::gui::DocumentViewerWidget::LoadPreviewDocument(
-        0, locked_pdf_path, pipeline->search_coordinator());
+    auto unindexed_pdf_preview =
+        snowrevery::gui::DocumentViewerWidget::LoadPreviewDocument(0, locked_pdf_path, pipeline->search_coordinator());
     CHECK(!unindexed_pdf_preview.has_content);
     CHECK(unindexed_pdf_preview.content.empty());
 
     // Unindexed plain-text structured formats (.svg/.eml) and whitespace-prefixed %PDF- must stay blocked
     const QString raw_svg_path = QString::fromStdString(preview_dir) + "/raw_vector.svg";
     WriteFile(raw_svg_path.toStdString(), "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>");
-    auto svg_preview = soeasy::gui::DocumentViewerWidget::LoadPreviewDocument(0, raw_svg_path, pipeline->search_coordinator());
+    auto svg_preview =
+        snowrevery::gui::DocumentViewerWidget::LoadPreviewDocument(0, raw_svg_path, pipeline->search_coordinator());
     CHECK(!svg_preview.has_content);
     CHECK(svg_preview.content.empty());
 
     const QString disguised_pdf_path = QString::fromStdString(preview_dir) + "/disguised_pdf.txt";
     WriteFile(disguised_pdf_path.toStdString(), "  \n%PDF-1.5\n1 0 obj\n<<>>\nendobj\n");
-    auto disguised_preview =
-        soeasy::gui::DocumentViewerWidget::LoadPreviewDocument(0, disguised_pdf_path, pipeline->search_coordinator());
+    auto disguised_preview = snowrevery::gui::DocumentViewerWidget::LoadPreviewDocument(0, disguised_pdf_path,
+                                                                                        pipeline->search_coordinator());
     CHECK(!disguised_preview.has_content);
     CHECK(disguised_preview.content.empty());
 
     // Status notice rendering + XSS escaping for timeout/crashed/failed + truncation notice on UI thread
-    soeasy::gui::DocumentPreviewResult xss_fail;
-    xss_fail.parse_status = soeasy::common::ParseStatus::kFailed;
+    snowrevery::gui::DocumentPreviewResult xss_fail;
+    xss_fail.parse_status = snowrevery::common::ParseStatus::kFailed;
     xss_fail.issue_reason = "<script>alert(1)</script> & broken";
-    const QString fail_html = soeasy::gui::DocumentViewerWidget::BuildStatusNoticeHtml(xss_fail);
+    const QString fail_html = snowrevery::gui::DocumentViewerWidget::BuildStatusNoticeHtml(xss_fail);
     CHECK(!fail_html.contains("<script>"));
     CHECK(fail_html.contains("&lt;script&gt;"));
 
-    soeasy::gui::DocumentPreviewResult trunc_res;
+    snowrevery::gui::DocumentPreviewResult trunc_res;
     trunc_res.has_content = true;
     trunc_res.truncated = true;
     trunc_res.content = "hello";
-    CHECK(soeasy::gui::DocumentViewerWidget::FormatPreviewText(trunc_res).contains("hello"));
-    CHECK(soeasy::gui::DocumentViewerWidget::FormatPreviewText(trunc_res) != "hello");
+    CHECK(snowrevery::gui::DocumentViewerWidget::FormatPreviewText(trunc_res).contains("hello"));
+    CHECK(snowrevery::gui::DocumentViewerWidget::FormatPreviewText(trunc_res) != "hello");
 
     // End-to-end PreviewPanel async load of encrypted doc must NOT leak %PDF-
     {
-      soeasy::gui::MainWindow preview_win(pipeline);
+      snowrevery::gui::MainWindow preview_win(pipeline);
       preview_win.show();
       app.processEvents();
-      auto *ppanel = preview_win.findChild<soeasy::gui::PreviewPanel *>();
-      auto *viewer = ppanel ? ppanel->findChild<soeasy::gui::DocumentViewerWidget *>() : nullptr;
+      auto *ppanel = preview_win.findChild<snowrevery::gui::PreviewPanel *>();
+      auto *viewer = ppanel ? ppanel->findChild<snowrevery::gui::DocumentViewerWidget *>() : nullptr;
       CHECK(ppanel != nullptr && viewer != nullptr);
       ppanel->LoadDocument(990003, "locked_preview.pdf", locked_pdf_path, {});
       ppanel->WaitForLoadFinished(3000);
@@ -1148,20 +1152,20 @@ int main(int argc, char *argv[]) {
     // MainWindow parse health badge in healthy and kEmptyContent-only states MUST stay concise & neutral slate
     CHECK(storage->ClearAll());
     CHECK(storage->IndexDocument(990007, blank_pdf_path.toStdString(), "ok_doc.pdf", "pdf", 68, 1700000206, 1,
-                                 "HealthyDocumentText", static_cast<int>(soeasy::common::ParseStatus::kOk), ""));
+                                 "HealthyDocumentText", static_cast<int>(snowrevery::common::ParseStatus::kOk), ""));
     {
-      soeasy::gui::MainWindow healthy_win(pipeline);
+      snowrevery::gui::MainWindow healthy_win(pipeline);
       healthy_win.show();
       app.processEvents();
       auto *healthy_btn = healthy_win.findChild<QPushButton *>("statusParseBtn");
       CHECK(healthy_btn != nullptr && healthy_btn->text() == "解析详情: 正常 1");
       CHECK(healthy_btn->styleSheet().contains("#475569") && !healthy_btn->styleSheet().contains("#15803D"));
     }
-    CHECK(storage->IndexDocument(990008, empty_docx_path.toStdString(), "empty_only.docx", "docx", 1024, 1700000207,
-                                 1, "", static_cast<int>(soeasy::common::ParseStatus::kEmptyContent),
+    CHECK(storage->IndexDocument(990008, empty_docx_path.toStdString(), "empty_only.docx", "docx", 1024, 1700000207, 1,
+                                 "", static_cast<int>(snowrevery::common::ParseStatus::kEmptyContent),
                                  "Document contains no extractable text"));
     {
-      soeasy::gui::MainWindow empty_only_win(pipeline);
+      snowrevery::gui::MainWindow empty_only_win(pipeline);
       empty_only_win.show();
       app.processEvents();
       auto *empty_parse_btn = empty_only_win.findChild<QPushButton *>("statusParseBtn");
@@ -1185,13 +1189,13 @@ int main(int argc, char *argv[]) {
   // -------------------------------------------------------------
   std::cout << "[Step Extra] 测试 SearchTableModel / ResultView 中文拼音+自然数字排序与反复正反排稳定性...\n";
   {
-    soeasy::gui::ResultView sort_view;
+    snowrevery::gui::ResultView sort_view;
     auto *sort_model = sort_view.search_model();
     CHECK(sort_model != nullptr);
 
-    std::vector<soeasy::gui::DisplayResultItem> items;
+    std::vector<snowrevery::gui::DisplayResultItem> items;
     auto push_item = [&](int64_t id, const QString &name, uint64_t size, int64_t mtime, double score) {
-      soeasy::gui::DisplayResultItem it;
+      snowrevery::gui::DisplayResultItem it;
       it.doc_id = id;
       it.file_name = name;
       it.file_path = QString("/tmp/sort_%1/%2").arg(id).arg(name);
@@ -1216,15 +1220,15 @@ int main(int argc, char *argv[]) {
 
     sort_view.SetResults(items);
     sort_view.selectRow(29);  // doc_id == 202 ("测试2.txt")
-    const QModelIndex tracked = sort_model->index(29, soeasy::gui::SearchTableModel::kColFileName);
+    const QModelIndex tracked = sort_model->index(29, snowrevery::gui::SearchTableModel::kColFileName);
     CHECK(sort_model->GetItem(tracked.row())->doc_id == 202);
     const QPersistentModelIndex persistent_idx(tracked);
 
     // Cycle Ascending -> Descending -> Ascending across every column without crash
     const int cols[] = {
-        soeasy::gui::SearchTableModel::kColFileName, soeasy::gui::SearchTableModel::kColPath,
-        soeasy::gui::SearchTableModel::kColSize,     soeasy::gui::SearchTableModel::kColMtime,
-        soeasy::gui::SearchTableModel::kColScore,    soeasy::gui::SearchTableModel::kColIndex,
+        snowrevery::gui::SearchTableModel::kColFileName, snowrevery::gui::SearchTableModel::kColPath,
+        snowrevery::gui::SearchTableModel::kColSize,     snowrevery::gui::SearchTableModel::kColMtime,
+        snowrevery::gui::SearchTableModel::kColScore,    snowrevery::gui::SearchTableModel::kColIndex,
     };
     for (int rep = 0; rep < 3; ++rep) {
       for (int col : cols) {
@@ -1238,9 +1242,9 @@ int main(int argc, char *argv[]) {
     CHECK(sort_model->GetItem(persistent_idx.row())->doc_id == 202);
 
     // Verify ascending Chinese Pinyin (zh-CN) + Natural Numeric + Latin Case-Insensitive order
-    soeasy::gui::I18n::Instance().SetLanguage("zh");
-    sort_model->sort(soeasy::gui::SearchTableModel::kColIndex, Qt::AscendingOrder);
-    sort_model->sort(soeasy::gui::SearchTableModel::kColFileName, Qt::AscendingOrder);
+    snowrevery::gui::I18n::Instance().SetLanguage("zh");
+    sort_model->sort(snowrevery::gui::SearchTableModel::kColIndex, Qt::AscendingOrder);
+    sort_model->sort(snowrevery::gui::SearchTableModel::kColFileName, Qt::AscendingOrder);
     std::vector<QString> distinct_order;
     for (const auto &it : sort_model->items()) {
       if (distinct_order.empty() || distinct_order.back() != it.file_name) {
@@ -1268,7 +1272,7 @@ int main(int argc, char *argv[]) {
     CHECK(idx_of(distinct_order, QStringLiteral("B2.txt")) < idx_of(distinct_order, QStringLiteral("b10.txt")));
 
     // Verify Descending order is exact reverse of Ascending on distinct keys and preserves duplicate stability
-    sort_model->sort(soeasy::gui::SearchTableModel::kColFileName, Qt::DescendingOrder);
+    sort_model->sort(snowrevery::gui::SearchTableModel::kColFileName, Qt::DescendingOrder);
     std::vector<QString> desc_distinct;
     for (const auto &it : sort_model->items()) {
       if (desc_distinct.empty() || desc_distinct.back() != it.file_name) {
@@ -1292,8 +1296,8 @@ int main(int argc, char *argv[]) {
     CHECK(sort_model->GetItem(first_dup_row + 27)->doc_id == 127);
 
     // Verify English UI mode (en-US) Latin + Natural Numeric sorting, then restore zh
-    soeasy::gui::I18n::Instance().SetLanguage("en");
-    sort_model->sort(soeasy::gui::SearchTableModel::kColFileName, Qt::AscendingOrder);
+    snowrevery::gui::I18n::Instance().SetLanguage("en");
+    sort_model->sort(snowrevery::gui::SearchTableModel::kColFileName, Qt::AscendingOrder);
     std::vector<QString> en_distinct;
     for (const auto &it : sort_model->items()) {
       if (en_distinct.empty() || en_distinct.back() != it.file_name) {
@@ -1304,15 +1308,15 @@ int main(int argc, char *argv[]) {
     CHECK(idx_of(en_distinct, QStringLiteral("测试.txt")) < idx_of(en_distinct, QStringLiteral("测试1.txt")));
     CHECK(idx_of(en_distinct, QStringLiteral("测试1.txt")) < idx_of(en_distinct, QStringLiteral("测试2.txt")));
     CHECK(idx_of(en_distinct, QStringLiteral("测试2.txt")) < idx_of(en_distinct, QStringLiteral("测试10.txt")));
-    soeasy::gui::I18n::Instance().SetLanguage("zh");
+    snowrevery::gui::I18n::Instance().SetLanguage("zh");
 
     // Verify ResultView 3-click cycle (Asc -> Desc -> Score Desc) does not crash
     QMetaObject::invokeMethod(sort_view.horizontalHeader(), "sectionClicked", Qt::DirectConnection,
-                              Q_ARG(int, soeasy::gui::SearchTableModel::kColFileName));
+                              Q_ARG(int, snowrevery::gui::SearchTableModel::kColFileName));
     QMetaObject::invokeMethod(sort_view.horizontalHeader(), "sectionClicked", Qt::DirectConnection,
-                              Q_ARG(int, soeasy::gui::SearchTableModel::kColFileName));
+                              Q_ARG(int, snowrevery::gui::SearchTableModel::kColFileName));
     QMetaObject::invokeMethod(sort_view.horizontalHeader(), "sectionClicked", Qt::DirectConnection,
-                              Q_ARG(int, soeasy::gui::SearchTableModel::kColFileName));
+                              Q_ARG(int, snowrevery::gui::SearchTableModel::kColFileName));
     std::cout << "  -> SearchTableModel / ResultView 反复排序稳定性与中文拼音/自然数字顺序验证通过!\n";
   }
 

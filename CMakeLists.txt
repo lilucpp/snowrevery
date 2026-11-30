@@ -2,11 +2,11 @@ cmake_minimum_required(VERSION 3.16)
 if(POLICY CMP0167)
     cmake_policy(SET CMP0167 OLD)
 endif()
-project(soeasy VERSION 0.4.6 LANGUAGES C CXX)
+project(snowrevery VERSION 0.5.0 LANGUAGES C CXX)
 
 add_compile_definitions(
-    SOEASY_PROJECT_ROOT_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
-    SOEASY_VERSION="${PROJECT_VERSION}"
+    SNOWREVERY_PROJECT_ROOT_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    SNOWREVERY_VERSION="${PROJECT_VERSION}"
 )
 
 set(CMAKE_CXX_STANDARD 17)
@@ -27,15 +27,15 @@ if(BUILD_GUI)
 endif()
 if(NOT DEFINED OpenCV_DIR OR OpenCV_DIR STREQUAL "")
     if(WIN32)
-        set(_SOEASY_OPENCV_PREBUILT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/opencv/windows-x64")
+        set(_SNOWREVERY_OPENCV_PREBUILT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/opencv/windows-x64")
     else()
-        set(_SOEASY_OPENCV_PREBUILT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/opencv/linux-x86_64")
+        set(_SNOWREVERY_OPENCV_PREBUILT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/opencv/linux-x86_64")
     endif()
     foreach(_OCV_CANDIDATE
-        "${_SOEASY_OPENCV_PREBUILT_ROOT}/lib/cmake/opencv4"
-        "${_SOEASY_OPENCV_PREBUILT_ROOT}/x64/mingw/staticlib"
-        "${_SOEASY_OPENCV_PREBUILT_ROOT}/x64/mingw/lib"
-        "${_SOEASY_OPENCV_PREBUILT_ROOT}"
+        "${_SNOWREVERY_OPENCV_PREBUILT_ROOT}/lib/cmake/opencv4"
+        "${_SNOWREVERY_OPENCV_PREBUILT_ROOT}/x64/mingw/staticlib"
+        "${_SNOWREVERY_OPENCV_PREBUILT_ROOT}/x64/mingw/lib"
+        "${_SNOWREVERY_OPENCV_PREBUILT_ROOT}"
     )
         if(EXISTS "${_OCV_CANDIDATE}/OpenCVConfig.cmake")
             set(OpenCV_DIR "${_OCV_CANDIDATE}")
@@ -99,7 +99,7 @@ if(WIN32 AND NOT EXISTS "${_ORT_LIB_DIR}/onnxruntime.lib")
         file(COPY ${_ORT_LOCAL_LIBS} DESTINATION "${_ORT_LIB_DIR}/")
     else()
         set(_ORT_MIRRORS
-            "https://github.com/lilucpp/soeasy/releases/download/win-env-v1/onnxruntime-win-x64-1.20.0.zip"
+            "https://github.com/lilucpp/snowrevery/releases/download/win-env-v1/onnxruntime-win-x64-1.20.0.zip"
             "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.0/microsoft.ml.onnxruntime.1.20.0.nupkg"
             "https://github.com/microsoft/onnxruntime/releases/download/v1.20.0/onnxruntime-win-x64-1.20.0.zip"
         )
@@ -244,7 +244,7 @@ include_directories(SYSTEM ${CMAKE_CURRENT_SOURCE_DIR}/third_party/subprocess)
 # -------------------------------------------------------------
 # 4. Common Library (spdlog Logging + System Utilities)
 # -------------------------------------------------------------
-add_library(soeasy_common STATIC
+add_library(snowrevery_common STATIC
     src/common/app_paths.cpp
     src/common/logger.cpp
     src/common/encoding_utils.cpp
@@ -252,32 +252,32 @@ add_library(soeasy_common STATIC
     src/common/snippet_highlighter.cpp
     src/common/machine_key_provider.cpp
 )
-target_include_directories(soeasy_common PUBLIC
+target_include_directories(snowrevery_common PUBLIC
     src
     third_party/spdlog/include
     third_party/utfcpp/source
 )
 if(WIN32)
-    target_link_libraries(soeasy_common PUBLIC pthread Boost::nowide advapi32)
+    target_link_libraries(snowrevery_common PUBLIC pthread Boost::nowide advapi32)
 else()
-    target_link_libraries(soeasy_common PUBLIC rt pthread Boost::nowide)
+    target_link_libraries(snowrevery_common PUBLIC rt pthread Boost::nowide)
 endif()
 
 # -------------------------------------------------------------
 # 5. Cap'n Proto Schema & RPC Library
 # -------------------------------------------------------------
-add_library(soeasy_schema STATIC
-    schema/soeasy_ipc.capnp.c++
+add_library(snowrevery_schema STATIC
+    schema/snowrevery_ipc.capnp.c++
 )
-target_include_directories(soeasy_schema PUBLIC
+target_include_directories(snowrevery_schema PUBLIC
     schema
 )
 if(NOT WIN32)
-    target_include_directories(soeasy_schema PUBLIC
+    target_include_directories(snowrevery_schema PUBLIC
         third_party/sysroot/usr/include
     )
 endif()
-target_link_libraries(soeasy_schema PUBLIC
+target_link_libraries(snowrevery_schema PUBLIC
     capnp-rpc capnp kj-async kj
     $<$<BOOL:${WIN32}>:ws2_32>
 )
@@ -285,7 +285,7 @@ target_link_libraries(soeasy_schema PUBLIC
 # -------------------------------------------------------------
 # 6. Storage Subsystem (SQLite3MC + FTS5 + cppjieba + Zstd)
 # -------------------------------------------------------------
-add_library(soeasy_storage STATIC
+add_library(snowrevery_storage STATIC
     src/storage/dat_jieba.cpp
     src/storage/fts5_jieba_tokenizer.cpp
     src/storage/reader_connection_pool.cpp
@@ -295,7 +295,7 @@ add_library(soeasy_storage STATIC
     src/storage/storage_reader.cpp
     src/storage/storage_maintenance.cpp
 )
-target_include_directories(soeasy_storage PUBLIC
+target_include_directories(snowrevery_storage PUBLIC
     src
     third_party/sqlite3mc
     third_party/SQLiteCpp/include
@@ -304,8 +304,8 @@ target_include_directories(soeasy_storage PUBLIC
     third_party/darts
     third_party/zstd/lib
 )
-target_link_libraries(soeasy_storage PUBLIC
-    soeasy_common
+target_link_libraries(snowrevery_storage PUBLIC
+    snowrevery_common
     SQLiteCpp
     sqlite3mc
     libzstd_static
@@ -322,7 +322,7 @@ target_include_directories(build_dat_dict PRIVATE
 # -------------------------------------------------------------
 # 7. Worker Subsystem (L1 Text Parser, L2 Office Parser, L3 Image Parser & Worker Loop)
 # -------------------------------------------------------------
-add_library(soeasy_worker_lib STATIC
+add_library(snowrevery_worker_lib STATIC
     third_party/miniz/miniz.c
     src/worker/archive_reader.cpp
     src/worker/l1_text_parser.cpp
@@ -334,7 +334,7 @@ add_library(soeasy_worker_lib STATIC
     src/worker/ocr/ocr_engine_factory.cpp
     src/worker/worker_loop.cpp
 )
-target_include_directories(soeasy_worker_lib PUBLIC
+target_include_directories(snowrevery_worker_lib PUBLIC
     src
     schema
     third_party/miniz
@@ -344,7 +344,7 @@ target_include_directories(soeasy_worker_lib PUBLIC
     ${OpenCV_INCLUDE_DIRS}
 )
 if(NOT WIN32)
-    target_include_directories(soeasy_worker_lib PUBLIC
+    target_include_directories(snowrevery_worker_lib PUBLIC
         third_party/sysroot/usr/include
     )
 endif()
@@ -353,35 +353,35 @@ find_library(XML2_LIB NAMES xml2 libxml2.so.2 libxml2 REQUIRED)
 find_library(Z_LIB NAMES z libz.so.1 libz REQUIRED)
 
 if(WIN32)
-    set(_SOEASY_LIBARCHIVE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libarchive/windows-x64")
+    set(_SNOWREVERY_LIBARCHIVE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libarchive/windows-x64")
 else()
-    set(_SOEASY_LIBARCHIVE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libarchive/linux-x86_64")
+    set(_SNOWREVERY_LIBARCHIVE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libarchive/linux-x86_64")
 endif()
 
-if(EXISTS "${_SOEASY_LIBARCHIVE_ROOT}/include/archive.h" AND EXISTS "${_SOEASY_LIBARCHIVE_ROOT}/lib/libarchive.a")
-    message(STATUS "[LibArchive] Using prebuilt minimal static LibArchive from: ${_SOEASY_LIBARCHIVE_ROOT}")
-    target_include_directories(soeasy_worker_lib PUBLIC "${_SOEASY_LIBARCHIVE_ROOT}/include")
-    target_compile_definitions(soeasy_worker_lib PUBLIC LIBARCHIVE_STATIC)
-    set(_SOEASY_LIBARCHIVE_LIBS "${_SOEASY_LIBARCHIVE_ROOT}/lib/libarchive.a")
-    if(EXISTS "${_SOEASY_LIBARCHIVE_ROOT}/lib/libbz2.a")
-        list(APPEND _SOEASY_LIBARCHIVE_LIBS "${_SOEASY_LIBARCHIVE_ROOT}/lib/libbz2.a")
+if(EXISTS "${_SNOWREVERY_LIBARCHIVE_ROOT}/include/archive.h" AND EXISTS "${_SNOWREVERY_LIBARCHIVE_ROOT}/lib/libarchive.a")
+    message(STATUS "[LibArchive] Using prebuilt minimal static LibArchive from: ${_SNOWREVERY_LIBARCHIVE_ROOT}")
+    target_include_directories(snowrevery_worker_lib PUBLIC "${_SNOWREVERY_LIBARCHIVE_ROOT}/include")
+    target_compile_definitions(snowrevery_worker_lib PUBLIC LIBARCHIVE_STATIC)
+    set(_SNOWREVERY_LIBARCHIVE_LIBS "${_SNOWREVERY_LIBARCHIVE_ROOT}/lib/libarchive.a")
+    if(EXISTS "${_SNOWREVERY_LIBARCHIVE_ROOT}/lib/libbz2.a")
+        list(APPEND _SNOWREVERY_LIBARCHIVE_LIBS "${_SNOWREVERY_LIBARCHIVE_ROOT}/lib/libbz2.a")
     endif()
-    find_library(_SOEASY_LZMA_LIB NAMES lzma liblzma.a liblzma liblzma.so.5 REQUIRED)
-    list(APPEND _SOEASY_LIBARCHIVE_LIBS "${_SOEASY_LZMA_LIB}" libzstd_static)
+    find_library(_SNOWREVERY_LZMA_LIB NAMES lzma liblzma.a liblzma liblzma.so.5 REQUIRED)
+    list(APPEND _SNOWREVERY_LIBARCHIVE_LIBS "${_SNOWREVERY_LZMA_LIB}" libzstd_static)
     if(WIN32)
-        list(APPEND _SOEASY_LIBARCHIVE_LIBS bcrypt)
+        list(APPEND _SNOWREVERY_LIBARCHIVE_LIBS bcrypt)
     endif()
 else()
     find_package(LibArchive REQUIRED)
-    target_include_directories(soeasy_worker_lib PUBLIC ${LibArchive_INCLUDE_DIRS})
-    set(_SOEASY_LIBARCHIVE_LIBS ${LibArchive_LIBRARIES})
+    target_include_directories(snowrevery_worker_lib PUBLIC ${LibArchive_INCLUDE_DIRS})
+    set(_SNOWREVERY_LIBARCHIVE_LIBS ${LibArchive_LIBRARIES})
 endif()
 
-target_link_libraries(soeasy_worker_lib PUBLIC
-    soeasy_common
-    soeasy_schema
+target_link_libraries(snowrevery_worker_lib PUBLIC
+    snowrevery_common
+    snowrevery_schema
     doctotext
-    ${_SOEASY_LIBARCHIVE_LIBS}
+    ${_SNOWREVERY_LIBARCHIVE_LIBS}
     ${XML2_LIB}
     uchardet
     capnp
@@ -392,17 +392,17 @@ target_link_libraries(soeasy_worker_lib PUBLIC
     Iconv::Iconv
 )
 
-add_executable(soeasy-worker
+add_executable(snowrevery-worker
     src/worker/main_worker.cpp
 )
-target_link_libraries(soeasy-worker PRIVATE
-    soeasy_worker_lib
+target_link_libraries(snowrevery-worker PRIVATE
+    snowrevery_worker_lib
 )
 
 # -------------------------------------------------------------
 # 8. Service Subsystem (Watcher, Debouncer, NameIndex, Pipeline, Guard)
 # -------------------------------------------------------------
-add_library(soeasy_service STATIC
+add_library(snowrevery_service STATIC
     src/service/archive_index_runner.cpp
     src/service/path_filter_policy.cpp
     src/service/file_crawler.cpp
@@ -421,21 +421,21 @@ add_library(soeasy_service STATIC
     src/service/async_write_queue.cpp
     src/service/dictionary_service.cpp
 )
-target_include_directories(soeasy_service PUBLIC
+target_include_directories(snowrevery_service PUBLIC
     src
     schema
     third_party
     third_party/efsw/include
 )
 if(NOT WIN32)
-    target_include_directories(soeasy_service PUBLIC
+    target_include_directories(snowrevery_service PUBLIC
         third_party/sysroot/usr/include
     )
 endif()
 if(WIN32)
-    target_link_libraries(soeasy_service PUBLIC
-        soeasy_common
-        soeasy_schema
+    target_link_libraries(snowrevery_service PUBLIC
+        snowrevery_common
+        snowrevery_schema
         efsw-static
         capnp
         kj
@@ -444,21 +444,21 @@ if(WIN32)
         ws2_32
         Iconv::Iconv
     )
-    target_link_libraries(soeasy_service PRIVATE
-        soeasy_storage
+    target_link_libraries(snowrevery_service PRIVATE
+        snowrevery_storage
     )
 else()
-    target_link_libraries(soeasy_service PUBLIC
-        soeasy_common
-        soeasy_schema
+    target_link_libraries(snowrevery_service PUBLIC
+        snowrevery_common
+        snowrevery_schema
         efsw-static
         capnp
         kj
         pthread
         rt
     )
-    target_link_libraries(soeasy_service PRIVATE
-        soeasy_storage
+    target_link_libraries(snowrevery_service PRIVATE
+        snowrevery_storage
     )
 endif()
 
@@ -481,7 +481,7 @@ if(BUILD_TESTS)
   FetchContent_MakeAvailable(googletest)
   include(GoogleTest)
 
-  macro(add_soeasy_test target_name timeout_sec)
+  macro(add_snowrevery_test target_name timeout_sec)
     add_test(NAME ${target_name} COMMAND ${target_name})
     set(actual_timeout ${timeout_sec})
     if(WIN32)
@@ -499,48 +499,48 @@ if(BUILD_TESTS)
       tests/test_storage_engine.cpp
   )
   target_link_libraries(test_storage_engine PRIVATE
-      soeasy_storage
+      snowrevery_storage
   )
-  add_soeasy_test(test_storage_engine 30)
+  add_snowrevery_test(test_storage_engine 30)
 
   # Stage 2 Test: Reader Connection Pool & Concurrent Read/Write Under WAL
   add_executable(test_connection_pool
       tests/test_connection_pool.cpp
   )
   target_link_libraries(test_connection_pool PRIVATE
-      soeasy_storage
-      soeasy_common
+      snowrevery_storage
+      snowrevery_common
   )
-  add_soeasy_test(test_connection_pool 30)
+  add_snowrevery_test(test_connection_pool 30)
 
   # Phase 2 Test: Sandbox & IPC
   add_executable(test_sandbox_ipc
       tests/test_sandbox_ipc.cpp
   )
   target_link_libraries(test_sandbox_ipc PRIVATE
-      soeasy_service
-      soeasy_worker_lib
-      soeasy_storage
+      snowrevery_service
+      snowrevery_worker_lib
+      snowrevery_storage
   )
-  add_soeasy_test(test_sandbox_ipc 30)
+  add_snowrevery_test(test_sandbox_ipc 30)
 
   # Phase 3 Test: Watcher, Debouncer, NameIndex & Live Pipeline
   add_executable(test_watch_and_index
       tests/test_watch_and_index.cpp
   )
   target_link_libraries(test_watch_and_index PRIVATE
-      soeasy_service
-      soeasy_storage
-      soeasy_worker_lib
+      snowrevery_service
+      snowrevery_storage
+      snowrevery_worker_lib
   )
-  add_soeasy_test(test_watch_and_index 30)
+  add_snowrevery_test(test_watch_and_index 30)
 endif()
 
 # -------------------------------------------------------------
 # 10. GUI Subsystem (Qt5 Widgets Desktop Frontend)
 # -------------------------------------------------------------
 if(BUILD_GUI)
-add_library(soeasy_unibreak STATIC
+add_library(snowrevery_unibreak STATIC
     third_party/libunibreak/unibreakbase.c
     third_party/libunibreak/unibreakdef.c
     third_party/libunibreak/linebreak.c
@@ -549,33 +549,33 @@ add_library(soeasy_unibreak STATIC
     third_party/libunibreak/eastasianwidthdef.c
     third_party/libunibreak/emojidef.c
 )
-target_include_directories(soeasy_unibreak PUBLIC
+target_include_directories(snowrevery_unibreak PUBLIC
     third_party/libunibreak
 )
 
-add_library(soeasy_hyphen STATIC
+add_library(snowrevery_hyphen STATIC
     third_party/hyphen/hyphen.c
     third_party/hyphen/hnjalloc.c
 )
-target_include_directories(soeasy_hyphen PUBLIC
+target_include_directories(snowrevery_hyphen PUBLIC
     third_party/hyphen
 )
 
-add_library(soeasy_qsourcehighlite STATIC
+add_library(snowrevery_qsourcehighlite STATIC
     third_party/QSourceHighlite/languagedata.cpp
     third_party/QSourceHighlite/qsourcehighliter.cpp
     third_party/QSourceHighlite/qsourcehighliterthemes.cpp
 )
-set_target_properties(soeasy_qsourcehighlite PROPERTIES AUTOMOC OFF)
-target_include_directories(soeasy_qsourcehighlite PUBLIC
+set_target_properties(snowrevery_qsourcehighlite PROPERTIES AUTOMOC OFF)
+target_include_directories(snowrevery_qsourcehighlite PUBLIC
     third_party/QSourceHighlite
 )
-target_link_libraries(soeasy_qsourcehighlite PUBLIC
+target_link_libraries(snowrevery_qsourcehighlite PUBLIC
     Qt5::Core
     Qt5::Gui
 )
 
-add_library(soeasy_gui STATIC
+add_library(snowrevery_gui STATIC
     src/gui/gui_utils.h
     src/gui/i18n.cpp
     src/gui/icon_provider.cpp
@@ -603,48 +603,48 @@ add_library(soeasy_gui STATIC
     src/gui/main_window.cpp
     resources/resources.qrc
 )
-target_include_directories(soeasy_gui PUBLIC
+target_include_directories(snowrevery_gui PUBLIC
     src
 )
-target_link_libraries(soeasy_gui PUBLIC
+target_link_libraries(snowrevery_gui PUBLIC
     Qt5::Widgets
     Qt5::Gui
     Qt5::Core
     Qt5::Network
-    soeasy_service
-    soeasy_unibreak
-    soeasy_hyphen
-    soeasy_qsourcehighlite
+    snowrevery_service
+    snowrevery_unibreak
+    snowrevery_hyphen
+    snowrevery_qsourcehighlite
 )
 
-set(SOEASY_GUI_WIN32_RESOURCES "")
+set(SNOWREVERY_GUI_WIN32_RESOURCES "")
 if(WIN32)
-    set(SOEASY_GUI_WIN32_RESOURCES resources/soeasy.rc)
+    set(SNOWREVERY_GUI_WIN32_RESOURCES resources/snowrevery.rc)
 endif()
 
-add_executable(soeasy-gui WIN32
+add_executable(snowrevery-gui WIN32
     src/gui/main.cpp
-    ${SOEASY_GUI_WIN32_RESOURCES}
+    ${SNOWREVERY_GUI_WIN32_RESOURCES}
 )
-target_link_libraries(soeasy-gui PRIVATE
-    soeasy_gui
-    soeasy_storage
+target_link_libraries(snowrevery-gui PRIVATE
+    snowrevery_gui
+    snowrevery_storage
 )
 endif()
 
 # -------------------------------------------------------------
 # 10.1 CLI Subsystem (Headless Unix CLI Binary)
 # -------------------------------------------------------------
-add_executable(soeasy-cli
+add_executable(snowrevery-cli
     src/cli/main_cli.cpp
 )
-target_include_directories(soeasy-cli PRIVATE
+target_include_directories(snowrevery-cli PRIVATE
     src
 )
-target_link_libraries(soeasy-cli PRIVATE
-    soeasy_service
-    soeasy_storage
-    soeasy_common
+target_link_libraries(snowrevery-cli PRIVATE
+    snowrevery_service
+    snowrevery_storage
+    snowrevery_common
 )
 
 if(BUILD_GUI AND BUILD_TOOLS)
@@ -653,7 +653,7 @@ if(BUILD_GUI AND BUILD_TOOLS)
       tests/render_hero_shot.cpp
   )
   target_link_libraries(render_hero_shot PRIVATE
-      soeasy_gui
+      snowrevery_gui
       Qt5::Widgets
       Qt5::Gui
       Qt5::Core
@@ -664,10 +664,10 @@ if(BUILD_GUI AND BUILD_TOOLS)
       tests/capture_real_search_screenshot.cpp
   )
   target_link_libraries(capture_real_search_screenshot PRIVATE
-      soeasy_gui
-      soeasy_service
-      soeasy_storage
-      soeasy_common
+      snowrevery_gui
+      snowrevery_service
+      snowrevery_storage
+      snowrevery_common
       Qt5::Widgets
       Qt5::Gui
       Qt5::Core
@@ -681,27 +681,27 @@ if(BUILD_TESTS)
       tests/test_gui_smoke.cpp
   )
   target_link_libraries(test_gui_smoke PRIVATE
-      soeasy_gui
-      soeasy_storage
+      snowrevery_gui
+      snowrevery_storage
       Qt5::Widgets
       Qt5::Gui
       Qt5::Core
   )
-  add_soeasy_test(test_gui_smoke 30)
+  add_snowrevery_test(test_gui_smoke 30)
 
   # Stage 4 Performance & Scale Test: 10,000+ Viewport Scroll, Snippet & Memory Stress
   add_executable(test_large_scale_perf
       tests/test_large_scale_perf.cpp
   )
   target_link_libraries(test_large_scale_perf PRIVATE
-      soeasy_gui
-      soeasy_storage
-      soeasy_common
+      snowrevery_gui
+      snowrevery_storage
+      snowrevery_common
       Qt5::Widgets
       Qt5::Gui
       Qt5::Core
   )
-  add_soeasy_test(test_large_scale_perf 45)
+  add_snowrevery_test(test_large_scale_perf 45)
   endif()
 
   # Phase 5 Test: L2 Office Document Parser (OOXML, PDF, Sandbox & FTS5)
@@ -713,11 +713,11 @@ if(BUILD_TESTS)
       third_party/miniz
   )
   target_link_libraries(test_office_parser PRIVATE
-      soeasy_worker_lib
-      soeasy_service
-      soeasy_storage
+      snowrevery_worker_lib
+      snowrevery_service
+      snowrevery_storage
   )
-  add_soeasy_test(test_office_parser 30)
+  add_snowrevery_test(test_office_parser 30)
 
   # Architecture Refactoring Test: Worker Parser Polymorphism & ParserRegistry (Stage 1)
   add_executable(test_parser_registry
@@ -727,11 +727,11 @@ if(BUILD_TESTS)
       src
   )
   target_link_libraries(test_parser_registry PRIVATE
-      soeasy_worker_lib
-      soeasy_service
-      soeasy_storage
+      snowrevery_worker_lib
+      snowrevery_service
+      snowrevery_storage
   )
-  add_soeasy_test(test_parser_registry 30)
+  add_snowrevery_test(test_parser_registry 30)
 
   # Architecture Refactoring Test: Mid-tier CQRS SearchCoordinator (Stage 3)
   add_executable(test_search_coordinator
@@ -741,78 +741,78 @@ if(BUILD_TESTS)
       src
   )
   target_link_libraries(test_search_coordinator PRIVATE
-      soeasy_service
-      soeasy_storage
-      soeasy_common
+      snowrevery_service
+      snowrevery_storage
+      snowrevery_common
   )
-  add_soeasy_test(test_search_coordinator 30)
+  add_snowrevery_test(test_search_coordinator 30)
 
   # Test: spdlog Logging & Index Rebuild Verification
   add_executable(test_logging_and_rebuild
       tests/test_logging_and_rebuild.cpp
   )
   target_link_libraries(test_logging_and_rebuild PRIVATE
-      soeasy_service
-      soeasy_worker_lib
-      soeasy_storage
-      soeasy_common
+      snowrevery_service
+      snowrevery_worker_lib
+      snowrevery_storage
+      snowrevery_common
   )
-  add_soeasy_test(test_logging_and_rebuild 30)
+  add_snowrevery_test(test_logging_and_rebuild 30)
 
   # Test: L3 Image OCR Parser & Scientific Filtering
   add_executable(test_image_ocr
       tests/test_image_ocr.cpp
   )
   target_link_libraries(test_image_ocr PRIVATE
-      soeasy_worker_lib
-      soeasy_service
-      soeasy_storage
-      soeasy_common
+      snowrevery_worker_lib
+      snowrevery_service
+      snowrevery_storage
+      snowrevery_common
   )
-  add_soeasy_test(test_image_ocr 30)
+  add_snowrevery_test(test_image_ocr 30)
 
   # Comprehensive Matrix Verification: Idle cycle, scaling, large/small files, crash recovery
   add_executable(test_comprehensive_matrix
       tests/test_comprehensive_matrix.cpp
   )
   target_link_libraries(test_comprehensive_matrix PRIVATE
-      soeasy_worker_lib
-      soeasy_service
-      soeasy_storage
-      soeasy_common
+      snowrevery_worker_lib
+      snowrevery_service
+      snowrevery_storage
+      snowrevery_common
   )
-  add_soeasy_test(test_comprehensive_matrix 45)
+  add_snowrevery_test(test_comprehensive_matrix 45)
 
   # Test: DAT Jieba & Overlay User Dict Test Suite
   add_executable(test_dat_jieba
       tests/test_dat_jieba.cpp
   )
   target_link_libraries(test_dat_jieba PRIVATE
-      soeasy_storage
-      soeasy_common
+      snowrevery_storage
+      snowrevery_common
   )
-  add_soeasy_test(test_dat_jieba 30)
+  add_snowrevery_test(test_dat_jieba 30)
 
   # Test: System Environment & Resource Limits Optimization
   add_executable(test_system_env
       tests/test_system_env.cpp
   )
   target_link_libraries(test_system_env PRIVATE
-      soeasy_common
+      snowrevery_common
   )
-  add_soeasy_test(test_system_env 15)
+  add_snowrevery_test(test_system_env 15)
 
   # Test & Benchmark: Investigation of Log Printing Impact on Parser
   add_executable(test_log_impact
       tests/test_log_impact.cpp
   )
   target_link_libraries(test_log_impact PRIVATE
-      soeasy_worker_lib
-      soeasy_service
-      soeasy_storage
-      soeasy_common
+      snowrevery_worker_lib
+      snowrevery_service
+      snowrevery_storage
+      snowrevery_common
   )
-  add_soeasy_test(test_log_impact 30)
+  add_snowrevery_test(test_log_impact 30)
 
   # Stage 4 GoogleTest & GoogleMock Modern Test Suite: Storage Engine & Transaction RAII Safety
   add_executable(test_storage_transaction_gtest
@@ -822,8 +822,8 @@ if(BUILD_TESTS)
       src
   )
   target_link_libraries(test_storage_transaction_gtest PRIVATE
-      soeasy_storage
-      soeasy_common
+      snowrevery_storage
+      snowrevery_common
       GTest::gtest
       GTest::gtest_main
       GTest::gmock
@@ -845,7 +845,7 @@ if(BUILD_TESTS)
       third_party/utfcpp/source
   )
   target_link_libraries(test_snippet_highlighter_gtest PRIVATE
-      soeasy_common
+      snowrevery_common
       GTest::gtest
       GTest::gtest_main
   )
@@ -867,8 +867,8 @@ if(BUILD_TESTS)
       third_party/utfcpp/source
   )
   target_link_libraries(test_fts5_syntax_gtest PRIVATE
-      soeasy_storage
-      soeasy_common
+      snowrevery_storage
+      snowrevery_common
       GTest::gtest
       GTest::gtest_main
   )
@@ -891,8 +891,8 @@ if(BUILD_TESTS)
       third_party/utfcpp/source
   )
   target_link_libraries(test_sqlitecpp_gtest PRIVATE
-      soeasy_storage
-      soeasy_common
+      snowrevery_storage
+      snowrevery_common
       SQLiteCpp
       sqlite3mc
       GTest::gtest
@@ -918,8 +918,8 @@ if(BUILD_TESTS)
       third_party/spdlog/include
   )
   target_link_libraries(test_machine_key_provider_gtest PRIVATE
-      soeasy_storage
-      soeasy_common
+      snowrevery_storage
+      snowrevery_common
       SQLiteCpp
       sqlite3mc
       GTest::gtest
@@ -941,9 +941,9 @@ if(BUILD_TESTS)
       src
   )
   target_link_libraries(test_name_index_gtest PRIVATE
-      soeasy_service
-      soeasy_storage
-      soeasy_common
+      snowrevery_service
+      snowrevery_storage
+      snowrevery_common
       GTest::gtest
       GTest::gtest_main
   )
@@ -964,9 +964,9 @@ if(BUILD_TESTS)
       .
   )
   target_link_libraries(test_index_state_machine_gtest PRIVATE
-      soeasy_service
-      soeasy_storage
-      soeasy_common
+      snowrevery_service
+      snowrevery_storage
+      snowrevery_common
       GTest::gtest
       GTest::gtest_main
   )
@@ -987,10 +987,10 @@ if(BUILD_TESTS)
       .
   )
   target_link_libraries(test_archive_reader_gtest PRIVATE
-      soeasy_worker_lib
-      soeasy_service
-      soeasy_storage
-      soeasy_common
+      snowrevery_worker_lib
+      snowrevery_service
+      snowrevery_storage
+      snowrevery_common
       GTest::gtest
       GTest::gtest_main
   )
@@ -1012,13 +1012,13 @@ if(BUILD_TESTS)
       third_party
   )
   target_link_libraries(test_cli_and_paths_gtest PRIVATE
-      soeasy_service
-      soeasy_storage
-      soeasy_common
+      snowrevery_service
+      snowrevery_storage
+      snowrevery_common
       GTest::gtest
       GTest::gtest_main
   )
-  add_dependencies(test_cli_and_paths_gtest soeasy-cli soeasy-worker)
+  add_dependencies(test_cli_and_paths_gtest snowrevery-cli snowrevery-worker)
   gtest_discover_tests(test_cli_and_paths_gtest
       DISCOVERY_MODE PRE_TEST
       PROPERTIES
@@ -1033,25 +1033,25 @@ if(BUILD_TESTS)
       tests/test_knuth_plass.cpp
   )
   target_link_libraries(test_knuth_plass PRIVATE
-      soeasy_gui
+      snowrevery_gui
       Qt5::Widgets
       Qt5::Gui
       Qt5::Core
   )
-  add_soeasy_test(test_knuth_plass 30)
+  add_snowrevery_test(test_knuth_plass 30)
 
   # Knuth-Plass Viewer Widget, Mode Routing & Performance Tests
   add_executable(test_knuth_plass_viewer
       tests/test_knuth_plass_viewer.cpp
   )
   target_link_libraries(test_knuth_plass_viewer PRIVATE
-      soeasy_gui
-      soeasy_common
+      snowrevery_gui
+      snowrevery_common
       Qt5::Widgets
       Qt5::Gui
       Qt5::Core
   )
-  add_soeasy_test(test_knuth_plass_viewer 30)
+  add_snowrevery_test(test_knuth_plass_viewer 30)
   endif()
 endif()
 
@@ -1061,8 +1061,8 @@ endif()
 if(BUILD_GUI)
 add_custom_target(package_zip
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/scripts/package.sh
-    DEPENDS soeasy-gui soeasy-worker soeasy-cli
+    DEPENDS snowrevery-gui snowrevery-worker snowrevery-cli
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    COMMENT "Building and packaging SoEasy standalone release zip..."
+    COMMENT "Building and packaging Snowrevery standalone release zip..."
 )
 endif()

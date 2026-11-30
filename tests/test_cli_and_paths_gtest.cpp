@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <gtest/gtest.h>
@@ -35,8 +35,8 @@ struct CliRunResult {
 class ScopedTempDir {
  public:
   explicit ScopedTempDir(const std::string &prefix) {
-    const std::string name = prefix + "_" + std::to_string(soeasy::test::GetProcessIdCompat());
-    dir_ = soeasy::test::GetTestTempPath(name);
+    const std::string name = prefix + "_" + std::to_string(snowrevery::test::GetProcessIdCompat());
+    dir_ = snowrevery::test::GetTestTempPath(name);
     std::error_code ec;
     fs::remove_all(dir_, ec);
     fs::create_directories(dir_, ec);
@@ -72,18 +72,18 @@ std::string DrainPipe(FILE *pipe_file) {
 }
 
 std::string FindCliBinary() {
-  const fs::path exe_dir = soeasy::common::AppPaths::ResolveExecutableDir();
+  const fs::path exe_dir = snowrevery::common::AppPaths::ResolveExecutableDir();
 #ifdef _WIN32
-  const std::string cli_name = "soeasy-cli.exe";
+  const std::string cli_name = "snowrevery-cli.exe";
 #else
-  const std::string cli_name = "soeasy-cli";
+  const std::string cli_name = "snowrevery-cli";
 #endif
   if (!exe_dir.empty()) {
     const fs::path cand = exe_dir / cli_name;
     std::error_code ec;
     const bool found = fs::exists(cand, ec);
     if (!ec && found) {
-      return soeasy::common::EncodingUtils::PathToUtf8(cand);
+      return snowrevery::common::EncodingUtils::PathToUtf8(cand);
     }
   }
   return {};
@@ -91,7 +91,7 @@ std::string FindCliBinary() {
 
 CliRunResult RunCliProcess(const std::vector<std::string> &args) {
   CliRunResult result;
-  std::vector<const char *> argv = soeasy::service::ToArgv(args);
+  std::vector<const char *> argv = snowrevery::service::ToArgv(args);
   subprocess_s proc{};
   const int options = subprocess_option_inherit_environment | subprocess_option_no_window;
   if (subprocess_create(argv.data(), options, &proc) != 0) {
@@ -110,49 +110,49 @@ CliRunResult RunCliProcess(const std::vector<std::string> &args) {
 }  // namespace
 
 TEST(AppPathsTest, ResolvesSharedLayoutAndValidatesDictDir) {
-  const std::string app_dir = soeasy::common::AppPaths::ResolveAppDataDir();
+  const std::string app_dir = snowrevery::common::AppPaths::ResolveAppDataDir();
   EXPECT_FALSE(app_dir.empty());
 
-  const std::string cfg_path = soeasy::common::AppPaths::ResolveConfigPath(app_dir);
-  const std::string db_path = soeasy::common::AppPaths::ResolveDatabasePath(app_dir);
+  const std::string cfg_path = snowrevery::common::AppPaths::ResolveConfigPath(app_dir);
+  const std::string db_path = snowrevery::common::AppPaths::ResolveDatabasePath(app_dir);
   EXPECT_NE(cfg_path.find("config.json"), std::string::npos);
-  EXPECT_NE(db_path.find("soeasy_index.db"), std::string::npos);
+  EXPECT_NE(db_path.find("snowrevery_index.db"), std::string::npos);
 
-  const fs::path exe_dir = soeasy::common::AppPaths::ResolveExecutableDir();
+  const fs::path exe_dir = snowrevery::common::AppPaths::ResolveExecutableDir();
   EXPECT_FALSE(exe_dir.empty());
 
-  const std::string dict_dir = soeasy::test::FindDictDir();
-  EXPECT_TRUE(soeasy::common::AppPaths::IsValidDictDir(dict_dir));
-  EXPECT_FALSE(soeasy::common::AppPaths::IsValidDictDir(""));
-  EXPECT_FALSE(soeasy::common::AppPaths::IsValidDictDir("/nonexistent_soeasy_dict_dir_xyz"));
+  const std::string dict_dir = snowrevery::test::FindDictDir();
+  EXPECT_TRUE(snowrevery::common::AppPaths::IsValidDictDir(dict_dir));
+  EXPECT_FALSE(snowrevery::common::AppPaths::IsValidDictDir(""));
+  EXPECT_FALSE(snowrevery::common::AppPaths::IsValidDictDir("/nonexistent_snowrevery_dict_dir_xyz"));
 }
 
 TEST(StorageMigrationTest, OpenWithLegacyMigrationRekeysLegacyDatabase) {
-  const ScopedTempDir tmp("soeasy_legacy_rekey_test");
-  const std::string db_path = soeasy::common::EncodingUtils::PathToUtf8(tmp.path() / "legacy.db");
-  const std::string dict_dir = soeasy::test::FindDictDir();
-  const std::string legacy_key = soeasy::common::MachineKeyProvider::kDefaultLegacyKey;
+  const ScopedTempDir tmp("snowrevery_legacy_rekey_test");
+  const std::string db_path = snowrevery::common::EncodingUtils::PathToUtf8(tmp.path() / "legacy.db");
+  const std::string dict_dir = snowrevery::test::FindDictDir();
+  const std::string legacy_key = snowrevery::common::MachineKeyProvider::kDefaultLegacyKey;
   const std::string new_key = "test-machine-bound-key-0123456789abcdef";
 
   {
-    soeasy::storage::StorageEngine legacy_storage;
+    snowrevery::storage::StorageEngine legacy_storage;
     ASSERT_TRUE(legacy_storage.Open(db_path, legacy_key, dict_dir));
-    soeasy::storage::DocumentIndexEntry entry;
+    snowrevery::storage::DocumentIndexEntry entry;
     entry.doc_id = 4242;
     entry.file_name = "legacy_doc.txt";
-    entry.file_path = soeasy::common::EncodingUtils::PathToUtf8(tmp.path() / "legacy_doc.txt");
+    entry.file_path = snowrevery::common::EncodingUtils::PathToUtf8(tmp.path() / "legacy_doc.txt");
     entry.ext = "txt";
     entry.file_size = 32;
     entry.mtime = 1700000000;
     entry.parse_level = 1;
-    entry.parse_stat = static_cast<int>(soeasy::common::ParseStatus::kOk);
+    entry.parse_stat = static_cast<int>(snowrevery::common::ParseStatus::kOk);
     entry.utf8_content = "legacy rekey migration sentinel";
     ASSERT_TRUE(legacy_storage.IndexDocument(entry));
     legacy_storage.Close();
   }
 
   {
-    soeasy::storage::StorageEngine migrated;
+    snowrevery::storage::StorageEngine migrated;
     ASSERT_TRUE(migrated.OpenWithLegacyMigration(db_path, new_key, legacy_key, dict_dir));
     std::string content;
     EXPECT_TRUE(migrated.GetDocumentContent(4242, &content));
@@ -161,9 +161,9 @@ TEST(StorageMigrationTest, OpenWithLegacyMigrationRekeysLegacyDatabase) {
   }
 
   {
-    soeasy::storage::StorageEngine wrong_legacy_key;
+    snowrevery::storage::StorageEngine wrong_legacy_key;
     EXPECT_FALSE(wrong_legacy_key.Open(db_path, legacy_key, dict_dir));
-    soeasy::storage::StorageEngine reopen_primary;
+    snowrevery::storage::StorageEngine reopen_primary;
     ASSERT_TRUE(reopen_primary.Open(db_path, new_key, dict_dir));
     reopen_primary.Close();
   }
@@ -172,10 +172,10 @@ TEST(StorageMigrationTest, OpenWithLegacyMigrationRekeysLegacyDatabase) {
 TEST(CliIntegrationTest, IndexSearchModesSnippetsAndSharedConfig) {
   const std::string cli_bin = FindCliBinary();
   ASSERT_FALSE(cli_bin.empty());
-  const std::string worker_bin = soeasy::test::FindWorkerBin();
-  const std::string dict_dir = soeasy::test::FindDictDir();
+  const std::string worker_bin = snowrevery::test::FindWorkerBin();
+  const std::string dict_dir = snowrevery::test::FindDictDir();
 
-  const ScopedTempDir tmp("soeasy_cli_gtest");
+  const ScopedTempDir tmp("snowrevery_cli_gtest");
   const fs::path docs_dir = tmp.path() / "docs";
   std::error_code ec;
   fs::create_directories(docs_dir, ec);
@@ -190,9 +190,9 @@ TEST(CliIntegrationTest, IndexSearchModesSnippetsAndSharedConfig) {
     ofs << "Synthetic document body with cli_sentinel_token for item " << idx << '\n';
   }
 
-  const std::string db_path = soeasy::common::EncodingUtils::PathToUtf8(tmp.path() / "cli.db");
-  const std::string cfg_path = soeasy::common::EncodingUtils::PathToUtf8(tmp.path() / "config.json");
-  const std::string docs_utf8 = soeasy::common::EncodingUtils::PathToUtf8(docs_dir);
+  const std::string db_path = snowrevery::common::EncodingUtils::PathToUtf8(tmp.path() / "cli.db");
+  const std::string cfg_path = snowrevery::common::EncodingUtils::PathToUtf8(tmp.path() / "config.json");
+  const std::string docs_utf8 = snowrevery::common::EncodingUtils::PathToUtf8(docs_dir);
 
   const CliRunResult index_res = RunCliProcess(
       {cli_bin, "--db", db_path, "--config", cfg_path, "--worker", worker_bin, "--dict", dict_dir, "index", docs_utf8});

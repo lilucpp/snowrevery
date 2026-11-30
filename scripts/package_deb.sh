@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Copyright 2026 SoEasy Team. All rights reserved.
-# Build a Debian/Ubuntu (.deb) installer package for SoEasy Desktop Search Engine.
+# Copyright 2026 Snowrevery Team. All rights reserved.
+# Build a Debian/Ubuntu (.deb) installer package for Snowrevery Desktop Search Engine.
 
 set -euo pipefail
 
@@ -38,22 +38,22 @@ done
 
 RAW_TAG="$(git -C "${PROJECT_ROOT}" describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
 VERSION="${VERSION:-${RAW_TAG#v}}"
-VERSION="${VERSION:-0.4.6}"
+VERSION="${VERSION:-0.5.0}"
 # Debian package versions must start with a digit and should not contain spaces
 DEB_VERSION="$(echo "${VERSION}" | sed 's/^[^0-9]*//; s/-/~/g')"
 if [[ -z "${DEB_VERSION}" ]]; then
-    DEB_VERSION="0.4.6"
+    DEB_VERSION="0.5.0"
 fi
 
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo "amd64")"
 DIST_DIR="${PROJECT_ROOT}/dist"
 USER_STAGE_DIR="${STAGE_DIR}"
-STAGE_DIR="${STAGE_DIR:-${DIST_DIR}/soeasy-v${VERSION}-linux-x86_64}"
+STAGE_DIR="${STAGE_DIR:-${DIST_DIR}/snowrevery-v${VERSION}-linux-x86_64}"
 DEB_ROOT="${DIST_DIR}/deb_root_${DEB_VERSION}_${ARCH}"
-DEB_FILE="${DIST_DIR}/soeasy_${DEB_VERSION}_${ARCH}.deb"
+DEB_FILE="${DIST_DIR}/snowrevery_${DEB_VERSION}_${ARCH}.deb"
 
 echo "========================================================"
-echo "   SoEasy Debian/Ubuntu (.deb) 打包系统"
+echo "   Snowrevery Debian/Ubuntu (.deb) 打包系统"
 echo "   版本: ${DEB_VERSION}  |  架构: ${ARCH}"
 echo "========================================================"
 
@@ -68,82 +68,82 @@ else
     echo "[1/5] 复用已构建分发目录: ${STAGE_DIR}"
 fi
 
-echo "[2/5] 构建 FHS 规范目录树 (/opt/soeasy + /usr/bin + /usr/share)..."
+echo "[2/5] 构建 FHS 规范目录树 (/opt/snowrevery + /usr/bin + /usr/share)..."
 rm -rf "${DEB_ROOT}" "${DEB_FILE}"
 mkdir -p "${DEB_ROOT}/DEBIAN"
-mkdir -p "${DEB_ROOT}/opt/soeasy"
+mkdir -p "${DEB_ROOT}/opt/snowrevery"
 mkdir -p "${DEB_ROOT}/usr/bin"
-mkdir -p "${DEB_ROOT}/usr/share/soeasy"
+mkdir -p "${DEB_ROOT}/usr/share/snowrevery"
 mkdir -p "${DEB_ROOT}/usr/share/applications"
 mkdir -p "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps"
 mkdir -p "${DEB_ROOT}/etc/sysctl.d"
 
-# 拷贝核心运行目录到 /opt/soeasy (仅保留运行时文件，剔除便携包专用脚本及静态库)
-cp -a "${STAGE_DIR}/bin" "${DEB_ROOT}/opt/soeasy/"
-cp -a "${STAGE_DIR}/lib" "${DEB_ROOT}/opt/soeasy/"
-cp -a "${STAGE_DIR}/plugins" "${DEB_ROOT}/opt/soeasy/"
-cp -a "${STAGE_DIR}/dict" "${DEB_ROOT}/opt/soeasy/"
+# 拷贝核心运行目录到 /opt/snowrevery (仅保留运行时文件，剔除便携包专用脚本及静态库)
+cp -a "${STAGE_DIR}/bin" "${DEB_ROOT}/opt/snowrevery/"
+cp -a "${STAGE_DIR}/lib" "${DEB_ROOT}/opt/snowrevery/"
+cp -a "${STAGE_DIR}/plugins" "${DEB_ROOT}/opt/snowrevery/"
+cp -a "${STAGE_DIR}/dict" "${DEB_ROOT}/opt/snowrevery/"
 if [[ -d "${STAGE_DIR}/fonts" ]]; then
-    cp -a "${STAGE_DIR}/fonts" "${DEB_ROOT}/opt/soeasy/"
+    cp -a "${STAGE_DIR}/fonts" "${DEB_ROOT}/opt/snowrevery/"
 fi
-cp -a "${STAGE_DIR}/models" "${DEB_ROOT}/opt/soeasy/"
-cp -a "${STAGE_DIR}/icons" "${DEB_ROOT}/opt/soeasy/"
-cp -p "${STAGE_DIR}/run.sh" "${DEB_ROOT}/opt/soeasy/"
+cp -a "${STAGE_DIR}/models" "${DEB_ROOT}/opt/snowrevery/"
+cp -a "${STAGE_DIR}/icons" "${DEB_ROOT}/opt/snowrevery/"
+cp -p "${STAGE_DIR}/run.sh" "${DEB_ROOT}/opt/snowrevery/"
 if [[ -f "${STAGE_DIR}/README.md" ]]; then
-    cp -p "${STAGE_DIR}/README.md" "${DEB_ROOT}/opt/soeasy/"
+    cp -p "${STAGE_DIR}/README.md" "${DEB_ROOT}/opt/snowrevery/"
 fi
-find "${DEB_ROOT}/opt/soeasy/lib" -maxdepth 1 -name '*.a' -delete 2>/dev/null || true
-chmod 0755 "${DEB_ROOT}/opt/soeasy/bin/"* "${DEB_ROOT}/opt/soeasy/run.sh"
+find "${DEB_ROOT}/opt/snowrevery/lib" -maxdepth 1 -name '*.a' -delete 2>/dev/null || true
+chmod 0755 "${DEB_ROOT}/opt/snowrevery/bin/"* "${DEB_ROOT}/opt/snowrevery/run.sh"
 
 # 创建 /usr/bin 全局入口脚本
-cat << 'EOF' > "${DEB_ROOT}/usr/bin/soeasy-gui"
+cat << 'EOF' > "${DEB_ROOT}/usr/bin/snowrevery-gui"
 #!/usr/bin/env bash
-exec /opt/soeasy/run.sh "$@"
+exec /opt/snowrevery/run.sh "$@"
 EOF
-chmod 0755 "${DEB_ROOT}/usr/bin/soeasy-gui"
+chmod 0755 "${DEB_ROOT}/usr/bin/snowrevery-gui"
 
-cat << 'EOF' > "${DEB_ROOT}/usr/bin/soeasy-cli"
+cat << 'EOF' > "${DEB_ROOT}/usr/bin/snowrevery-cli"
 #!/usr/bin/env bash
-export LD_LIBRARY_PATH="/opt/soeasy/lib:${LD_LIBRARY_PATH:-}"
-exec /opt/soeasy/bin/soeasy-cli "$@"
+export LD_LIBRARY_PATH="/opt/snowrevery/lib:${LD_LIBRARY_PATH:-}"
+exec /opt/snowrevery/bin/snowrevery-cli "$@"
 EOF
-chmod 0755 "${DEB_ROOT}/usr/bin/soeasy-cli"
+chmod 0755 "${DEB_ROOT}/usr/bin/snowrevery-cli"
 
 # 软链接词典与字体到标准共享路径，确保在任意工作目录下均可自动发现
-ln -s /opt/soeasy/dict "${DEB_ROOT}/usr/share/soeasy/dict"
-if [[ -d "${DEB_ROOT}/opt/soeasy/fonts" ]]; then
-    ln -s /opt/soeasy/fonts "${DEB_ROOT}/usr/share/soeasy/fonts"
+ln -s /opt/snowrevery/dict "${DEB_ROOT}/usr/share/snowrevery/dict"
+if [[ -d "${DEB_ROOT}/opt/snowrevery/fonts" ]]; then
+    ln -s /opt/snowrevery/fonts "${DEB_ROOT}/usr/share/snowrevery/fonts"
 fi
 
 # 安装标准桌面菜单项与主题图标
-if [[ -f "${PROJECT_ROOT}/resources/icons/soeasy.png" ]]; then
-    cp -p "${PROJECT_ROOT}/resources/icons/soeasy.png" "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps/soeasy.png"
-    chmod 0644 "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps/soeasy.png"
+if [[ -f "${PROJECT_ROOT}/resources/icons/snowrevery.png" ]]; then
+    cp -p "${PROJECT_ROOT}/resources/icons/snowrevery.png" "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps/snowrevery.png"
+    chmod 0644 "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps/snowrevery.png"
 fi
 
-cat << 'EOF' > "${DEB_ROOT}/usr/share/applications/soeasy.desktop"
+cat << 'EOF' > "${DEB_ROOT}/usr/share/applications/snowrevery.desktop"
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=SoEasy
+Name=Snowrevery
 GenericName=Desktop Full-Text Search
-Comment=SoEasy Desktop Search Engine - 让电脑没有难搜的文件
-Exec=/usr/bin/soeasy-gui %F
-Icon=soeasy
+Comment=Snowrevery Desktop Search Engine - 让电脑没有难搜的文件
+Exec=/usr/bin/snowrevery-gui %F
+Icon=snowrevery
 Terminal=false
 Categories=Utility;
 Keywords=search;file;fts;ocr;desktop;
 StartupNotify=true
-StartupWMClass=soeasy-gui
+StartupWMClass=snowrevery-gui
 EOF
-chmod 0644 "${DEB_ROOT}/usr/share/applications/soeasy.desktop"
+chmod 0644 "${DEB_ROOT}/usr/share/applications/snowrevery.desktop"
 
 # 安装期调优 inotify 监听配额 (60- 前缀保留宿主机管理员 99- 配置的最高优先级)
-cat << 'EOF' > "${DEB_ROOT}/etc/sysctl.d/60-soeasy-inotify.conf"
-# Installed by SoEasy so real-time file watching works across large directories as a normal user
+cat << 'EOF' > "${DEB_ROOT}/etc/sysctl.d/60-snowrevery-inotify.conf"
+# Installed by Snowrevery so real-time file watching works across large directories as a normal user
 fs.inotify.max_user_watches=524288
 EOF
-chmod 0644 "${DEB_ROOT}/etc/sysctl.d/60-soeasy-inotify.conf"
+chmod 0644 "${DEB_ROOT}/etc/sysctl.d/60-snowrevery-inotify.conf"
 
 echo "[3/5] 计算系统动态库依赖 (dpkg-shlibdeps)..."
 DEPENDS_LINE="libc6, libstdc++6, libqt5widgets5, libqt5gui5, libqt5core5a, libqt5network5"
@@ -151,17 +151,17 @@ if command -v dpkg-shlibdeps >/dev/null 2>&1; then
     SHLIB_TMP="$(mktemp -d)"
     mkdir -p "${SHLIB_TMP}/debian"
     cat << 'EOF' > "${SHLIB_TMP}/debian/control"
-Source: soeasy
+Source: snowrevery
 Section: utils
 Priority: optional
-Maintainer: SoEasy Team <dev@soeasy.local>
+Maintainer: Snowrevery Team <dev@snowrevery.local>
 
-Package: soeasy
+Package: snowrevery
 Architecture: any
 EOF
-    # 为随包私有的 /opt/soeasy/lib 动态库生成本地 shlibs 映射，避免 dpkg-shlibdeps 报错或误引入系统包依赖 (如 libcapnp-1.0.1)
+    # 为随包私有的 /opt/snowrevery/lib 动态库生成本地 shlibs 映射，避免 dpkg-shlibdeps 报错或误引入系统包依赖 (如 libcapnp-1.0.1)
     : > "${SHLIB_TMP}/debian/shlibs.local"
-    for so_file in "${DEB_ROOT}/opt/soeasy/lib/"*.so*; do
+    for so_file in "${DEB_ROOT}/opt/snowrevery/lib/"*.so*; do
         [[ -e "${so_file}" ]] || continue
         soname="$(objdump -p "${so_file}" 2>/dev/null | awk '/SONAME/{print $2; exit}' || true)"
         if [[ -z "${soname}" ]]; then
@@ -183,17 +183,17 @@ EOF
     sort -u -o "${SHLIB_TMP}/debian/shlibs.local" "${SHLIB_TMP}/debian/shlibs.local"
 
     SHLIB_TARGETS=()
-    for f in "${DEB_ROOT}/opt/soeasy/bin/"* \
-             "${DEB_ROOT}/opt/soeasy/lib/"*.so* \
-             "${DEB_ROOT}/opt/soeasy/plugins/platforms/"*.so \
-             "${DEB_ROOT}/opt/soeasy/plugins/imageformats/"*.so; do
+    for f in "${DEB_ROOT}/opt/snowrevery/bin/"* \
+             "${DEB_ROOT}/opt/snowrevery/lib/"*.so* \
+             "${DEB_ROOT}/opt/snowrevery/plugins/platforms/"*.so \
+             "${DEB_ROOT}/opt/snowrevery/plugins/imageformats/"*.so; do
         if [[ -f "${f}" && ! -L "${f}" ]]; then
             SHLIB_TARGETS+=("${f}")
         fi
     done
 
     if (cd "${SHLIB_TMP}" && dpkg-shlibdeps \
-            -l"${DEB_ROOT}/opt/soeasy/lib" \
+            -l"${DEB_ROOT}/opt/snowrevery/lib" \
             --ignore-missing-info \
             -O "${SHLIB_TARGETS[@]}" > "${SHLIB_TMP}/substvars"); then
         COMPUTED_DEPS="$(grep -m1 '^shlibs:Depends=' "${SHLIB_TMP}/substvars" | cut -d= -f2- || true)"
@@ -211,25 +211,25 @@ echo "[4/5] 生成 DEBIAN 元数据与安装钩子 (postinst / postrm)..."
 INSTALLED_SIZE="$(du -sk "${DEB_ROOT}/opt" "${DEB_ROOT}/usr" "${DEB_ROOT}/etc" | awk '{sum+=$1} END {print sum}')"
 
 cat << EOF > "${DEB_ROOT}/DEBIAN/control"
-Package: soeasy
+Package: snowrevery
 Version: ${DEB_VERSION}
 Section: utils
 Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_SIZE}
-Maintainer: SoEasy Team <dev@soeasy.local>
-Homepage: https://github.com/lilucpp/soeasy
+Maintainer: Snowrevery Team <dev@snowrevery.local>
+Homepage: https://github.com/lilucpp/snowrevery
 Depends: ${DEPENDS_LINE}
 Recommends: desktop-file-utils, shared-mime-info
 Description: Native cross-platform desktop full-text search engine
- SoEasy is a fast, local-first desktop full-text search engine built with
+ Snowrevery is a fast, local-first desktop full-text search engine built with
  modern C++17 and Qt5. It indexes source code, Office/PDF documents, and
  scanned images (PP-OCRv6) into an encrypted SQLite FTS5 store, providing
- both a native desktop UI (soeasy-gui) and a headless CLI (soeasy-cli).
+ both a native desktop UI (snowrevery-gui) and a headless CLI (snowrevery-cli).
 EOF
 
 cat << 'EOF' > "${DEB_ROOT}/DEBIAN/conffiles"
-/etc/sysctl.d/60-soeasy-inotify.conf
+/etc/sysctl.d/60-snowrevery-inotify.conf
 EOF
 
 cat << 'EOF' > "${DEB_ROOT}/DEBIAN/postinst"
@@ -245,7 +245,7 @@ if [ "$1" = "configure" ]; then
     if [ -w /proc/sys/fs/inotify/max_user_watches ]; then
         CUR_WATCHES="$(cat /proc/sys/fs/inotify/max_user_watches 2>/dev/null || echo 0)"
         if [ "${CUR_WATCHES:-0}" -lt 524288 ] 2>/dev/null && command -v sysctl >/dev/null 2>&1; then
-            sysctl -p /etc/sysctl.d/60-soeasy-inotify.conf >/dev/null 2>&1 || true
+            sysctl -p /etc/sysctl.d/60-snowrevery-inotify.conf >/dev/null 2>&1 || true
         fi
     fi
 fi
@@ -264,7 +264,7 @@ if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
     fi
 fi
 if [ "$1" = "purge" ]; then
-    echo "SoEasy system files purged. Per-user index data (if any) is preserved under ~/.local/share/SoEasy/."
+    echo "Snowrevery system files purged. Per-user index data (if any) is preserved under ~/.local/share/Snowrevery/."
 fi
 exit 0
 EOF

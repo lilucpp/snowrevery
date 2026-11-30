@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/typesetting/cjk_typesetter.h"
@@ -18,7 +18,7 @@ extern "C" {
 #include "linebreak.h"
 }
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 namespace typesetting {
 
@@ -427,18 +427,19 @@ std::vector<Piece> SplitUnit(const QString &unit, int base_offset) {
     const QString ch_str = word.mid(i, step);
     const QChar ch = word[i];
 
-    if (ch == QChar(0x2014) && !pieces.empty() && !pieces.back().is_latin &&
-        pieces.back().text.endsWith(QChar(0x2014))) {
+    const bool merge_em_dash = (ch == QChar(0x2014) && !pieces.empty() && !pieces.back().is_latin &&
+                                pieces.back().text.endsWith(QChar(0x2014)));
+    const bool is_cjk = !merge_em_dash && IsCjkCharInUnit(cp, ch);
+    const bool merge_latin = !merge_em_dash && !is_cjk && !pieces.empty() && pieces.back().is_latin;
+
+    if (merge_em_dash || merge_latin) {
       pieces.back().text.append(ch_str);
       pieces.back().src_end = base_offset + i + step;
-    } else if (IsCjkCharInUnit(cp, ch)) {
+    } else if (is_cjk) {
       if (!pieces.empty() && MayBreakAtQuote(pieces.back(), ch)) {
         pieces.back().allow_break_after = true;
       }
       pieces.push_back({ch_str, false, false, false, base_offset + i, base_offset + i + step});
-    } else if (!pieces.empty() && pieces.back().is_latin) {
-      pieces.back().text.append(ch_str);
-      pieces.back().src_end = base_offset + i + step;
     } else {
       pieces.push_back({ch_str, true, false, false, base_offset + i, base_offset + i + step});
     }
@@ -609,4 +610,4 @@ TypesetParagraph BreakParagraph3Pass(const QString &raw_paragraph, const Typeset
 
 }  // namespace typesetting
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

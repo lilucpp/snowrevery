@@ -17,6 +17,7 @@
 #include "service/index_pipeline.h"
 #include "service/worker_guard.h"
 #include "storage/storage_engine.h"
+#include "subprocess.h"
 #include "tests/test_helper.h"
 #include "worker/archive_reader.h"
 
@@ -29,10 +30,22 @@ void WriteBinaryFile(const std::filesystem::path &path, const std::string &conte
 }
 
 std::string RunPythonScript(const std::string &script) {
-  const std::filesystem::path tmp = soeasy::test::GetTestTempPath("gen_archive_script.py");
+  const std::filesystem::path tmp = snowrevery::test::GetTestTempPath("gen_archive_script.py");
   WriteBinaryFile(tmp, script);
-  std::string cmd = "python3 \"" + tmp.string() + "\"";
-  const int rc = std::system(cmd.c_str());
+  const std::string tmp_utf8 = tmp.string();
+  const char *argv[] = {"python3", tmp_utf8.c_str(), nullptr};
+  subprocess_s proc{};
+  int rc = -1;
+  if (subprocess_create(
+          argv,
+          subprocess_option_inherit_environment | subprocess_option_search_user_path | subprocess_option_no_window,
+          &proc) == 0) {
+    int exit_code = -1;
+    if (subprocess_join(&proc, &exit_code) == 0) {
+      rc = exit_code;
+    }
+    subprocess_destroy(&proc);
+  }
   std::error_code ec;
   std::filesystem::remove(tmp, ec);
   return rc == 0 ? "" : ("python3 failed rc=" + std::to_string(rc));
@@ -44,7 +57,7 @@ class ArchiveReaderIntegrationTest : public ::testing::Test {
     const auto stamp = std::to_string(
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
             .count());
-    root_ = soeasy::test::GetTestTempPath("soeasy_arch_test_" + stamp);
+    root_ = snowrevery::test::GetTestTempPath("snowrevery_arch_test_" + stamp);
     std::error_code ec;
     std::filesystem::remove_all(root_, ec);
     std::filesystem::create_directories(root_);
@@ -74,7 +87,7 @@ def write_tar(path, mode, arc_name, data):
 
 # 1. ZIP with Chinese names + unselected ext + oversized ext
 with zipfile.ZipFile(os.path.join(root, "sample.zip"), "w", zipfile.ZIP_DEFLATED) as zf:
-    zf.writestr("中文目录/合同正文.txt", "SoEasyArchiveZipToken 中文归档".encode("utf-8"))
+    zf.writestr("中文目录/合同正文.txt", "SnowreveryArchiveZipToken 中文归档".encode("utf-8"))
     zf.writestr("ignored.exe", b"MZ\x90\x00skip_me")
     zf.writestr("oversized.txt", b"X" * 4096)
 
@@ -109,8 +122,8 @@ with zipfile.ZipFile(os.path.join(root, "nested_3layer.zip"), "w") as zf:
 )PY";
   ASSERT_EQ(RunPythonScript(py), "");
 
-  soeasy::worker::ArchiveReader reader;
-  soeasy::worker::ArchiveExtractOptions opts;
+  snowrevery::worker::ArchiveReader reader;
+  snowrevery::worker::ArchiveExtractOptions opts;
   opts.enabled_exts = {"txt", "md"};
   opts.max_entry_bytes = 2048;
 
@@ -120,7 +133,7 @@ with zipfile.ZipFile(os.path.join(root, "nested_3layer.zip"), "w") as zf:
     bool expect_skipped_large = false;
   };
   const std::vector<Case> cases = {
-      {"sample.zip", "SoEasyArchiveZipToken", true},
+      {"sample.zip", "SnowreveryArchiveZipToken", true},
       {"sample.tar", "TarTokenAlpha", false},
       {"sample.tgz", "TgzTokenBeta", false},
       {"sample.tbz2", "Tbz2TokenGamma", false},
@@ -140,14 +153,14 @@ with zipfile.ZipFile(os.path.join(root, "nested_3layer.zip"), "w") as zf:
     const std::string arch_path = (root_ / c.file).string();
     EXPECT_TRUE(reader.Extract(
         arch_path, opts,
-        [&](const soeasy::worker::ArchiveItem &item) {
+        [&](const snowrevery::worker::ArchiveItem &item) {
           if (item.ext == "exe") {
             saw_ignored_exe = true;
           }
-          if (item.event == soeasy::worker::ArchiveItemEvent::kSkippedTooLarge) {
+          if (item.event == snowrevery::worker::ArchiveItemEvent::kSkippedTooLarge) {
             saw_skipped_large = true;
           }
-          if (item.event == soeasy::worker::ArchiveItemEvent::kData && item.raw_data != nullptr) {
+          if (item.event == snowrevery::worker::ArchiveItemEvent::kData && item.raw_data != nullptr) {
             std::string body(item.raw_data, item.raw_size);
             if (body.find(c.expected_substr) != std::string::npos) {
               found_expected = true;
@@ -170,7 +183,7 @@ TEST_F(ArchiveReaderIntegrationTest, DetectsEncryptedZipEntryCleanly) {
   const std::string py = R"PY(
 import subprocess
 subprocess.check_call(
-    ["7z", "a", "-y", "-tzip", "-pSoEasyPass123", r")PY" +
+    ["7z", "a", "-y", "-tzip", "-pSnowreveryPass123", r")PY" +
                          enc_zip.generic_string() + R"PY(", r")PY" + src.generic_string() +
                          R"PY("],
     stdout=subprocess.DEVNULL,
@@ -179,16 +192,16 @@ subprocess.check_call(
 )PY";
   ASSERT_EQ(RunPythonScript(py), "");
 
-  soeasy::worker::ArchiveReader reader;
-  soeasy::worker::ArchiveExtractOptions opts;
+  snowrevery::worker::ArchiveReader reader;
+  snowrevery::worker::ArchiveExtractOptions opts;
   opts.enabled_exts = {"txt"};
 
   bool saw_encrypted = false;
   std::string err;
   reader.Extract(
       enc_zip.string(), opts,
-      [&](const soeasy::worker::ArchiveItem &item) {
-        if (item.event == soeasy::worker::ArchiveItemEvent::kEncrypted) {
+      [&](const snowrevery::worker::ArchiveItem &item) {
+        if (item.event == snowrevery::worker::ArchiveItemEvent::kEncrypted) {
           saw_encrypted = true;
         }
         return true;
@@ -209,10 +222,10 @@ with zipfile.ZipFile(os.path.join(root, "mixed.zip"), "w") as zf:
 )PY";
   ASSERT_EQ(RunPythonScript(py), "");
 
-  soeasy::service::WorkerGuard guard;
-  ASSERT_TRUE(guard.Init(soeasy::test::FindWorkerBin(), /*worker_count=*/1, /*timeout_ms=*/5000));
+  snowrevery::service::WorkerGuard guard;
+  ASSERT_TRUE(guard.Init(snowrevery::test::FindWorkerBin(), /*worker_count=*/1, /*timeout_ms=*/5000));
 
-  soeasy::service::ArchiveExtractTask task;
+  snowrevery::service::ArchiveExtractTask task;
   task.archive_path = (root_ / "mixed.zip").string();
   task.enabled_exts = {"pdf", "txt"};
   task.max_entry_bytes = 1024 * 1024;
@@ -221,15 +234,15 @@ with zipfile.ZipFile(os.path.join(root, "mixed.zip"), "w") as zf:
   bool parsed_good = false;
   bool saw_bad_pdf_failure = false;
   bool saw_leaf_crash_isolated = false;
-  soeasy::service::ArchiveExtractResult extract_res;
+  snowrevery::service::ArchiveExtractResult extract_res;
   ASSERT_TRUE(guard.ExecuteArchiveStream(
       task,
-      [&](soeasy::service::ArchiveStreamItem &&item) {
+      [&](snowrevery::service::ArchiveStreamItem &&item) {
         EXPECT_EQ(guard.worker_count(), 1u);
-        if (item.event != soeasy::service::ArchiveStreamEvent::kData) {
+        if (item.event != snowrevery::service::ArchiveStreamEvent::kData) {
           return true;
         }
-        soeasy::service::ParseTask parse_task;
+        snowrevery::service::ParseTask parse_task;
         parse_task.doc_id =
             (item.ext == "pdf") ? 101 : ((item.file_name.find("CRASH") != std::string::npos) ? 103 : 102);
         parse_task.file_path = item.virtual_path;
@@ -238,16 +251,16 @@ with zipfile.ZipFile(os.path.join(root, "mixed.zip"), "w") as zf:
         parse_task.timeout_ms = 5000;
         parse_task.raw_bytes = std::make_shared<const std::string>(std::move(item.raw_bytes));
 
-        soeasy::service::ParseTaskResult parse_res;
+        snowrevery::service::ParseTaskResult parse_res;
         EXPECT_TRUE(guard.ExecuteTask(parse_task, &parse_res));
-        if (item.ext == "pdf" && parse_res.status != soeasy::service::TaskStatus::kSuccess) {
+        if (item.ext == "pdf" && parse_res.status != snowrevery::service::TaskStatus::kSuccess) {
           saw_bad_pdf_failure = true;
         }
         if (item.file_name.find("TEST_TRIGGER_CRASH") != std::string::npos &&
-            parse_res.status == soeasy::service::TaskStatus::kCrashed) {
+            parse_res.status == snowrevery::service::TaskStatus::kCrashed) {
           saw_leaf_crash_isolated = true;
         }
-        if (item.file_name == "good.txt" && parse_res.status == soeasy::service::TaskStatus::kSuccess &&
+        if (item.file_name == "good.txt" && parse_res.status == snowrevery::service::TaskStatus::kSuccess &&
             parse_res.extracted_text.find("GoodArchiveSiblingToken") != std::string::npos) {
           parsed_good = true;
         }
@@ -255,7 +268,7 @@ with zipfile.ZipFile(os.path.join(root, "mixed.zip"), "w") as zf:
       },
       &extract_res));
 
-  EXPECT_EQ(extract_res.status, soeasy::service::TaskStatus::kSuccess) << "msg=" << extract_res.error_message;
+  EXPECT_EQ(extract_res.status, snowrevery::service::TaskStatus::kSuccess) << "msg=" << extract_res.error_message;
   EXPECT_TRUE(saw_bad_pdf_failure);
   EXPECT_TRUE(saw_leaf_crash_isolated);
   EXPECT_TRUE(parsed_good);
@@ -288,26 +301,26 @@ os.remove(os.path.join(docs, "_inner.tar.gz"))
   ASSERT_EQ(RunPythonScript(py_create), "");
   ASSERT_GT(std::filesystem::file_size(docs_dir / "bundle.zip"), 1500u);
 
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
-  ASSERT_TRUE(storage->Open(db_path.string(), "SoEasy_Archive_E2E_Pass!", soeasy::test::FindDictDir()));
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
+  ASSERT_TRUE(storage->Open(db_path.string(), "Snowrevery_Archive_E2E_Pass!", snowrevery::test::FindDictDir()));
 
-  auto guard = std::make_shared<soeasy::service::WorkerGuard>();
-  ASSERT_TRUE(guard->Init(soeasy::test::FindWorkerBin(), 2, 5000));
+  auto guard = std::make_shared<snowrevery::service::WorkerGuard>();
+  ASSERT_TRUE(guard->Init(snowrevery::test::FindWorkerBin(), 2, 5000));
 
-  auto config = std::make_shared<soeasy::service::IndexConfig>();
+  auto config = std::make_shared<snowrevery::service::IndexConfig>();
   config->SetIndexedDirectories({docs_dir.string()});
   // Container file (~2KB+) exceeds max_file_size (600B) and MUST still be traversed;
   // oversized_leaf.txt (>600B) MUST be skipped; contract_alpha.txt (~50B) MUST be indexed.
   config->set_max_file_size(600);
 
   auto exts_set = config->GetSupportedExtensions();
-  for (const auto &aext : soeasy::common::GetSupportedArchiveExtensions()) {
+  for (const auto &aext : snowrevery::common::GetSupportedArchiveExtensions()) {
     exts_set.insert(aext);
   }
   std::vector<std::string> enabled_exts(exts_set.begin(), exts_set.end());
   config->SetSupportedExtensions(enabled_exts);
 
-  auto pipeline = std::make_shared<soeasy::service::IndexPipeline>(config, guard, storage);
+  auto pipeline = std::make_shared<snowrevery::service::IndexPipeline>(config, guard, storage);
   ASSERT_TRUE(pipeline->Init());
 
   pipeline->PerformInitialScan();
@@ -360,7 +373,7 @@ with zipfile.ZipFile(os.path.join(docs, "bundle.zip"), "w", zipfile.ZIP_DEFLATED
   EXPECT_EQ(beta_hits[0].container_path, (docs_dir / "bundle.zip").generic_string());
 
   // 5. Disable archive extensions and prune -> removes both bundle.zip and its children!
-  for (const auto &aext : soeasy::common::GetSupportedArchiveExtensions()) {
+  for (const auto &aext : snowrevery::common::GetSupportedArchiveExtensions()) {
     exts_set.erase(aext);
   }
   config->SetSupportedExtensions(std::vector<std::string>(exts_set.begin(), exts_set.end()));
@@ -377,7 +390,7 @@ with zipfile.ZipFile(os.path.join(docs, "bundle.zip"), "w", zipfile.ZIP_DEFLATED
 }
 
 TEST_F(ArchiveReaderIntegrationTest, MigratesLegacyFilesTableMissingParentId) {
-  const std::filesystem::path work_dir = soeasy::test::GetTestTempPath("legacy_schema_upgrade");
+  const std::filesystem::path work_dir = snowrevery::test::GetTestTempPath("legacy_schema_upgrade");
   std::filesystem::remove_all(work_dir);
   std::filesystem::create_directories(work_dir);
   const std::filesystem::path db_path = work_dir / "legacy.db";
@@ -409,19 +422,19 @@ TEST_F(ArchiveReaderIntegrationTest, MigratesLegacyFilesTableMissingParentId) {
       "conn.close()\n";
   ASSERT_EQ(RunPythonScript(py), "");
 
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
-  ASSERT_TRUE(storage->Open(db_path.string(), "", soeasy::test::FindDictDir())) << storage->GetLastError();
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
+  ASSERT_TRUE(storage->Open(db_path.string(), "", snowrevery::test::FindDictDir())) << storage->GetLastError();
 
-  soeasy::storage::ArchiveContainerMeta meta;
+  snowrevery::storage::ArchiveContainerMeta meta;
   meta.container_id = 7001;
   meta.container_path = "/tmp/migrated.zip";
   meta.file_size = 512;
   meta.mtime = 1000;
-  meta.status = static_cast<int>(soeasy::common::ParseStatus::kOk);
+  meta.status = static_cast<int>(snowrevery::common::ParseStatus::kOk);
   meta.item_count = 1;
   ASSERT_TRUE(storage->UpsertArchiveContainer(meta));
 
-  soeasy::storage::DocumentIndexEntry child;
+  snowrevery::storage::DocumentIndexEntry child;
   child.doc_id = 7002;
   child.parent_id = 7001;
   child.file_path = "/tmp/migrated.zip!/inside.txt";
@@ -431,7 +444,7 @@ TEST_F(ArchiveReaderIntegrationTest, MigratesLegacyFilesTableMissingParentId) {
   child.mtime = 1000;
   child.parse_level = 1;
   child.utf8_content = "LegacyMigrationArchiveToken_2026";
-  child.parse_stat = static_cast<int>(soeasy::common::ParseStatus::kOk);
+  child.parse_stat = static_cast<int>(snowrevery::common::ParseStatus::kOk);
   ASSERT_TRUE(storage->IndexDocument(child));
 
   const auto parent_map = storage->GetContainerPathsByDocIds({7002, 42});
@@ -443,7 +456,7 @@ TEST_F(ArchiveReaderIntegrationTest, MigratesLegacyFilesTableMissingParentId) {
 }
 
 TEST_F(ArchiveReaderIntegrationTest, ReindexesInterruptedArchiveWithUnknownStatus) {
-  const std::filesystem::path work_dir = soeasy::test::GetTestTempPath("cancelled_archive_rescan");
+  const std::filesystem::path work_dir = snowrevery::test::GetTestTempPath("cancelled_archive_rescan");
   std::filesystem::remove_all(work_dir);
   const std::filesystem::path docs_dir = work_dir / "docs";
   std::filesystem::create_directories(docs_dir);
@@ -458,30 +471,30 @@ TEST_F(ArchiveReaderIntegrationTest, ReindexesInterruptedArchiveWithUnknownStatu
   ASSERT_EQ(RunPythonScript(py), "");
 
   const std::string db_path = (work_dir / "index.db").string();
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
-  ASSERT_TRUE(storage->Open(db_path, "", soeasy::test::FindDictDir())) << storage->GetLastError();
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
+  ASSERT_TRUE(storage->Open(db_path, "", snowrevery::test::FindDictDir())) << storage->GetLastError();
 
-  auto config = std::make_shared<soeasy::service::IndexConfig>();
+  auto config = std::make_shared<snowrevery::service::IndexConfig>();
   config->SetIndexedDirectories({docs_dir.string()});
   config->SetSupportedExtensions({"txt", "zip"});
 
-  auto guard = std::make_shared<soeasy::service::WorkerGuard>();
-  ASSERT_TRUE(guard->Init(soeasy::test::FindWorkerBin(), 1, 15000));
+  auto guard = std::make_shared<snowrevery::service::WorkerGuard>();
+  ASSERT_TRUE(guard->Init(snowrevery::test::FindWorkerBin(), 1, 15000));
 
-  auto pipeline = std::make_shared<soeasy::service::IndexPipeline>(config, guard, storage);
+  auto pipeline = std::make_shared<snowrevery::service::IndexPipeline>(config, guard, storage);
   ASSERT_TRUE(pipeline->Init());
 
   // Seed container row with kUnknown (0) at matching size/mtime, simulating an aborted mid-archive scan.
   const std::filesystem::path archive_path = docs_dir / "partial.zip";
   uint64_t fsize = 0;
   int64_t fmtime = 0;
-  ASSERT_TRUE(soeasy::common::EncodingUtils::GetFileStat(archive_path.string(), &fsize, &fmtime));
-  soeasy::storage::ArchiveContainerMeta partial_meta;
-  partial_meta.container_id = soeasy::service::IndexPipeline::GenerateDocId(archive_path.generic_string());
+  ASSERT_TRUE(snowrevery::common::EncodingUtils::GetFileStat(archive_path.string(), &fsize, &fmtime));
+  snowrevery::storage::ArchiveContainerMeta partial_meta;
+  partial_meta.container_id = snowrevery::service::IndexPipeline::GenerateDocId(archive_path.generic_string());
   partial_meta.container_path = archive_path.generic_string();
   partial_meta.file_size = fsize;
   partial_meta.mtime = fmtime;
-  partial_meta.status = static_cast<int>(soeasy::common::ParseStatus::kUnknown);
+  partial_meta.status = static_cast<int>(snowrevery::common::ParseStatus::kUnknown);
   partial_meta.item_count = 0;
   ASSERT_TRUE(storage->UpsertArchiveContainer(partial_meta));
 
@@ -490,9 +503,9 @@ TEST_F(ArchiveReaderIntegrationTest, ReindexesInterruptedArchiveWithUnknownStatu
 
   const auto hits = pipeline->SearchFulltext("RecoveredCancelledArchiveToken_2026", 10, 0);
   ASSERT_EQ(hits.size(), 1u);
-  soeasy::storage::ArchiveContainerMeta updated_meta;
+  snowrevery::storage::ArchiveContainerMeta updated_meta;
   ASSERT_TRUE(storage->GetArchiveContainerMeta(partial_meta.container_id, &updated_meta));
-  EXPECT_EQ(updated_meta.status, static_cast<int>(soeasy::common::ParseStatus::kOk));
+  EXPECT_EQ(updated_meta.status, static_cast<int>(snowrevery::common::ParseStatus::kOk));
   EXPECT_EQ(updated_meta.item_count, 1);
 
   guard->Shutdown();
@@ -501,7 +514,7 @@ TEST_F(ArchiveReaderIntegrationTest, ReindexesInterruptedArchiveWithUnknownStatu
 }
 
 TEST_F(ArchiveReaderIntegrationTest, StreamsArchiveLeafLargerThan64MiBWithoutError) {
-  const std::filesystem::path work_dir = soeasy::test::GetTestTempPath("chunked_over_64mib");
+  const std::filesystem::path work_dir = snowrevery::test::GetTestTempPath("chunked_over_64mib");
   std::filesystem::remove_all(work_dir);
   const std::filesystem::path docs_dir = work_dir / "docs";
   std::filesystem::create_directories(docs_dir);
@@ -520,18 +533,18 @@ TEST_F(ArchiveReaderIntegrationTest, StreamsArchiveLeafLargerThan64MiBWithoutErr
   ASSERT_EQ(RunPythonScript(py), "");
 
   const std::string db_path = (work_dir / "index.db").string();
-  auto storage = std::make_shared<soeasy::storage::StorageEngine>();
-  ASSERT_TRUE(storage->Open(db_path, "", soeasy::test::FindDictDir())) << storage->GetLastError();
+  auto storage = std::make_shared<snowrevery::storage::StorageEngine>();
+  ASSERT_TRUE(storage->Open(db_path, "", snowrevery::test::FindDictDir())) << storage->GetLastError();
 
-  auto config = std::make_shared<soeasy::service::IndexConfig>();
+  auto config = std::make_shared<snowrevery::service::IndexConfig>();
   config->SetIndexedDirectories({docs_dir.string()});
   config->SetSupportedExtensions({"html", "txt", "zip"});
   config->set_max_file_size(80ULL * 1024ULL * 1024ULL);
 
-  auto guard = std::make_shared<soeasy::service::WorkerGuard>();
-  ASSERT_TRUE(guard->Init(soeasy::test::FindWorkerBin(), 1, 30000));
+  auto guard = std::make_shared<snowrevery::service::WorkerGuard>();
+  ASSERT_TRUE(guard->Init(snowrevery::test::FindWorkerBin(), 1, 30000));
 
-  auto pipeline = std::make_shared<soeasy::service::IndexPipeline>(config, guard, storage);
+  auto pipeline = std::make_shared<snowrevery::service::IndexPipeline>(config, guard, storage);
   ASSERT_TRUE(pipeline->Init());
 
   pipeline->PerformInitialScan();
@@ -547,10 +560,10 @@ TEST_F(ArchiveReaderIntegrationTest, StreamsArchiveLeafLargerThan64MiBWithoutErr
 
   // Also verify > 64 MiB extracted text returning from Worker via chunked TextStreamReceiver.
   auto big_txt = std::make_shared<std::string>(66ULL * 1024ULL * 1024ULL, 'C');
-  soeasy::service::ParseTask big_task{99001, "/virtual/big_out.txt", "txt", 1, 30000, big_txt};
-  soeasy::service::ParseTaskResult big_res;
+  snowrevery::service::ParseTask big_task{99001, "/virtual/big_out.txt", "txt", 1, 30000, big_txt};
+  snowrevery::service::ParseTaskResult big_res;
   ASSERT_TRUE(guard->ExecuteTask(big_task, &big_res));
-  EXPECT_EQ(big_res.status, soeasy::service::TaskStatus::kSuccess) << big_res.error_message;
+  EXPECT_EQ(big_res.status, snowrevery::service::TaskStatus::kSuccess) << big_res.error_message;
   EXPECT_EQ(big_res.extracted_text.size(), 66ULL * 1024ULL * 1024ULL);
   EXPECT_GT(big_res.stream_chunk_count, 256u);
 
@@ -565,8 +578,8 @@ TEST_F(ArchiveReaderIntegrationTest, InspectsRealTestDatasetIfPresent) {
     GTEST_SKIP() << "test_dataset directory not present";
   }
 
-  soeasy::worker::ArchiveReader reader;
-  soeasy::worker::ArchiveExtractOptions opts;
+  snowrevery::worker::ArchiveReader reader;
+  snowrevery::worker::ArchiveExtractOptions opts;
   opts.enabled_exts = {"txt", "md", "doc", "docx", "pdf", "xlsx", "pptx"};
 
   size_t found_archives = 0;
@@ -575,9 +588,9 @@ TEST_F(ArchiveReaderIntegrationTest, InspectsRealTestDatasetIfPresent) {
     std::string ext = entry.path().extension().string();
     if (!ext.empty() && ext.front() == '.') ext.erase(0, 1);
     std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-    if (!soeasy::common::IsSupportedArchiveExtension(ext)) continue;
+    if (!snowrevery::common::IsSupportedArchiveExtension(ext)) continue;
     ++found_archives;
-    reader.Extract(entry.path().string(), opts, [](const soeasy::worker::ArchiveItem &) { return true; });
+    reader.Extract(entry.path().string(), opts, [](const snowrevery::worker::ArchiveItem &) { return true; });
   }
   if (found_archives == 0) {
     GTEST_SKIP() << "No archive fixtures inside test_dataset";

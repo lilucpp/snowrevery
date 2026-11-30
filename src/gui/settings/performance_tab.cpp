@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "gui/settings/performance_tab.h"
@@ -12,7 +12,7 @@
 #include "gui/i18n.h"
 #include "service/index_config.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace gui {
 
 PerformanceTab::PerformanceTab(QWidget *parent) : ISettingsTab(parent) {
@@ -113,7 +113,7 @@ void PerformanceTab::SetupUi() {
 
 void PerformanceTab::PopulateFromConfig(const service::IndexConfig &config) {
   debounce_spin_->setValue(static_cast<int>(config.debounce_ms()));
-  max_size_spin_->setValue(static_cast<int>(config.max_file_size() / (1024 * 1024)));
+  max_size_spin_->setValue(static_cast<int>(config.max_file_size() / (1024ULL * 1024ULL)));
   workers_spin_->setValue(static_cast<int>(config.worker_count()));
   const QString profile_val = QString::fromStdString(common::ResourceProfileToString(config.resource_profile()));
   const int profile_idx = resource_profile_combo_->findData(profile_val);
@@ -193,4 +193,4 @@ void PerformanceTab::OnBrowseDocToTextLogPath() {
 }
 
 }  // namespace gui
-}  // namespace soeasy
+}  // namespace snowrevery

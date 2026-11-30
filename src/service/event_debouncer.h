@@ -1,5 +1,5 @@
-#ifndef SOEASY_SRC_SERVICE_EVENT_DEBOUNCER_H_
-#define SOEASY_SRC_SERVICE_EVENT_DEBOUNCER_H_
+#ifndef SNOWREVERY_SRC_SERVICE_EVENT_DEBOUNCER_H_
+#define SNOWREVERY_SRC_SERVICE_EVENT_DEBOUNCER_H_
 
 #include <atomic>
 #include <chrono>
@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 enum class FileChangeAction {
@@ -96,6 +96,6 @@ class EventDebouncer {
 };
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery
 
-#endif  // SOEASY_SRC_SERVICE_EVENT_DEBOUNCER_H_
+#endif  // SNOWREVERY_SRC_SERVICE_EVENT_DEBOUNCER_H_

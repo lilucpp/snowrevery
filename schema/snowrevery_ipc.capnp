@@ -1,7 +1,7 @@
 @0xb8a9c4d2e1f03756;
 
 using Cxx = import "/capnp/c++.capnp";
-$Cxx.namespace("soeasy::ipc");
+$Cxx.namespace("snowrevery::ipc");
 
 enum ParseLevel {
   l1Text    @0;

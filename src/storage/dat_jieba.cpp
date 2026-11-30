@@ -1,10 +1,11 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "storage/dat_jieba.h"
 
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -13,7 +14,7 @@
 #include "cppjieba/PreFilter.hpp"
 #include "utf8.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace storage {
 
 namespace {
@@ -60,7 +61,8 @@ bool CompileTextDictToDat(const std::string &input_path, const std::string &outp
       continue;
     }
 
-    double w = std::log(double(entries[i].freq > 0 ? entries[i].freq : 1) / total_freq);
+    double w =
+        std::log(static_cast<double>(entries[i].freq > 0 ? entries[i].freq : 1) / static_cast<double>(total_freq));
     if (w < min_weight) {
       min_weight = w;
     }
@@ -92,12 +94,14 @@ bool CompileTextDictToDat(const std::string &input_path, const std::string &outp
   header.reserved = 0;
 
   ofs.write(reinterpret_cast<const char *>(&header), sizeof(header));
-  ofs.write(reinterpret_cast<const char *>(da.array()), da.total_size());
-  ofs.write(reinterpret_cast<const char *>(weights.data()), weights.size() * sizeof(float));
+  ofs.write(reinterpret_cast<const char *>(da.array()), static_cast<std::streamsize>(da.total_size()));
+  ofs.write(reinterpret_cast<const char *>(weights.data()),
+            static_cast<std::streamsize>(weights.size() * sizeof(float)));
   ofs.close();
 
   if (std::rename(tmp_path.c_str(), output_path.c_str()) != 0) {
-    std::remove(tmp_path.c_str());
+    std::error_code ec_rm;
+    std::filesystem::remove(tmp_path, ec_rm);
     return false;
   }
   return true;
@@ -327,7 +331,7 @@ void DatJieba::CutRange(const std::string &sentence, cppjieba::RuneStrArray::con
 
   // Build DAG
   for (size_t i = 0; i < num_runes; ++i) {
-    uint32_t curr_byte_offset = begin[i].offset;
+    uint32_t curr_byte_offset = begin[static_cast<std::ptrdiff_t>(i)].offset;
     const char *p_curr = sentence.data() + curr_byte_offset;
     uint32_t end_byte_offset = (end - 1)->offset + (end - 1)->len;
     size_t max_bytes = end_byte_offset - curr_byte_offset;
@@ -341,7 +345,8 @@ void DatJieba::CutRange(const std::string &sentence, cppjieba::RuneStrArray::con
       // Map byte length back to rune index
       size_t j = i;
       while (j < num_runes) {
-        uint32_t r_end = begin[j].offset + begin[j].len;
+        const auto j_off = static_cast<std::ptrdiff_t>(j);
+        uint32_t r_end = begin[j_off].offset + begin[j_off].len;
         if (static_cast<size_t>(r_end - curr_byte_offset) == match_bytes) {
           dag[i].edges.push_back({j, w});
           break;
@@ -358,7 +363,8 @@ void DatJieba::CutRange(const std::string &sentence, cppjieba::RuneStrArray::con
       std::string cand;
       cand.reserve(32);
       for (size_t j = i; j < num_runes && (j - i) < 20; ++j) {
-        cand.append(sentence.data() + begin[j].offset, begin[j].len);
+        const auto j_off = static_cast<std::ptrdiff_t>(j);
+        cand.append(sentence.data() + begin[j_off].offset, begin[j_off].len);
         auto it = user_words_.find(cand);
         if (it != user_words_.end()) {
           dag[i].edges.push_back({j, it->second.weight});
@@ -401,7 +407,7 @@ void DatJieba::CutRange(const std::string &sentence, cppjieba::RuneStrArray::con
   size_t curr = 0;
   while (curr < num_runes) {
     size_t next = dag[curr].best_next_rune;
-    mp_words.emplace_back(begin + curr, begin + next);
+    mp_words.emplace_back(begin + static_cast<std::ptrdiff_t>(curr), begin + static_cast<std::ptrdiff_t>(next));
     curr = next + 1;
   }
 
@@ -434,4 +440,4 @@ void DatJieba::CutRange(const std::string &sentence, cppjieba::RuneStrArray::con
 }
 
 }  // namespace storage
-}  // namespace soeasy
+}  // namespace snowrevery

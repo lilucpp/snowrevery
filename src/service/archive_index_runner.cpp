@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "service/archive_index_runner.h"
@@ -16,7 +16,7 @@
 #include "common/format_categories.h"
 #include "common/logger.h"
 
-namespace soeasy::service {
+namespace snowrevery::service {
 
 namespace {
 
@@ -393,4 +393,4 @@ bool ArchiveIndexRunner::IndexContainer(const ArchiveRunnerContext &ctx, const A
   return RecordContainerOutcome(ctx, container_id, norm_archive_path, req, outcome);
 }
 
-}  // namespace soeasy::service
+}  // namespace snowrevery::service

@@ -108,16 +108,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release download win-env-v1 \
-            --repo "$GH_REPO" \
-            --pattern "soeasy-win64-msys2-env.tar.zst" \
-            --dir "D:/"
+          ENV_ARCHIVE="snowrevery-win64-msys2-env.tar.zst"
+          if ! gh release download win-env-v1 --repo "$GH_REPO" --pattern "$ENV_ARCHIVE" --dir "D:/" 2>/dev/null; then
+            ENV_ARCHIVE="soeasy-win64-msys2-env.tar.zst"
+            gh release download win-env-v1 --repo "$GH_REPO" --pattern "$ENV_ARCHIVE" --dir "D:/"
+          fi
           rm -rf "/d/msys64" "/d/msys64_tmp"
           mkdir -p "/d/msys64_tmp"
           if command -v zstd >/dev/null 2>&1; then
-            tar --warning=no-unknown-keyword --zstd -xf "/d/soeasy-win64-msys2-env.tar.zst" -C "/d/msys64_tmp"
+            tar --warning=no-unknown-keyword --zstd -xf "/d/${ENV_ARCHIVE}" -C "/d/msys64_tmp"
           else
-            7z x "D:/soeasy-win64-msys2-env.tar.zst" -so | tar --warning=no-unknown-keyword -xf - -C "/d/msys64_tmp"
+            7z x "D:/${ENV_ARCHIVE}" -so | tar --warning=no-unknown-keyword -xf - -C "/d/msys64_tmp"
           fi
           if [ -d "/d/msys64_tmp/msys64/mingw64" ]; then
             mv "/d/msys64_tmp/msys64" "/d/msys64"
@@ -125,7 +126,7 @@ jobs:
           else
             mv "/d/msys64_tmp" "/d/msys64"
           fi
-          rm -f "/d/soeasy-win64-msys2-env.tar.zst"
+          rm -f "/d/${ENV_ARCHIVE}"
           echo "D:\msys64\mingw64\bin" >> "$GITHUB_PATH"
           echo "D:\msys64\usr\bin" >> "$GITHUB_PATH"
 
@@ -215,6 +216,6 @@ jobs:
               --repo "$GH_REPO" \
               --target "$TARGET_SHA" \
               --title "Prebuilt Third-Party Libraries ($RELEASE_TAG)" \
-              --notes "Prebuilt minimal static third-party libraries for SoEasy CI (OpenCV, LibArchive, etc.)." \
+              --notes "Prebuilt minimal static third-party libraries for Snowrevery CI (OpenCV, LibArchive, etc.)." \
               --prerelease
           fi

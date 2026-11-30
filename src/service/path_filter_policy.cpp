@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "service/path_filter_policy.h"
@@ -15,7 +15,7 @@
 #include <sys/vfs.h>
 #endif
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 std::string PathFilterPolicy::NormalizePath(const std::string &path) {
@@ -45,6 +45,8 @@ bool PathFilterPolicy::IsDirectoryExcluded(const std::string &dir_path,
       case 0x42494e4d:  // BINFMTFS_MAGIC
       case 0x534f434b:  // SOCKFS_MAGIC
         return true;
+      default:
+        break;
     }
   }
 #else
@@ -141,4 +143,4 @@ bool PathFilterPolicy::ShouldIndex(const std::string &file_path, const std::stri
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

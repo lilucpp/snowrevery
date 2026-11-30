@@ -21,7 +21,7 @@
 #include "nlohmann/json.hpp"
 #include "service/path_filter_policy.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 IndexConfig::IndexConfig() {
@@ -388,7 +388,7 @@ bool IndexConfig::SaveToFile(const std::string &file_path) const {
       return false;
     }
 
-    ofs << j.dump(2) << std::endl;
+    ofs << j.dump(2) << '\n';
     ofs.close();
 
     std::error_code ec;
@@ -527,4 +527,4 @@ ConfigChangeSummary DiffIndexConfig(const IndexConfigSnapshot &before, const Ind
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

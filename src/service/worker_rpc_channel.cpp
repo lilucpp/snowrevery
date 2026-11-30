@@ -9,10 +9,11 @@
 #include <string>
 #include <utility>
 
+#include "common/logger.h"
 #include "service/worker_guard.h"
-#include "soeasy_ipc.capnp.h"
+#include "snowrevery_ipc.capnp.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 namespace {
@@ -23,41 +24,41 @@ int64_t SteadyNowMs() {
       .count();
 }
 
-TaskStatus MapIpcStatusCode(soeasy::ipc::ParseStatusCode code) {
+TaskStatus MapIpcStatusCode(snowrevery::ipc::ParseStatusCode code) {
   switch (code) {
-    case soeasy::ipc::ParseStatusCode::OK:
+    case snowrevery::ipc::ParseStatusCode::OK:
       return TaskStatus::kSuccess;
-    case soeasy::ipc::ParseStatusCode::PARTIAL_OCR:
+    case snowrevery::ipc::ParseStatusCode::PARTIAL_OCR:
       return TaskStatus::kPartialOcr;
-    case soeasy::ipc::ParseStatusCode::EMPTY_CONTENT:
+    case snowrevery::ipc::ParseStatusCode::EMPTY_CONTENT:
       return TaskStatus::kEmptyContent;
-    case soeasy::ipc::ParseStatusCode::ENCRYPTED:
+    case snowrevery::ipc::ParseStatusCode::ENCRYPTED:
       return TaskStatus::kEncrypted;
-    case soeasy::ipc::ParseStatusCode::TIMEOUT:
+    case snowrevery::ipc::ParseStatusCode::TIMEOUT:
       return TaskStatus::kTimeout;
-    case soeasy::ipc::ParseStatusCode::CRASHED:
+    case snowrevery::ipc::ParseStatusCode::CRASHED:
       return TaskStatus::kCrashed;
     default:
       return TaskStatus::kFailed;
   }
 }
 
-ArchiveStreamEvent MapIpcArchiveEvent(soeasy::ipc::ArchiveItemEvent event) {
+ArchiveStreamEvent MapIpcArchiveEvent(snowrevery::ipc::ArchiveItemEvent event) {
   switch (event) {
-    case soeasy::ipc::ArchiveItemEvent::DATA:
+    case snowrevery::ipc::ArchiveItemEvent::DATA:
       return ArchiveStreamEvent::kData;
-    case soeasy::ipc::ArchiveItemEvent::ENCRYPTED:
+    case snowrevery::ipc::ArchiveItemEvent::ENCRYPTED:
       return ArchiveStreamEvent::kEncrypted;
-    case soeasy::ipc::ArchiveItemEvent::SKIPPED_TOO_LARGE:
+    case snowrevery::ipc::ArchiveItemEvent::SKIPPED_TOO_LARGE:
       return ArchiveStreamEvent::kSkippedTooLarge;
-    case soeasy::ipc::ArchiveItemEvent::HEARTBEAT:
+    case snowrevery::ipc::ArchiveItemEvent::HEARTBEAT:
       return ArchiveStreamEvent::kHeartbeat;
     default:
       return ArchiveStreamEvent::kFailed;
   }
 }
 
-class TextStreamReceiverImpl final : public soeasy::ipc::TextStreamReceiver::Server {
+class TextStreamReceiverImpl final : public snowrevery::ipc::TextStreamReceiver::Server {
  public:
   explicit TextStreamReceiverImpl(std::shared_ptr<ParseTaskResult> out) : out_(std::move(out)) {}
 
@@ -85,7 +86,7 @@ class TextStreamReceiverImpl final : public soeasy::ipc::TextStreamReceiver::Ser
   std::shared_ptr<ParseTaskResult> out_;
 };
 
-class ArchiveStreamReceiverImpl final : public soeasy::ipc::ArchiveStreamReceiver::Server {
+class ArchiveStreamReceiverImpl final : public snowrevery::ipc::ArchiveStreamReceiver::Server {
  public:
   ArchiveStreamReceiverImpl(ArchiveItemCallback on_item, std::function<void()> on_activity,
                             std::shared_ptr<std::atomic<int64_t>> last_activity_ms,
@@ -216,7 +217,7 @@ kj::Promise<void> MakeArchiveIdleWatchdog(kj::Timer &timer, uint32_t idle_timeou
           const int64_t idle_ms = SteadyNowMs() - last_activity_ms->load(std::memory_order_acquire);
           if (idle_ms > static_cast<int64_t>(idle_timeout_ms)) {
             *timed_out = true;
-            KJ_FAIL_REQUIRE("Archive Unpacker inactivity timeout");
+            KJ_FAIL_REQUIRE("Archive Unpacker inactivity timeout") {}
           }
         }
         return MakeArchiveIdleWatchdog(timer, idle_timeout_ms, last_activity_ms, in_callback, timed_out);
@@ -346,7 +347,7 @@ void WorkerRpcChannel::Loop() {
 
     if (!already_stopped) {
       auto cancelAccept = cancelPaf.promise.then([]() -> kj::Own<kj::AsyncIoStream> {
-        KJ_FAIL_REQUIRE("Worker RPC accept cancelled");
+        KJ_FAIL_REQUIRE("Worker RPC accept cancelled") {}
       });
       auto acceptTimed =
           ioContext.provider->getTimer().timeoutAfter(accept_timeout_ms_ * kj::MILLISECONDS, listener->accept());
@@ -361,7 +362,7 @@ void WorkerRpcChannel::Loop() {
       cv_.notify_all();
 
       capnp::TwoPartyClient client(*clientStream);
-      auto agent = client.bootstrap().castAs<soeasy::ipc::WorkerAgent>();
+      auto agent = client.bootstrap().castAs<snowrevery::ipc::WorkerAgent>();
 
       while (true) {
         std::shared_ptr<RequestItem> req;
@@ -408,7 +409,9 @@ void WorkerRpcChannel::Loop() {
                                                                    in_callback, archive_result));
 
             auto sendPromise = rpcReq.send().ignoreResult();
-            auto cancelTask = taskCancelPaf.promise.then([]() { KJ_FAIL_REQUIRE("Archive RPC call cancelled"); });
+            auto cancelTask = taskCancelPaf.promise.then([]() {
+              KJ_FAIL_REQUIRE("Archive RPC call cancelled") {}
+            });
             auto timeoutTask = MakeArchiveIdleWatchdog(ioContext.provider->getTimer(), idle_timeout_ms,
                                                        last_activity_ms, in_callback, timed_out);
             kj::mv(sendPromise)
@@ -470,7 +473,7 @@ void WorkerRpcChannel::Loop() {
             rpcReq.setFilePath(req->task.file_path);
             rpcReq.setExt(req->task.ext);
             rpcReq.setTotalBytes(req->task.raw_bytes->size());
-            rpcReq.setLevel(static_cast<soeasy::ipc::ParseLevel>(req->task.parse_level));
+            rpcReq.setLevel(static_cast<snowrevery::ipc::ParseLevel>(req->task.parse_level));
             rpcReq.setTimeoutMs(req->timeout_ms);
             auto bytes = req->task.raw_bytes;
             sendPromise = rpcReq.send().then([bytes, result](auto resp) mutable {
@@ -498,18 +501,20 @@ void WorkerRpcChannel::Loop() {
             rpcReq.setDocId(req->task.doc_id);
             rpcReq.setFilePath(req->task.file_path);
             rpcReq.setExt(req->task.ext);
-            rpcReq.setLevel(static_cast<soeasy::ipc::ParseLevel>(req->task.parse_level));
+            rpcReq.setLevel(static_cast<snowrevery::ipc::ParseLevel>(req->task.parse_level));
             rpcReq.setReceiver(kj::heap<TextStreamReceiverImpl>(result));
             rpcReq.setTimeoutMs(req->timeout_ms);
             sendPromise = rpcReq.send().ignoreResult();
           }
 
-          auto cancelTask = taskCancelPaf.promise.then([]() { KJ_FAIL_REQUIRE("Worker RPC call cancelled"); });
+          auto cancelTask = taskCancelPaf.promise.then([]() {
+            KJ_FAIL_REQUIRE("Worker RPC call cancelled") {}
+          });
           auto timeoutTask = ioContext.provider->getTimer()
                                  .afterDelay(req->timeout_ms * kj::MILLISECONDS)
                                  .then([&timed_out]() {
                                    timed_out = true;
-                                   KJ_FAIL_REQUIRE("Worker RPC task timed out");
+                                   KJ_FAIL_REQUIRE("Worker RPC task timed out") {}
                                  });
           kj::mv(sendPromise)
               .exclusiveJoin(kj::mv(timeoutTask))
@@ -549,7 +554,10 @@ void WorkerRpcChannel::Loop() {
     if (!port_published) {
       try {
         port_promise_.set_value(0);
+      } catch (const std::exception &e) {
+        LOG_DEBUG("[WorkerRpcChannel] Failed to publish fallback port=0: {}", e.what());
       } catch (...) {
+        LOG_DEBUG("[WorkerRpcChannel] Failed to publish fallback port=0 (unknown exception)");
       }
     }
   }
@@ -579,4 +587,4 @@ void WorkerRpcChannel::Loop() {
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

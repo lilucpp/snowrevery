@@ -12,7 +12,7 @@
 #include "storage/dat_jieba.h"
 #include "utf8.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace storage {
 
 namespace {
@@ -106,8 +106,8 @@ void xDelete(Fts5Tokenizer *tokenizer) {
   }
 }
 
-constexpr size_t kTargetChunkBytes = 32 * 1024;
-constexpr size_t kMinChunkBytes = 16 * 1024;
+constexpr size_t kTargetChunkBytes = 32ULL * 1024ULL;
+constexpr size_t kMinChunkBytes = 16ULL * 1024ULL;
 
 bool IsCjkBoundaryPunct3(const char *p) {
   // UTF-8 3-byte Chinese sentence/clause punctuation: 。(E3 80 82) 、(E3 80 81) ；(EF BC 9B) ！(EF BC 81) ？(EF BC 9F)
@@ -317,7 +317,7 @@ int xTokenize(Fts5Tokenizer *tokenizer, void *ctx, int flags, const char *text, 
     pos = end;
   }
 
-  if (tls.sentence.capacity() > 128 * 1024) std::string().swap(tls.sentence);
+  if (tls.sentence.capacity() > 128ULL * 1024ULL) std::string().swap(tls.sentence);
   if (tls.words.capacity() > 16384) std::vector<cppjieba::Word>().swap(tls.words);
   return rc;
 }
@@ -343,7 +343,7 @@ int RegisterFts5JiebaTokenizer(sqlite3 *db, const std::string &dict_dir) {
     return rc;
   }
 
-  rc = sqlite3_bind_pointer(stmt, 1, &api_ptr, "fts5_api_ptr", nullptr);
+  rc = sqlite3_bind_pointer(stmt, 1, reinterpret_cast<void *>(&api_ptr), "fts5_api_ptr", nullptr);
   if (rc != SQLITE_OK) {
     sqlite3_finalize(stmt);
     return rc;
@@ -372,4 +372,4 @@ int RegisterFts5JiebaTokenizer(sqlite3 *db, const std::string &dict_dir) {
 }
 
 }  // namespace storage
-}  // namespace soeasy
+}  // namespace snowrevery

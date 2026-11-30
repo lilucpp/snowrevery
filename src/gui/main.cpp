@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <QApplication>
@@ -32,7 +32,7 @@
 int main(int argc, char *argv[]) {
   // Cap glibc malloc arenas early before spawning Qt/worker/SQLite threads
   // to avoid multi-64MB arena slab retention after bulk indexing.
-  soeasy::common::SystemEnv::ConfigureAllocator(2);
+  snowrevery::common::SystemEnv::ConfigureAllocator(2);
 #ifdef _WIN32
   // Enable Per-Monitor DPI Awareness V2 on Windows 10/11
   // This completely disables blurry OS bitmap scaling (DPI virtualization)
@@ -65,7 +65,7 @@ int main(int argc, char *argv[]) {
     typedef HRESULT(WINAPI *SetAppIDFunc)(PCWSTR);
     auto set_app_id = reinterpret_cast<SetAppIDFunc>(GetProcAddress(shell32, "SetCurrentProcessExplicitAppUserModelID"));
     if (set_app_id) {
-      set_app_id(L"SoEasy.DesktopSearch.Client.v1");
+      set_app_id(L"Snowrevery.DesktopSearch.Client.v1");
     }
     FreeLibrary(shell32);
   }
@@ -80,16 +80,16 @@ int main(int argc, char *argv[]) {
   QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 #endif
 
-#ifndef SOEASY_VERSION
-#define SOEASY_VERSION "0.4.6"
+#ifndef SNOWREVERY_VERSION
+#define SNOWREVERY_VERSION "0.5.0"
 #endif
 
   QApplication app(argc, argv);
   app.setQuitOnLastWindowClosed(false);
-  app.setApplicationName("SoEasy");
-  app.setApplicationDisplayName("SoEasy | 让电脑没有难搜的文件");
-  app.setApplicationVersion(SOEASY_VERSION);
-  app.setWindowIcon(soeasy::gui::IconProvider::GetAppIcon());
+  app.setApplicationName("Snowrevery");
+  app.setApplicationDisplayName("Snowrevery | 让电脑没有难搜的文件");
+  app.setApplicationVersion(SNOWREVERY_VERSION);
+  app.setWindowIcon(snowrevery::gui::IconProvider::GetAppIcon());
 
   // Configure modern, anti-aliased sans-serif fonts across platforms
   QFont app_font;
@@ -107,17 +107,17 @@ int main(int argc, char *argv[]) {
   app_font.setStyleStrategy(QFont::PreferAntialias);
   app.setFont(app_font);
 
-  soeasy::gui::ThemeManager::ApplyDefaultTheme(app);
+  snowrevery::gui::ThemeManager::ApplyDefaultTheme(app);
 
   QCommandLineParser parser;
-  parser.setApplicationDescription("SoEasy Desktop Search Engine");
+  parser.setApplicationDescription("Snowrevery Desktop Search Engine");
   parser.addHelpOption();
   parser.addVersionOption();
 
   QCommandLineOption db_option(QStringList() << "d" << "db", "Path to encrypted SQLite3MC database file.", "path");
   parser.addOption(db_option);
 
-  QCommandLineOption worker_option(QStringList() << "w" << "worker", "Path to soeasy-worker binary.", "path");
+  QCommandLineOption worker_option(QStringList() << "w" << "worker", "Path to snowrevery-worker binary.", "path");
   parser.addOption(worker_option);
 
   QCommandLineOption dict_option(QStringList() << "dict", "Path to Jieba dictionary directory.", "path");
@@ -154,16 +154,17 @@ int main(int argc, char *argv[]) {
 
   parser.process(app);
 
-  // Determine shared AppData storage directory (~/.local/share/SoEasy on Linux, %APPDATA%\SoEasy on Windows)
+  // Determine shared AppData storage directory (~/.local/share/Snowrevery on Linux, %APPDATA%\Snowrevery on Windows)
   QString app_data_dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
   if (app_data_dir.isEmpty()) {
-    app_data_dir = QString::fromStdString(soeasy::common::AppPaths::ResolveAppDataDir());
+    app_data_dir = QString::fromStdString(snowrevery::common::AppPaths::ResolveAppDataDir());
   }
   QDir().mkpath(app_data_dir);
 
   // Single-instance enforcement: ensure only one GUI process is active per user/profile
   const QString instance_server_name =
-      "soeasy_gui_" + QString(QCryptographicHash::hash(app_data_dir.toUtf8(), QCryptographicHash::Sha1).toHex().left(16));
+      "snowrevery_gui_" +
+      QString(QCryptographicHash::hash(app_data_dir.toUtf8(), QCryptographicHash::Sha1).toHex().left(16));
 
   QLocalSocket existing_socket;
   existing_socket.connectToServer(instance_server_name);
@@ -172,7 +173,7 @@ int main(int argc, char *argv[]) {
     existing_socket.write("ACTIVATE\n");
     existing_socket.waitForBytesWritten(1000);
     existing_socket.disconnectFromServer();
-    std::cout << "[SoEasy] 另一个 GUI 进程实例正在运行中，已激活已有窗口。" << '\n';
+    std::cout << "[Snowrevery] 另一个 GUI 进程实例正在运行中，已激活已有窗口。" << '\n';
     return 0;
   }
 
@@ -185,7 +186,7 @@ int main(int argc, char *argv[]) {
   }
 
   // 2. Initialize Index Config from persistent JSON file
-  auto config = std::make_shared<soeasy::service::IndexConfig>();
+  auto config = std::make_shared<snowrevery::service::IndexConfig>();
   QString config_path = app_data_dir + "/config.json";
   config->set_config_path(config_path.toStdString());
 
@@ -203,8 +204,8 @@ int main(int argc, char *argv[]) {
   }
 
   // Initialize UI language from configuration
-  soeasy::gui::I18n::Instance().SetLanguage(config->ui_language());
-  app.setApplicationDisplayName(soeasy::gui::Tr("app_title"));
+  snowrevery::gui::I18n::Instance().SetLanguage(config->ui_language());
+  app.setApplicationDisplayName(snowrevery::gui::Tr("app_title"));
 
   // Ensure default doctotext log path is populated if empty
   if (config->doctotext_log_path().empty()) {
@@ -244,24 +245,25 @@ int main(int argc, char *argv[]) {
     }
   }
 
-  auto level_enum = soeasy::common::Logger::ParseLevel(log_level_str);
+  auto level_enum = snowrevery::common::Logger::ParseLevel(log_level_str);
 
   // Initialize spdlog rotating file logger (3 files, 10MB each)
-  QString log_path = app_data_dir + "/logs/soeasy.log";
-  soeasy::common::Logger::Init(log_path.toStdString(), 10ULL * 1024ULL * 1024ULL, 3, enable_console, level_enum);
-  soeasy::common::Logger::SetSyncMode(enable_sync);
+  QString log_path = app_data_dir + "/logs/snowrevery.log";
+  snowrevery::common::Logger::Init(log_path.toStdString(), 10ULL * 1024ULL * 1024ULL, 3, enable_console, level_enum);
+  snowrevery::common::Logger::SetSyncMode(enable_sync);
 
   LOG_INFO("========================================================");
-  LOG_INFO("   SoEasy Desktop Search Engine Starting (v{})", SOEASY_VERSION);
+  LOG_INFO("   Snowrevery Desktop Search Engine Starting (v{})", SNOWREVERY_VERSION);
   LOG_INFO("   AppData Directory: {}", app_data_dir.toStdString());
   LOG_INFO("   Rolling Log File:  {} (3 files x 10MB)", log_path.toStdString());
-  LOG_INFO("   Logging Level:     {} | Console: {} | Sync Flush: {}", soeasy::common::Logger::LevelToString(level_enum),
-           enable_console ? "ENABLED" : "DISABLED", enable_sync ? "ENABLED" : "DISABLED");
+  LOG_INFO("   Logging Level:     {} | Console: {} | Sync Flush: {}",
+           snowrevery::common::Logger::LevelToString(level_enum), enable_console ? "ENABLED" : "DISABLED",
+           enable_sync ? "ENABLED" : "DISABLED");
   LOG_INFO("========================================================");
 
   // Optimize system environment: Process file descriptors and Inotify watches
-  soeasy::common::SystemEnv::OptimizeProcessFileLimits();
-  soeasy::common::SystemEnv::CheckAndOptimizeInotifyWatches();
+  snowrevery::common::SystemEnv::OptimizeProcessFileLimits();
+  snowrevery::common::SystemEnv::CheckAndOptimizeInotifyWatches();
 
   if (!config_loaded) {
     LOG_INFO("[Config] Created initial persistent config at: {}", config_path.toStdString());
@@ -271,48 +273,48 @@ int main(int argc, char *argv[]) {
 
   QString db_path = parser.value(db_option);
   if (db_path.isEmpty()) {
-    db_path = app_data_dir + "/soeasy_index.db";
+    db_path = app_data_dir + "/snowrevery_index.db";
   }
 
   // Locate worker binary
   QString worker_bin = parser.value(worker_option);
   if (worker_bin.isEmpty()) {
-    worker_bin = QString::fromStdString(soeasy::common::AppPaths::FindDefaultWorkerBinary());
+    worker_bin = QString::fromStdString(snowrevery::common::AppPaths::FindDefaultWorkerBinary());
   }
 
   // Locate Jieba dictionary directory relative to executable or installed paths
   QString dict_dir = parser.value(dict_option);
   if (dict_dir.isEmpty()) {
-    dict_dir = QString::fromStdString(soeasy::common::AppPaths::FindDefaultDictDir());
+    dict_dir = QString::fromStdString(snowrevery::common::AppPaths::FindDefaultDictDir());
   }
 
   config->set_dict_dir(dict_dir.toStdString());
 
   // 1. Initialize Storage Engine (SQLite3MC with AES-128 page encryption)
-  auto storage_engine = std::make_shared<soeasy::storage::StorageEngine>();
+  auto storage_engine = std::make_shared<snowrevery::storage::StorageEngine>();
   storage_engine->SetResourceProfile(config->resource_profile());
-  auto key_result = soeasy::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data_dir.toStdString());
+  auto key_result = snowrevery::common::MachineKeyProvider::GetOrCreateDatabaseKey(app_data_dir.toStdString());
   if (!key_result.success) {
-    QMessageBox::critical(nullptr, soeasy::gui::Tr("err_key_title"),
-                          soeasy::gui::Tr("err_key_msg").arg(QString::fromStdString(key_result.error_message)));
+    QMessageBox::critical(nullptr, snowrevery::gui::Tr("err_key_title"),
+                          snowrevery::gui::Tr("err_key_msg").arg(QString::fromStdString(key_result.error_message)));
     return 1;
   }
 
   const std::string machine_key = key_result.encryption_key;
-  const bool db_opened = storage_engine->OpenWithLegacyMigration(db_path.toStdString(), machine_key,
-                                                                 soeasy::common::MachineKeyProvider::kDefaultLegacyKey,
-                                                                 dict_dir.toStdString());
+  const bool db_opened = storage_engine->OpenWithLegacyMigration(
+      db_path.toStdString(), machine_key, snowrevery::common::MachineKeyProvider::kDefaultLegacyKey,
+      dict_dir.toStdString());
 
   if (!db_opened) {
-    QMessageBox::critical(nullptr, soeasy::gui::Tr("err_startup_title"),
-                          soeasy::gui::Tr("err_db_open_msg").arg(db_path));
+    QMessageBox::critical(nullptr, snowrevery::gui::Tr("err_startup_title"),
+                          snowrevery::gui::Tr("err_db_open_msg").arg(db_path));
     return 1;
   }
 
   // 3. Initialize Worker Guard with configured worker count and 15s base timeout
-  auto worker_guard = std::make_shared<soeasy::service::WorkerGuard>();
-  soeasy::service::WorkerLoggingOptions worker_opts;
-  worker_opts.level = soeasy::common::Logger::LevelToString(level_enum);
+  auto worker_guard = std::make_shared<snowrevery::service::WorkerGuard>();
+  snowrevery::service::WorkerLoggingOptions worker_opts;
+  worker_opts.level = snowrevery::common::Logger::LevelToString(level_enum);
   worker_opts.enable_console = enable_console;
   worker_opts.enable_sync = enable_sync;
   worker_opts.doctotext_logging = config->doctotext_logging();
@@ -322,15 +324,16 @@ int main(int argc, char *argv[]) {
   worker_opts.worker_log_dir = (app_data_dir + "/logs").toStdString();
   worker_guard->SetLoggingOptions(worker_opts);
   if (!worker_guard->Init(worker_bin.toStdString(), config->worker_count(),
-                          soeasy::service::WorkerGuard::kDefaultTimeoutMs)) {
+                          snowrevery::service::WorkerGuard::kDefaultTimeoutMs)) {
     std::cerr << "[Warning] Worker guard failed to spawn workers immediately. "
               << "Workers will be lazily initialized or retried." << '\n';
   }
 
   // 4. Initialize Index Pipeline
-  auto pipeline = std::make_shared<soeasy::service::IndexPipeline>(config, worker_guard, storage_engine);
+  auto pipeline = std::make_shared<snowrevery::service::IndexPipeline>(config, worker_guard, storage_engine);
   if (!pipeline->Init()) {
-    QMessageBox::critical(nullptr, soeasy::gui::Tr("err_startup_title"), soeasy::gui::Tr("err_pipeline_init_msg"));
+    QMessageBox::critical(nullptr, snowrevery::gui::Tr("err_startup_title"),
+                          snowrevery::gui::Tr("err_pipeline_init_msg"));
     return 1;
   }
 
@@ -338,7 +341,7 @@ int main(int argc, char *argv[]) {
   pipeline->StartLiveWatch();
 
   // 5. Construct and show MainWindow immediately (Instant UI appearance)
-  soeasy::gui::MainWindow main_window(pipeline);
+  snowrevery::gui::MainWindow main_window(pipeline);
   main_window.show();
 
   // Listen for second-instance wakeups

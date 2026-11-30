@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include "service/space_reclaimer.h"
@@ -7,7 +7,7 @@
 
 #include "common/logger.h"
 
-namespace soeasy {
+namespace snowrevery {
 namespace service {
 
 SpaceReclaimer::SpaceReclaimer() = default;
@@ -84,4 +84,4 @@ void SpaceReclaimer::TriggerAsyncReclaim(std::shared_ptr<storage::IStorageMainte
 }
 
 }  // namespace service
-}  // namespace soeasy
+}  // namespace snowrevery

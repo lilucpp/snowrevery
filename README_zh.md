@@ -1,4 +1,4 @@
-# SoEasy (搜易)
+# Snowrevery
 
 > 让电脑没有难搜的文件。
 
@@ -6,10 +6,10 @@
 
 ---
 
-SoEasy 是一个离线本地桌面文档全文检索工具，主打办公文档（Word、Excel、PowerPoint、WPS、ODF、iWork、PDF 与扫描图片）及压缩归档文件的全文搜索与预览，同时支持纯文本与源代码检索，提供桌面端与命令行两种使用方式。
+Snowrevery 是一个离线本地桌面文档全文检索工具，主打办公文档（Word、Excel、PowerPoint、WPS、ODF、iWork、PDF 与扫描图片）及压缩归档文件的全文搜索与预览，同时支持纯文本与源代码检索，提供桌面端与命令行两种使用方式。
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="SoEasy 桌面检索界面" width="880">
+  <img src="docs/screenshot.png" alt="Snowrevery 桌面检索界面" width="880">
 </p>
 
 ---
@@ -25,11 +25,11 @@ SoEasy 是一个离线本地桌面文档全文检索工具，主打办公文档�
 ```mermaid
 flowchart TD
     subgraph Client ["交互层"]
-        GUI["soeasy-gui"]
-        CLI["soeasy-cli"]
+        GUI["snowrevery-gui"]
+        CLI["snowrevery-cli"]
     end
 
-    subgraph Service ["soeasy-service"]
+    subgraph Service ["snowrevery-service"]
         Pipeline["IndexPipeline"]
         Search["SearchCoordinator & NameIndex"]
         Orch["IndexOrchestrator & ArchiveIndexRunner"]
@@ -44,12 +44,12 @@ flowchart TD
         Orch --> Queue
     end
 
-    subgraph Worker ["soeasy-worker"]
+    subgraph Worker ["snowrevery-worker"]
         Parser["ParserRouter (L1 / L2 / L3 OCR)"]
         Archive["ArchiveReader (LibArchive)"]
     end
 
-    subgraph Storage ["soeasy-storage & common"]
+    subgraph Storage ["snowrevery-storage & common"]
         IStore["IStorageEngine"]
         Engine["StorageEngine (SQLite3MC + Zstd)"]
         Infra["ReaderConnectionPool | DAT+mmap | MachineKeyProvider"]
@@ -105,29 +105,29 @@ flowchart TD
 
 ```bash
 # 全文检索
-soeasy-cli search "合同评审" --limit 10
+snowrevery-cli search "合同评审" --limit 10
 
 # 指定 hybrid 模式并输出带摘要的 JSON
-soeasy-cli search "季度报告" --mode hybrid --json --snippet | jq '.results[0]'
+snowrevery-cli search "季度报告" --mode hybrid --json --snippet | jq '.results[0]'
 
 # 路径前缀过滤与分页
-soeasy-cli search "摘要" --path "/path/to/documents" --offset 10 --limit 20
+snowrevery-cli search "摘要" --path "/path/to/documents" --offset 10 --limit 20
 
 # 查看索引统计
-soeasy-cli stats --json
+snowrevery-cli stats --json
 
 # 添加目录并建立索引
-soeasy-cli index /path/to/documents -v
+snowrevery-cli index /path/to/documents -v
 ```
 
 ---
 
 ## 下载安装
 
-可前往 [GitHub Releases](https://github.com/lilucpp/soeasy/releases) 获取对应平台安装包，版本变更见 [更新日志](CHANGELOG.md)：
+可前往 [GitHub Releases](https://github.com/lilucpp/snowrevery/releases) 获取对应平台安装包，版本变更见 [更新日志](CHANGELOG.md)：
 
-- **Ubuntu / Debian (x86_64)**：支持安装包与便携压缩包，详见 [最新版本下载](https://github.com/lilucpp/soeasy/releases/latest)。
-- **Windows 10 / 11 (x64)**：支持安装程序与便携压缩包，详见 [最新版本下载](https://github.com/lilucpp/soeasy/releases/latest)（因依赖 ONNX Runtime v1.20.0，暂不支持 Windows 7/8/8.1）。
+- **Ubuntu / Debian (x86_64)**：支持安装包与便携压缩包，详见 [最新版本下载](https://github.com/lilucpp/snowrevery/releases/latest)。
+- **Windows 10 / 11 (x64)**：支持安装程序与便携压缩包，详见 [最新版本下载](https://github.com/lilucpp/snowrevery/releases/latest)（因依赖 ONNX Runtime v1.20.0，暂不支持 Windows 7/8/8.1）。
 
 ---
 
@@ -191,7 +191,7 @@ ctest --test-dir build --output-on-failure
 
 ## 开源致谢与协议
 
-SoEasy 的实现得益于以下开源项目与字体资源：
+Snowrevery 的实现得益于以下开源项目与字体资源：
 
 - **界面与正文排版**：[Qt](https://www.qt.io/)、[libunibreak](https://github.com/adah1972/libunibreak)、[Hyphen](https://github.com/hunspell/hyphen)、[chenshuo/typeset](https://github.com/chenshuo/typeset)、[文渊字体](https://github.com/takushun-wu/WenYuanFonts)、[霞鹜文楷轻便版](https://github.com/lxgw/LxgwWenKai-Lite)
 - **存储与分词**：[SQLite3MultipleCiphers](https://github.com/utelle/SQLite3MultipleCiphers)、[SQLiteCpp](https://github.com/SRombauts/SQLiteCpp)、[Zstandard](https://github.com/facebook/zstd)、[CppJieba](https://github.com/yanyiwu/cppjieba)、[Darts-clone](https://github.com/s-yata/darts-clone)

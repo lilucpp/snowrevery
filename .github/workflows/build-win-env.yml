@@ -71,7 +71,7 @@ jobs:
           python3 -c "
           import urllib.request, zipfile, os, shutil
           urls = [
-              'https://github.com/lilucpp/soeasy/releases/download/win-env-v1/onnxruntime-win-x64-1.20.0.zip',
+              'https://github.com/lilucpp/snowrevery/releases/download/win-env-v1/onnxruntime-win-x64-1.20.0.zip',
               'https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.0/microsoft.ml.onnxruntime.1.20.0.nupkg',
           ]
           os.makedirs('/opt/onnxruntime/lib', exist_ok=True)
@@ -110,7 +110,7 @@ jobs:
         run: |
           $msysRoot = "${{ steps.msys2.outputs.msys2-location }}"
           $env:PATH = "$msysRoot\usr\bin;$env:PATH"
-          $archive = "D:\soeasy-win64-msys2-env.tar.zst"
+          $archive = "D:\snowrevery-win64-msys2-env.tar.zst"
           tar.exe --zstd -C $msysRoot -cf $archive .
           Get-Item $archive | Format-List Name, Length
 
@@ -122,7 +122,7 @@ jobs:
           ENV_TAG: ${{ inputs.env_tag }}
           TARGET_SHA: ${{ github.sha }}
         run: |
-          ARCHIVE="D:/soeasy-win64-msys2-env.tar.zst"
+          ARCHIVE="D:/snowrevery-win64-msys2-env.tar.zst"
           if gh release view "$ENV_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
             gh release upload "$ENV_TAG" "$ARCHIVE" --repo "$GH_REPO" --clobber
           else
@@ -130,6 +130,6 @@ jobs:
               --repo "$GH_REPO" \
               --target "$TARGET_SHA" \
               --title "Windows Build Environment ($ENV_TAG)" \
-              --notes "Prebuilt MSYS2 MINGW64 + Qt 5.15.2 (win64_mingw81) + Cap'n Proto v1.0.1 + ONNX Runtime v1.20.0 environment archive for SoEasy CI." \
+              --notes "Prebuilt MSYS2 MINGW64 + Qt 5.15.2 (win64_mingw81) + Cap'n Proto v1.0.1 + ONNX Runtime v1.20.0 environment archive for Snowrevery CI." \
               --prerelease
           fi

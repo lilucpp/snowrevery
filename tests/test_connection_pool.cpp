@@ -1,4 +1,4 @@
-// Copyright 2026 SoEasy Team. All rights reserved.
+// Copyright 2026 Snowrevery Team. All rights reserved.
 // Use of this source code is governed by an Apache-2.0 license.
 
 #include <atomic>
@@ -18,12 +18,12 @@
 
 int main() {
   std::cout << "========================================================\n";
-  std::cout << "   SoEasy Reader Connection Pool & WAL Dual-Channel Test\n";
+  std::cout << "   Snowrevery Reader Connection Pool & WAL Dual-Channel Test\n";
   std::cout << "========================================================\n\n";
 
-  const std::string db_path = soeasy::test::GetTestTempPath("soeasy_test_reader_pool.db").string();
+  const std::string db_path = snowrevery::test::GetTestTempPath("snowrevery_test_reader_pool.db").string();
   const std::string key = "Pool_Secret_Key_2026!";
-  const std::string dict_dir = soeasy::test::FindDictDir();
+  const std::string dict_dir = snowrevery::test::FindDictDir();
 
   std::remove(db_path.c_str());
   std::remove((db_path + "-wal").c_str());
@@ -33,7 +33,7 @@ int main() {
   // Test 1: Initialize Database via StorageEngine & verify schema
   // -------------------------------------------------------------
   std::cout << "[Test 1] Initializing StorageEngine with DB: " << db_path << "\n";
-  soeasy::storage::StorageEngine engine;
+  snowrevery::storage::StorageEngine engine;
   if (!engine.Open(db_path, key, dict_dir)) {
     std::cerr << "[-] Failed to open StorageEngine: " << engine.GetLastError() << "\n";
     return 1;
@@ -56,7 +56,7 @@ int main() {
   // -------------------------------------------------------------
   std::cout << "\n[Test 2] Direct ReaderConnectionPool Lease & Timeout Verification\n";
   {
-    soeasy::storage::ReaderConnectionPool pool;
+    snowrevery::storage::ReaderConnectionPool pool;
     if (!pool.Init(db_path, key, dict_dir, 3)) {
       std::cerr << "[-] Failed to init ReaderConnectionPool: " << pool.GetLastError() << "\n";
       return 1;
