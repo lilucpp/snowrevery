@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SoEasy - 让电脑没有难搜的文件 | 原生桌面全文检索引擎</title>
-  <meta name="description" content="让电脑没有难搜的文件。基于 C++17 与 Qt5 的原生跨平台桌面全文检索工具。物理多进程沙箱隔离防卡死、纯本地透明 AES-128 加密存储，深度支持 Office、PDF、源码及图片 OCR。">
+  <title>SoEasy - 让电脑没有难搜的文件 | 离线桌面文档检索工具</title>
+  <meta name="description" content="让电脑没有难搜的文件。离线本地桌面全文检索工具，主打 Office、WPS、PDF、扫描图片与压缩归档搜索预览，同时支持纯文本与源代码。">
   <meta name="keywords" content="SoEasy, 桌面全文检索, 本地搜索, desktop search, full-text search, offline search, SQLite FTS5, DocToText, OCR">
   <link rel="icon" type="image/png" href="app_icon.png">
   <link rel="shortcut icon" type="image/x-icon" href="favicon.ico">
@@ -490,7 +490,6 @@
       <div class="brand">
         <img src="app_icon.png" width="30" height="30" class="brand-logo-img" alt="SoEasy" style="display: block; border-radius: 6px; box-shadow: 0 2px 8px rgba(2, 132, 199, 0.25);">
         <span>SoEasy</span>
-        <span class="brand-tag">Native C++17</span>
       </div>
       <div class="nav-actions">
         <button class="lang-btn" id="langToggle">EN / 中文</button>
@@ -510,7 +509,7 @@
       </h1>
 
       <p class="hero-subtitle" data-i18n="hero-subtitle">
-        基于现代 C++ 与 Qt 架构，支持文件名与全文内容极速秒搜，沙箱多进程隔离防卡死。<br class="hero-br">深度覆盖文档、代码与图文扫描件，硬件绑定本地透明加密，检索毫秒即搜即览。
+        离线桌面全文检索工具，主打办公文档、PDF、扫描图片与压缩归档搜索及预览，<br class="hero-br">同时支持纯文本与源码，提供桌面端与命令行两种使用方式。
       </p>
 
       <!-- Latest Release Link -->
@@ -526,7 +525,7 @@
 
       <!-- Real Polished Application Showcase -->
       <div class="hero-showcase">
-        <img src="screenshot.png" alt="SoEasy 极速桌面检索客户端主界面" class="hero-showcase-img" width="1286" height="766" loading="eager">
+        <img src="screenshot.png" alt="SoEasy 桌面检索界面" class="hero-showcase-img" width="1286" height="766" loading="eager">
       </div>
 
     </div>
@@ -536,8 +535,8 @@
   <section class="section">
     <div class="container">
       <div class="section-header">
-        <h2 class="section-title" data-i18n="title-pillars">核心架构与技术底座</h2>
-        <p class="section-desc" data-i18n="desc-pillars">基于现代 C++17 与高性能系统工程实践，为本地内容检索提供坚固底层支持。</p>
+        <h2 class="section-title" data-i18n="title-pillars">核心设计与工程架构</h2>
+        <p class="section-desc" data-i18n="desc-pillars">围绕沙箱隔离、紧凑内存结构、无落盘归档与异步预览构建离线检索引擎。</p>
       </div>
 
       <div class="pillars-grid">
@@ -546,31 +545,31 @@
             <span class="pillar-code">01</span>
             <span class="pillar-tag" data-i18n="p1-tag">进程隔离</span>
           </div>
-          <h3 class="pillar-title" data-i18n="p1-title">物理多进程沙箱隔离与现代进程治理</h3>
+          <h3 class="pillar-title" data-i18n="p1-title">沙箱子进程管控与流式 IPC</h3>
           <p class="pillar-desc" data-i18n="p1-desc">
-            解析子进程 (<code>soeasy-worker</code>) 与主服务物理隔离，采用轻量级进程库 <code>subprocess.h</code> 配合 RAII 全生命周期托管，杜绝僵死进程 (&lt;defunct&gt;)。Linux 下采用抽象命名空间套接字零磁盘残留。遇死循环或格式损坏，看门狗毫秒级强杀自愈，界面零卡死。
+            文档抽取、OCR 与归档遍历运行在独立子进程中，看门狗负责超时强杀重启、防僵尸回收与近期日志保留；主从间通过 Cap'n Proto 256KB 分片流式传递正文（Linux 使用抽象套接字），不产生临时磁盘文件。
           </p>
         </div>
 
         <div class="pillar-card">
           <div class="pillar-header">
             <span class="pillar-code">02</span>
-            <span class="pillar-tag" data-i18n="p2-tag">极速分词</span>
+            <span class="pillar-tag" data-i18n="p2-tag">索引与内存</span>
           </div>
-          <h3 class="pillar-title" data-i18n="p2-title">双数组 Trie (DAT) + mmap 极速分词</h3>
+          <h3 class="pillar-title" data-i18n="p2-title">FTS5 压缩存储、紧凑路径与 DAT 分词</h3>
           <p class="pillar-desc" data-i18n="p2-desc">
-            35 万词词典预编译为双数组字典树 (DAT) 二进制文件，运行时通过 <code>mmap</code> 零拷贝映射入内核只读页，堆内存占用从 120MB 直降至 7MB，实现瞬间冷启动，并提供 Overlay 叠加层无缝支持用户动态添加自定义专有名词。
+            正文经 Zstd 压缩写入 SQLite FTS5；NameIndex 分离 12 字节热扫描条目与 24 字节冷元数据并用目录前缀树共享路径，支持按需延迟加载；结巴词典预编译为 Double-Array Trie 并经 mmap 映射共享只读页。
           </p>
         </div>
 
         <div class="pillar-card">
           <div class="pillar-header">
             <span class="pillar-code">03</span>
-            <span class="pillar-tag" data-i18n="p3-tag">本地密态</span>
+            <span class="pillar-tag" data-i18n="p3-tag">归档索引</span>
           </div>
-          <h3 class="pillar-title" data-i18n="p3-title">纯本地透明密态存储与 Zstd 压缩</h3>
+          <h3 class="pillar-title" data-i18n="p3-title">压缩包增量检查与无落盘流式解析</h3>
           <p class="pillar-desc" data-i18n="p3-desc">
-            绝不联网上云，零遥测，保护商业机密与个人隐私。底层基于 SQLite3MultipleCiphers 对索引数据库实施透明页级 AES-128 强加密，抽取正文全部经过 Facebook Zstandard (Level 3) 实时高压缩比落盘。
+            先核对归档大小、mtime 与历史状态跳过未变更容器；已变更归档由 LibArchive 在内存中按白名单过滤后流式遍历嵌套层级，限制单条目、总条目与深度，复用既有解析池与异步写队列落库。
           </p>
         </div>
 
@@ -579,31 +578,31 @@
             <span class="pillar-code">04</span>
             <span class="pillar-tag" data-i18n="p4-tag">图文提取</span>
           </div>
-          <h3 class="pillar-title" data-i18n="p4-title">深度优化的 DocToText 与轻量 OCR</h3>
+          <h3 class="pillar-title" data-i18n="p4-title">DocToText 增强与 OCR 预过滤</h3>
           <p class="pillar-desc" data-i18n="p4-desc">
-            文档内嵌图片流式回传 PP-OCRv6 原位提取；独创 Header Probe 零拷贝尺寸嗅探 (&lt;1µs) 拦截微型装饰图；双档位分辨率限边 (736/640) 内存立减 34%、提速超 40% 且精度无损；配合 <code>mallopt(M_ARENA_MAX, 2)</code> 彻底遏制内存碎片。
+            DocToText 回调在原文位置同步触发内嵌图片 OCR 并受单文档预算约束；ImageFilter 在解码前嗅探文件头尺寸过滤图标与纯色图，PP-OCRv6 按独立大图与嵌图双档限边控制显存和耗时。
           </p>
         </div>
 
         <div class="pillar-card">
           <div class="pillar-header">
             <span class="pillar-code">05</span>
-            <span class="pillar-tag" data-i18n="p5-tag">双模交互</span>
+            <span class="pillar-tag" data-i18n="p5-tag">预览与排版</span>
           </div>
-          <h3 class="pillar-title" data-i18n="p5-title">原生无头 CLI 与 Unix 管道拼装</h3>
+          <h3 class="pillar-title" data-i18n="p5-title">虚拟列表、异步防抖与 Knuth-Plass 排版</h3>
           <p class="pillar-desc" data-i18n="p5-desc">
-            除直观的双栏 Qt 桌面端外，同时内置纯 C++17 无头命令行工具 (<code>soeasy-cli</code>)。零 GUI 依赖，I/O 流分离，原生支持格式化 JSON 导出与 <code>jq</code> 管道串接，适配终端与自动化运维脚本。
+            列表只渲染可见视口；正文解压与高亮交由后台线程池并配合请求序号丢弃过期预览。普通文档采用视口按需 Knuth-Plass 段落排版（支持切回纯文本），代码文件使用等宽视图。
           </p>
         </div>
 
         <div class="pillar-card">
           <div class="pillar-header">
             <span class="pillar-code">06</span>
-            <span class="pillar-tag" data-i18n="p6-tag">流式架构</span>
+            <span class="pillar-tag" data-i18n="p6-tag">安全与双入口</span>
           </div>
-          <h3 class="pillar-title" data-i18n="p6-title">Cap'n Proto 256KB 分片流与 O(1) 冷启</h3>
+          <h3 class="pillar-title" data-i18n="p6-title">本机硬件绑定加密与命令行共核</h3>
           <p class="pillar-desc" data-i18n="p6-desc">
-            IPC 全面升级为 256KB 分片流式契约，主进程内存高效拼装，消灭大文档磁盘临时溢出文件；底层采用单步流式游标迭代，冷启动内存从 O(N) 降至 O(1)，首屏加载提速 55.5%。
+            采用 SQLite3MultipleCiphers 按 32KB 页执行 AES-128 加密，密钥基于宿主机硬件标识派生信封保护；桌面端与命令行共用检索协调、索引调度与配置。
           </p>
         </div>
       </div>
@@ -615,56 +614,56 @@
     <div class="container">
       <div class="section-header">
         <h2 class="section-title" data-i18n="title-formats">支持的文件与文档格式</h2>
-        <p class="section-desc" data-i18n="desc-formats">全面解析主流办公、源码工程、版式文档与图片扫描件，无缝提取正文内容。</p>
+        <p class="section-desc" data-i18n="desc-formats">重点支持主流办公文档、PDF、扫描图片与压缩归档，同时兼容纯文本与源代码。</p>
       </div>
 
       <div class="format-grid">
         <div class="format-card">
-          <div class="format-cat" data-i18n="fmt-c1">纯文本与源码工程</div>
-          <div class="format-exts">
-            <span class="ext-badge">txt</span><span class="ext-badge">md</span><span class="ext-badge">json</span><span class="ext-badge">csv</span><span class="ext-badge">xml</span><span class="ext-badge">html</span><span class="ext-badge">c/cpp</span><span class="ext-badge">py</span><span class="ext-badge">go</span><span class="ext-badge">rs</span><span class="ext-badge">java</span><span class="ext-badge">ts/js</span><span class="ext-badge">sh</span>
-          </div>
-          <div class="format-desc" data-i18n="fmt-d1">自动嗅探 GB18030、UTF-8 等常见跨国编码，毫秒级快速索引代码工程。</div>
-        </div>
-
-        <div class="format-card">
-          <div class="format-cat" data-i18n="fmt-c2">Office 与 WPS 办公套件</div>
+          <div class="format-cat" data-i18n="fmt-c1">Office 与 WPS 办公套件</div>
           <div class="format-exts">
             <span class="ext-badge">docx</span><span class="ext-badge">xlsx</span><span class="ext-badge">pptx</span><span class="ext-badge">doc</span><span class="ext-badge">xls</span><span class="ext-badge">ppt</span><span class="ext-badge">xlsb</span><span class="ext-badge">wps</span><span class="ext-badge">et</span><span class="ext-badge">dps</span>
           </div>
-          <div class="format-desc" data-i18n="fmt-d2">完整解析现代 OOXML、经典 97-2003 与 WPS 格式，支持内嵌图片文字原位流式抽取。</div>
+          <div class="format-desc" data-i18n="fmt-d1">解析现代 OOXML、经典 97-2003 与 WPS 文档，支持内嵌图片文字原位抽取与子附件解析。</div>
         </div>
 
         <div class="format-card">
-          <div class="format-cat" data-i18n="fmt-c3">PDF 与便携文档</div>
+          <div class="format-cat" data-i18n="fmt-c2">PDF 与邮件富文本</div>
           <div class="format-exts">
             <span class="ext-badge">pdf</span><span class="ext-badge">rtf</span><span class="ext-badge">eml</span>
           </div>
-          <div class="format-desc" data-i18n="fmt-d3">原生文本层按自然排版提取；纯图片扫描件自动转入 OCR 识别补全。</div>
+          <div class="format-desc" data-i18n="fmt-d2">提取原生文本层并兼顾扫描版 PDF 转入 OCR 识别，支持邮件正文与富文本。</div>
         </div>
 
         <div class="format-card">
-          <div class="format-cat" data-i18n="fmt-c4">苹果办公套件与开放文档</div>
+          <div class="format-cat" data-i18n="fmt-c3">苹果办公套件与开放文档</div>
           <div class="format-exts">
-            <span class="ext-badge">pages</span><span class="ext-badge">numbers</span><span class="ext-badge">key</span><span class="ext-badge">odt</span><span class="ext-badge">ods</span><span class="ext-badge">odp</span>
+            <span class="ext-badge">pages</span><span class="ext-badge">numbers</span><span class="ext-badge">key</span><span class="ext-badge">odt</span><span class="ext-badge">ods</span><span class="ext-badge">odp</span><span class="ext-badge">odg</span>
           </div>
-          <div class="format-desc" data-i18n="fmt-d4">全面解析 Apple iWork 与 OASIS OpenDocument (LibreOffice) 文档、表格与幻灯片。</div>
+          <div class="format-desc" data-i18n="fmt-d3">支持 Apple iWork 与 OASIS OpenDocument 文档、表格和演示文稿提取。</div>
         </div>
 
         <div class="format-card">
-          <div class="format-cat" data-i18n="fmt-c5">图像与拍照扫描件</div>
+          <div class="format-cat" data-i18n="fmt-c4">图像与矢量图</div>
           <div class="format-exts">
             <span class="ext-badge">png</span><span class="ext-badge">jpg</span><span class="ext-badge">jpeg</span><span class="ext-badge">webp</span><span class="ext-badge">bmp</span><span class="ext-badge">tiff</span><span class="ext-badge">svg</span>
           </div>
-          <div class="format-desc" data-i18n="fmt-d5">集成 PP-OCR 轻量模型，轻松检索截屏、拍摄凭证与扫描票据中的文字内容。</div>
+          <div class="format-desc" data-i18n="fmt-d4">内置 PP-OCRv6 与预过滤拦截无效小图，识别截屏与扫描件文字，提取 SVG 文本。</div>
         </div>
 
         <div class="format-card">
-          <div class="format-cat" data-i18n="fmt-c6">压缩归档文件 (规划中)</div>
+          <div class="format-cat" data-i18n="fmt-c5">压缩归档（设置中按需开启）</div>
           <div class="format-exts">
-            <span class="ext-badge dim">zip</span><span class="ext-badge dim">tar</span><span class="ext-badge dim">gz</span><span class="ext-badge dim">7z</span><span class="ext-badge dim">rar</span>
+            <span class="ext-badge">zip</span><span class="ext-badge">tar</span><span class="ext-badge">rar</span><span class="ext-badge">7z</span><span class="ext-badge">gz</span><span class="ext-badge">tgz</span><span class="ext-badge">bz2</span><span class="ext-badge">xz</span><span class="ext-badge">lzma</span>
           </div>
-          <div class="format-desc" data-i18n="fmt-d6">支持递归解包与正文流式检索，排期开发演进中。</div>
+          <div class="format-desc" data-i18n="fmt-d5">基于 LibArchive 内存流式解包遍历多层嵌套内容（默认关闭，可在设置页启用）。</div>
+        </div>
+
+        <div class="format-card">
+          <div class="format-cat" data-i18n="fmt-c6">纯文本与源代码</div>
+          <div class="format-exts">
+            <span class="ext-badge">txt</span><span class="ext-badge">md</span><span class="ext-badge">json</span><span class="ext-badge">csv</span><span class="ext-badge">xml</span><span class="ext-badge">html</span><span class="ext-badge">c/cpp</span><span class="ext-badge">py</span><span class="ext-badge">go</span><span class="ext-badge">rs</span><span class="ext-badge">java</span><span class="ext-badge">ts/js</span><span class="ext-badge">sh</span>
+          </div>
+          <div class="format-desc" data-i18n="fmt-d6">L1 流式读取并自动识别 UTF-8、GB18030 等多语言文本编码。</div>
         </div>
       </div>
     </div>
@@ -674,10 +673,11 @@
   <footer>
     <div class="container footer-inner">
       <div>
-        <span data-i18n="footer-copy">&copy; 2026 SoEasy Team. Licensed under Apache-2.0. 让电脑没有难搜的文件。</span>
+        <span data-i18n="footer-copy">&copy; 2026 SoEasy Team. Licensed under Apache-2.0.</span>
       </div>
       <div class="footer-links">
         <a href="https://github.com/lilucpp/soeasy" target="_blank" data-i18n="footer-repo">GitHub 仓库</a>
+        <a href="https://github.com/lilucpp/soeasy/blob/main/docs/tech/README.md" target="_blank" data-i18n="footer-tech">技术设计简述</a>
         <a href="https://github.com/lilucpp/doctotext" target="_blank" data-i18n="footer-doctotext">DocToText 增强版</a>
       </div>
     </div>
@@ -689,88 +689,90 @@
     const langDict = {
       zh: {
         "hero-title": "让电脑没有难搜的文件",
-        "hero-subtitle": "基于现代 C++ 与 Qt 架构，支持文件名与全文内容极速秒搜，沙箱多进程隔离防卡死。<br class=\"hero-br\">深度覆盖文档、代码与图文扫描件，硬件绑定本地透明加密，检索毫秒即搜即览。",
+        "hero-subtitle": "离线桌面全文检索工具，主打办公文档、PDF、扫描图片与压缩归档搜索及预览，<br class=\"hero-br\">同时支持纯文本与源码，提供桌面端与命令行两种使用方式。",
         "btn-latest": "下载最新版本 (GitHub Releases)",
         "btn-all": "所有历史版本 &rarr;",
-        "title-pillars": "核心架构与技术底座",
-        "desc-pillars": "基于现代 C++17 与高性能系统工程实践，为本地内容检索提供坚固底层支持。",
+        "title-pillars": "核心设计与工程架构",
+        "desc-pillars": "围绕沙箱隔离、紧凑内存结构、无落盘归档与异步预览构建离线检索引擎。",
         "p1-tag": "进程隔离",
-        "p1-title": "物理多进程沙箱隔离与现代进程治理",
-        "p1-desc": "解析子进程 (soeasy-worker) 与主服务物理隔离，采用轻量级进程库 subprocess.h 配合 RAII 全生命周期托管，杜绝僵死进程 (&lt;defunct&gt;)。Linux 下采用抽象命名空间套接字零磁盘残留。遇死循环或格式损坏，看门狗毫秒级强杀自愈，界面零卡死。",
-        "p2-tag": "极速分词",
-        "p2-title": "双数组 Trie (DAT) + mmap 极速分词",
-        "p2-desc": "35 万词词典预编译为双数组字典树 (DAT) 二进制文件，运行时通过 mmap 零拷贝映射入内核只读页，堆内存占用从 120MB 直降至 7MB，实现瞬间冷启动，并提供 Overlay 叠加层无缝支持用户动态添加自定义专有名词。",
-        "p3-tag": "本地密态",
-        "p3-title": "纯本地透明密态存储与 Zstd 压缩",
-        "p3-desc": "绝不联网上云，零遥测，保护商业机密与个人隐私。底层基于 SQLite3MultipleCiphers 对索引数据库实施透明页级 AES-128 强加密，抽取正文全部经过 Facebook Zstandard (Level 3) 实时高压缩比落盘。",
+        "p1-title": "沙箱子进程管控与流式 IPC",
+        "p1-desc": "文档抽取、OCR 与归档遍历运行在独立子进程中，看门狗负责超时强杀重启、防僵尸回收与近期日志保留；主从间通过 Cap'n Proto 256KB 分片流式传递正文（Linux 使用抽象套接字），不产生临时磁盘文件。",
+        "p2-tag": "索引与内存",
+        "p2-title": "FTS5 压缩存储、紧凑路径与 DAT 分词",
+        "p2-desc": "正文经 Zstd 压缩写入 SQLite FTS5；NameIndex 分离 12 字节热扫描条目与 24 字节冷元数据并用目录前缀树共享路径，支持按需延迟加载；结巴词典预编译为 Double-Array Trie 并经 mmap 映射共享只读页。",
+        "p3-tag": "归档索引",
+        "p3-title": "压缩包增量检查与无落盘流式解析",
+        "p3-desc": "先核对归档大小、mtime 与历史状态跳过未变更容器；已变更归档由 LibArchive 在内存中按白名单过滤后流式遍历嵌套层级，限制单条目、总条目与深度，复用既有解析池与异步写队列落库。",
         "p4-tag": "图文提取",
-        "p4-title": "深度优化的 DocToText 与轻量 OCR",
-        "p4-desc": "文档内嵌图片流式回传 PP-OCRv6 原位提取；独创 Header Probe 零拷贝尺寸嗅探 (&lt;1µs) 拦截微型装饰图；双档位分辨率限边 (736/640) 内存立减 34%、提速超 40% 且精度无损；配合 mallopt(M_ARENA_MAX, 2) 彻底遏制内存碎片。",
-        "p5-tag": "双模交互",
-        "p5-title": "原生无头 CLI 与 Unix 管道拼装",
-        "p5-desc": "除直观的双栏 Qt 桌面端外，同时内置纯 C++17 无头命令行工具 (soeasy-cli)。零 GUI 依赖，I/O 流分离，原生支持格式化 JSON 导出与 jq 管道串接，适配终端与自动化运维脚本。",
-        "p6-tag": "流式架构",
-        "p6-title": "Cap'n Proto 256KB 分片流与 O(1) 冷启",
-        "p6-desc": "IPC 全面升级为 256KB 分片流式契约，主进程内存高效拼装，消灭大文档磁盘临时溢出文件；底层采用单步流式游标迭代，冷启动内存从 O(N) 降至 O(1)，首屏加载提速 55.5%。",
+        "p4-title": "DocToText 增强与 OCR 预过滤",
+        "p4-desc": "DocToText 回调在原文位置同步触发内嵌图片 OCR 并受单文档预算约束；ImageFilter 在解码前嗅探文件头尺寸过滤图标与纯色图，PP-OCRv6 按独立大图与嵌图双档限边控制显存和耗时。",
+        "p5-tag": "预览与排版",
+        "p5-title": "虚拟列表、异步防抖与 Knuth-Plass 排版",
+        "p5-desc": "列表只渲染可见视口；正文解压与高亮交由后台线程池并配合请求序号丢弃过期预览。普通文档采用视口按需 Knuth-Plass 段落排版（支持切回纯文本），代码文件使用等宽视图。",
+        "p6-tag": "安全与双入口",
+        "p6-title": "本机硬件绑定加密与命令行共核",
+        "p6-desc": "采用 SQLite3MultipleCiphers 按 32KB 页执行 AES-128 加密，密钥基于宿主机硬件标识派生信封保护；桌面端与命令行共用检索协调、索引调度与配置。",
         "title-formats": "支持的文件与文档格式",
-        "desc-formats": "全面解析主流办公、源码工程、版式文档与图片扫描件，无缝提取正文内容。",
-        "fmt-c1": "纯文本与源码工程",
-        "fmt-d1": "自动嗅探 GB18030、UTF-8 等常见跨国编码，毫秒级快速索引代码工程。",
-        "fmt-c2": "Office 与 WPS 办公套件",
-        "fmt-d2": "完整解析现代 OOXML、经典 97-2003 与 WPS 格式，支持内嵌图片文字原位流式抽取。",
-        "fmt-c3": "PDF 与便携文档",
-        "fmt-d3": "原生文本层按自然排版提取；纯图片扫描件自动转入 OCR 识别补全。",
-        "fmt-c4": "苹果办公套件与开放文档",
-        "fmt-d4": "全面解析 Apple iWork 与 OASIS OpenDocument (LibreOffice) 文档、表格与幻灯片。",
-        "fmt-c5": "图像与拍照扫描件",
-        "fmt-d5": "集成 PP-OCR 轻量模型，轻松检索截屏、拍摄凭证与扫描票据中的文字内容。",
-        "fmt-c6": "压缩归档文件 (规划中)",
-        "fmt-d6": "支持递归解包与正文流式检索，排期开发演进中。",
-        "footer-copy": "&copy; 2026 SoEasy Team. Licensed under Apache-2.0. 让电脑没有难搜的文件。",
+        "desc-formats": "重点支持主流办公文档、PDF、扫描图片与压缩归档，同时兼容纯文本与源代码。",
+        "fmt-c1": "Office 与 WPS 办公套件",
+        "fmt-d1": "解析现代 OOXML、经典 97-2003 与 WPS 文档，支持内嵌图片文字原位抽取与子附件解析。",
+        "fmt-c2": "PDF 与邮件富文本",
+        "fmt-d2": "提取原生文本层并兼顾扫描版 PDF 转入 OCR 识别，支持邮件正文与富文本。",
+        "fmt-c3": "苹果办公套件与开放文档",
+        "fmt-d3": "支持 Apple iWork 与 OASIS OpenDocument 文档、表格和演示文稿提取。",
+        "fmt-c4": "图像与矢量图",
+        "fmt-d4": "内置 PP-OCRv6 与预过滤拦截无效小图，识别截屏与扫描件文字，提取 SVG 文本。",
+        "fmt-c5": "压缩归档（设置中按需开启）",
+        "fmt-d5": "基于 LibArchive 内存流式解包遍历多层嵌套内容（默认关闭，可在设置页启用）。",
+        "fmt-c6": "纯文本与源代码",
+        "fmt-d6": "L1 流式读取并自动识别 UTF-8、GB18030 等多语言文本编码。",
+        "footer-copy": "&copy; 2026 SoEasy Team. Licensed under Apache-2.0.",
         "footer-repo": "GitHub 仓库",
+        "footer-tech": "技术设计简述",
         "footer-doctotext": "DocToText 增强版"
       },
       en: {
         "hero-title": "Make Every File Searchable On Your Desktop",
-        "hero-subtitle": "Built with modern C++ &amp; Qt for instant search across file contents and filenames with crash-resilient sandbox isolation. Broad support for Office, PDF, code trees, and scanned images with hardware-bound transparent encryption.",
+        "hero-subtitle": "An offline desktop full-text search tool focused on office documents, PDFs, scanned images, and compressed archives,<br class=\"hero-br\">while also supporting plain text and source code across GUI and CLI.",
         "btn-latest": "Download Latest Release",
         "btn-all": "All Releases &rarr;",
-        "title-pillars": "Core Architecture & Engineering Foundations",
-        "desc-pillars": "High-performance architecture engineered with modern C++17 for fast, robust, and private local search.",
-        "p1-tag": "Sandbox Isolation",
-        "p1-title": "Crash-Resilient Sandbox & Modern Process Governance",
-        "p1-desc": "Parsing workers execute in isolated subprocesses governed by lightweight subprocess.h with RAII lifecycle management, eliminating zombie (&lt;defunct&gt;) and orphan processes. Linux utilizes Abstract UNIX Domain Sockets for zero disk residue. Malformed or hanging files are killed and auto-healed with zero UI freezing.",
-        "p2-tag": "Fast Tokenization",
-        "p2-title": "Double-Array Trie (DAT) + mmap Zero-Heap Tokenization",
-        "p2-desc": "The 350,000-word dictionary is precompiled into a Double-Array Trie (DAT) binary and mapped directly via mmap. Reduces heap memory from 120MB down to 7MB with instantaneous cold-boot startup and an overlay dictionary for custom vocabularies.",
-        "p3-tag": "Local Encryption",
-        "p3-title": "Local Encrypted Storage & Zstd",
-        "p3-desc": "Zero cloud dependency, zero telemetry. Indices are protected locally with transparent page-level AES-128 encryption (SQLite3MultipleCiphers) and compressed via Zstandard Level 3.",
-        "p4-tag": "Text Extraction",
-        "p4-title": "Modernized DocToText & Optimized OCR",
-        "p4-desc": "Dispatches embedded graphics directly to PP-OCRv6 for in-place text recovery. Zero-allocation Header Probe (&lt; 1 µs) filters icons and borders before decoding; dual-limit resolution scaling (736/640) cuts RAM by 34% and speeds inference by &gt;40% without accuracy loss; M_ARENA_MAX=2 stops fragmentation.",
-        "p5-tag": "Dual-Mode",
-        "p5-title": "Native Headless CLI & Unix Pipeline Ready",
-        "p5-desc": "In addition to the rich Qt desktop GUI, SoEasy includes an independent pure C++ headless binary (soeasy-cli) with zero GUI linkage, clean I/O separation, JSON streaming, and shell pipeline composability.",
-        "p6-tag": "Streaming Engine",
-        "p6-title": "Cap'n Proto 256KB Chunk Streaming & O(1) Cold Boot",
-        "p6-desc": "Upgrades IPC to a 256KB chunked capability stream to eliminate temporary spill files. Single-step streaming cursor reduces cold-boot heap allocations to O(1) while slashing initial startup latency by 55.5%.",
-        "title-formats": "Supported Document & File Formats",
-        "desc-formats": "Deep extraction across office suites, source trees, PDFs, and scanned documents.",
-        "fmt-c1": "Plain Text & Code Trees",
-        "fmt-d1": "Auto-sniffs GB18030, UTF-8, and ASCII, indexing code repositories in milliseconds.",
-        "fmt-c2": "Office & WPS Suites",
-        "fmt-d2": "Parses modern OOXML, classic 97-2003, and WPS formats with embedded graphic OCR.",
-        "fmt-c3": "PDF & Portable Documents",
-        "fmt-d3": "Extracts text in natural layout order; automatically routes pure scans to OCR.",
-        "fmt-c4": "Apple iWork & OpenDocument",
-        "fmt-d4": "Full text extraction for Apple Pages, Numbers, Keynote, and LibreOffice ODF files.",
-        "fmt-c5": "Images & Scanned Documents",
-        "fmt-d5": "PP-OCR engine searches text within screenshots, camera photos, and vouchers.",
-        "fmt-c6": "Archives (Planned)",
-        "fmt-d6": "Recursive extraction and streaming text indexing roadmap under active development.",
-        "footer-copy": "&copy; 2026 SoEasy Team. Licensed under Apache-2.0. Make every file searchable on your desktop.",
+        "title-pillars": "Core Design & Architecture",
+        "desc-pillars": "Built around sandbox isolation, memory-compact data structures, zero-spill archive streaming, and async preview.",
+        "p1-tag": "Sandbox",
+        "p1-title": "Worker Process Governance & Streaming IPC",
+        "p1-desc": "Document parsing, OCR, and archive traversal run in isolated worker subprocesses guarded by timeouts, RAII cleanup, and rolling stderr logs. Text streams back in Cap'n Proto 256KB chunks over Linux abstract sockets with no temp files.",
+        "p2-tag": "Indexing & RAM",
+        "p2-title": "Compressed FTS5, Compact Paths & DAT",
+        "p2-desc": "Body text is compressed with Zstd before encrypted FTS5 storage. NameIndex separates 12-byte hot entries from 24-byte cold metadata using a parent-child directory trie; Jieba dictionaries compile to Double-Array Tries mapped via mmap.",
+        "p3-tag": "Archives",
+        "p3-title": "Incremental & Zero-Spill Archive Indexing",
+        "p3-desc": "Unchanged containers are skipped via size, mtime, and status checks. Changed archives stream in memory via LibArchive with extension pre-filtering, entry/depth caps, and shared worker-pool dispatch.",
+        "p4-tag": "Extraction",
+        "p4-title": "DocToText Enhancements & OCR Filtering",
+        "p4-desc": "DocToText callbacks run inline OCR at the original position of embedded images within a per-document time budget. ImageFilter rejects small icons via header probing before decoding, and PP-OCRv6 scales scans and embedded graphics cleanly.",
+        "p5-tag": "UI & Preview",
+        "p5-title": "Virtual List, Async Debounce & Knuth-Plass",
+        "p5-desc": "Result lists render visible rows only; background threads handle decompression and highlighting guarded by request tokens. Prose renders via lazy Knuth-Plass line breaking with plain-text fallback; code opens in a monospace view.",
+        "p6-tag": "Security & CLI",
+        "p6-title": "Host-Bound Encryption & Shared CLI Core",
+        "p6-desc": "SQLite3MultipleCiphers encrypts 32KB pages using AES-128 keys sealed to host machine identity. Desktop and CLI share search coordination, indexing orchestration, and configuration.",
+        "title-formats": "Supported Formats",
+        "desc-formats": "Focused on office suites, PDFs, scanned images, and archives, alongside plain text and source code.",
+        "fmt-c1": "Office & WPS Suites",
+        "fmt-d1": "Parses modern OOXML, classic 97-2003, and WPS files with inline image OCR and nested attachment support.",
+        "fmt-c2": "PDF, RTF & Email",
+        "fmt-d2": "Extracts native PDF text layers, queues scanned pages for OCR, and parses RTF/EML content.",
+        "fmt-c3": "Apple iWork & OpenDocument",
+        "fmt-d3": "Text extraction for Pages, Numbers, Keynote, and LibreOffice ODF documents, sheets, and slides.",
+        "fmt-c4": "Images & Vector Graphics",
+        "fmt-d4": "PP-OCRv6 text recognition with header pre-filtering for small icons, plus SVG text extraction.",
+        "fmt-c5": "Compressed Archives (Opt-In)",
+        "fmt-d5": "In-memory nested archive streaming via LibArchive (disabled by default; enable in Settings).",
+        "fmt-c6": "Plain Text & Source Code",
+        "fmt-d6": "L1 stream parsing with automatic encoding detection across UTF-8, GB18030, and more.",
+        "footer-copy": "&copy; 2026 SoEasy Team. Licensed under Apache-2.0.",
         "footer-repo": "GitHub Repository",
+        "footer-tech": "Technical Design Notes",
         "footer-doctotext": "DocToText Enhanced"
       }
     };

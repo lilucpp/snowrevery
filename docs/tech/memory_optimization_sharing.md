@@ -150,7 +150,7 @@ END {
 这是 Linux glibc `malloc`（`ptmalloc2`）的经典机制：为降低多线程锁竞争，默认每个进程最多可扩展到 `8 * CPU 核数` 个 `Arena`（64 位下默认按 64 MiB 对齐映射）。只要某个线程在写库高峰期在一个 Arena 高地址留下一个 tiny chunk 没释放，整个几十 MB 的 Arena 就无法通过 `brk` 或 `munmap` 退还给内核。
 
 - **权衡**：上 `jemalloc`/`mimalloc` 会引入额外构建和依赖耦合；对于并发写线程本就有限的桌面应用，控制 Arena 数量即可收奇效。
-- **方案**：在 [main.cpp](../src/gui/main.cpp) 进程最早入口处（任何线程创建前）调用 `mallopt(M_ARENA_MAX, 2)`（由 `#if defined(__linux__) && defined(__GLIBC__)` 守卫），并在闲置收敛时（`ShrinkIdleMemoryUnlocked`）显式触发 `malloc_trim(0)` 强制将自由碎片退回 OS。
+- **方案**：在 [main.cpp](../../src/gui/main.cpp) 进程最早入口处（任何线程创建前）调用 `mallopt(M_ARENA_MAX, 2)`（由 `#if defined(__linux__) && defined(__GLIBC__)` 守卫），并在闲置收敛时（`ShrinkIdleMemoryUnlocked`）显式触发 `malloc_trim(0)` 强制将自由碎片退回 OS。
 - **实证对比**：Stage A 实验验证 `M_ARENA_MAX = 2` 时 `RssAnon = 37.73 MiB`，显著低于 `M_ARENA_MAX = 4` 的 `53.21 MiB`。
 
 #### ② `perf/memory-profile-bench` 推翻两个直觉误区
@@ -171,7 +171,7 @@ END {
 
 2. **误区 2：“为了省队列内存，把 `batch_size` 调得越小越好”**
    - Stage A 实测发现：把异步写入队列的 `batch_size` 压到 `25` 或 `50` 时，虽然队列内存降了，但频繁事务提交让磁盘 **`write_bytes` 分别暴涨至 `366.05 MiB` / `272 MiB`**（`batch_size = 100~200` 时仅 `171~211 MiB`）。
-   - **修正方案**：保留 `queue_batch_size >= 100` 保住磁盘写放大底线，改由 **`queue_max_bytes`（16 MiB / 32 MiB）做精确字节上限背压**，在生产端控死尖峰内存；同时在 [resource_profile.h](../src/common/resource_profile.h) 中沉淀为 `kLowMemory`（默认极低内存）与 `kLowWrite`（降写放大 `-21%`）双档策略，并配合 `DoClearAll` 执行 `VACUUM` 时临时切为 `PRAGMA temp_store = FILE` + 完成后 `PRAGMA wal_checkpoint(TRUNCATE)` 与 `PRAGMA shrink_memory` / `sqlite3_db_release_memory`，彻底干掉 `118.6 MiB` 临时表尖刺。
+   - **修正方案**：保留 `queue_batch_size >= 100` 保住磁盘写放大底线，改由 **`queue_max_bytes`（16 MiB / 32 MiB）做精确字节上限背压**，在生产端控死尖峰内存；同时在 [resource_profile.h](../../src/common/resource_profile.h) 中沉淀为 `kLowMemory`（默认极低内存）与 `kLowWrite`（降写放大 `-21%`）双档策略，并配合 `DoClearAll` 执行 `VACUUM` 时临时切为 `PRAGMA temp_store = FILE` + 完成后 `PRAGMA wal_checkpoint(TRUNCATE)` 与 `PRAGMA shrink_memory` / `sqlite3_db_release_memory`，彻底干掉 `118.6 MiB` 临时表尖刺。
 
 ---
 
@@ -180,14 +180,14 @@ END {
 第一轮之后，全程序 `dist/soeasy-gui` 在 `2.46 万` 文件下的闲置 `VmRSS` 已从 `701 MiB` 骤降到 `246.15 MiB`（`PSS 151.41 MiB`，`RssAnon 103.49 MiB`）。但细查 `smaps` 仍有 `6.00 MiB` 的 `/dev/shm/soeasy_shm_*` 与多份重复分词词典驻留。
 
 1. **分词词典从“多实例各自加载”到 `DatJieba::Freeze()` 只读单例**
-   - 原先不同写入/查询 FTS5 分词器上下文各自持有 Jieba 字典内存，且存在冗余静态字典开销；在 [dat_jieba.h](../src/storage/dat_jieba.h) / [fts5_jieba_tokenizer.cpp](../src/storage/fts5_jieba_tokenizer.cpp) 中通过 `DatJieba::Freeze()` 构建只读共享单例 `AcquireSharedJieba()`，多线程零拷贝复用同一份词典。
+   - 原先不同写入/查询 FTS5 分词器上下文各自持有 Jieba 字典内存，且存在冗余静态字典开销；在 [dat_jieba.h](../../src/storage/dat_jieba.h) / [fts5_jieba_tokenizer.cpp](../../src/storage/fts5_jieba_tokenizer.cpp) 中通过 `DatJieba::Freeze()` 构建只读共享单例 `AcquireSharedJieba()`，多线程零拷贝复用同一份词典。
 2. **POSIX 共享内存 `ShmSlotPool`：OS 页对齐 + `madvise(MADV_REMOVE)`（`6.00 MiB -> 12 kB`）**
    - 原本 Master 与 Worker 之间预建了 `3 * 2 MiB = 6 MiB` 共享内存槽位，即便 Worker 空闲退出，脏页依然赖在 `tmpfs`（计入 `RssShmem`）里不释放。
-   - **解法**（见 [shm_pool.h](../src/common/shm_pool.h) 与 [shm_pool.cpp](../src/common/shm_pool.cpp)）：
+   - **解法**（当时的 `shm_pool` 实现，后续演进中已由 Cap'n Proto 流式分片传输完全替代）：
      - 将每个槽位跨度按操作系统页大小对齐，利用 Linux 按需缺页机制实现写多少才占多少物理页；
      - 在 Worker 守卫线程检测到全部槽位空闲进入休眠时，调用 `ReclaimIdlePages()` 对空闲 Payload 区域执行 **`madvise(..., MADV_REMOVE)`**。在 Linux `tmpfs` / POSIX SHM 上，`MADV_REMOVE` 会直接从页缓存中挖洞释放背后的物理内存页（而不解除虚拟映射）。
    - **效果**：冷启动 `SHM` 占用从 `6.00 MiB` 断崖降至 **`12 kB`**；重建期间峰值 `2.44 MiB`（`2,496 kB`），60 秒空闲回收后再次回落到 **`12 kB`（`-99.8%`）**！
-3. **扫盘列表显式收缩容量**：在 [index_orchestrator.cpp](../src/service/index_orchestrator.cpp) 的扫描收尾阶段使用 `std::vector<std::string>().swap(files_to_index)` 彻底归还大容量 `std::vector` 缓冲区，而非仅仅 `.clear()`。
+3. **扫盘列表显式收缩容量**：在 [index_orchestrator.cpp](../../src/service/index_orchestrator.cpp) 的扫描收尾阶段使用 `std::vector<std::string>().swap(files_to_index)` 彻底归还大容量 `std::vector` 缓冲区，而非仅仅 `.clear()`。
 
 ---
 
@@ -195,7 +195,7 @@ END {
 
 前两轮完成后，进程内依然存在一份体积可观的内存文件名索引 `NameIndex`（每文件用传统 OOP 对象 + `std::string` 存储全路径、文件名及各类散列/辅助索引，每文件高达 **`475.78 B/file`**，`10 万` 文件即需 `45.36 MiB` 碎片化堆内存）。
 
-参考 **Everything** 的极简内存模型以及系统级数据结构设计原则（`systems-data-design`）：**连续紧凑优于离散指针、热路径只存索引不存长字符串、冷热物理隔离**，我们重塑了 [name_index.h](../src/service/name_index.h) / [name_index.cpp](../src/service/name_index.cpp)：
+参考 **Everything** 的极简内存模型以及系统级数据结构设计原则（`systems-data-design`）：**连续紧凑优于离散指针、热路径只存索引不存长字符串、冷热物理隔离**，我们重塑了 [name_index.h](../../src/service/name_index.h) / [name_index.cpp](../../src/service/name_index.cpp)：
 
 #### ① 为什么放弃直接 `mmap` 元数据，而选择纯内存冷热分离 SoA + Arena？
 在加密/跨平台场景下，如果将索引指针关系直接映射在文件上，极易在高频前缀/子串遍历时引发密集磁盘随机缺页或结构版本耦合；相比之下，将数据本身在内存里压缩到极致的顺序连续数组（**Structure of Arrays, SoA**），既能让 L1/L2 Cache 命中率最大化，又能让每百万文件开销可控在百兆出头。
@@ -207,7 +207,7 @@ END {
 - **平坦哈希表**：`DocIdHashMap` 每桶压缩至 **12 字节**；全量文件名堆入统一的连续字节 Arena，彻底消灭几十万个 `std::string` 带来的 `malloc` 头部元数据（每个堆块 16B+ 开销）和内存碎片。
 
 #### ③ 实测微基准对比与压测“意外抓虫”
-在 `Release -O3`（`M_ARENA_MAX=2`）微基准 [test_name_index_gtest.cpp](../tests/test_name_index_gtest.cpp) 中，成效立竿见影：
+在 `Release -O3`（`M_ARENA_MAX=2`）微基准 [test_name_index_gtest.cpp](../../tests/test_name_index_gtest.cpp) 中，成效立竿见影：
 
 | 测试规模 | 改造前 RSS 增量 | 改造后 RSS 增量 | 单文件真实 RSS 开销 | 内部有效负载净重 | 构建耗时 | 平均搜索耗时 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |

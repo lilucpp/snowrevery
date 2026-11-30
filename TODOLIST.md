@@ -94,7 +94,7 @@
 * **业务背景与架构决策 (实测驱动)**：
   * `doctotext` 保持纯正的单文档格式解析职责（不内置解包逻辑），压缩包流式递归解包由上层 SoEasy 编排层通过静态链接的 `libarchive 3.8.11`（预编译归档 `third-party-v1`）实现；
   * 采用 **1 槽位独立 Unpacker 进程 + `worker_count` 大小 Parser 进程池** 物理隔离架构：Unpacker 专责流式解压与多层级嵌套递归（最大深度 6），不占用原有解析池并发槽位，且按心跳保活无整包体积上限；叶子条目通过有界背压队列经 `beginBufferParse` / `BufferParseSession` 分片 RPC 分发至解析池并执行单文件 `max_file_size` 与 60s/180s 超时熔断；单条目崩溃/超限/加密仅隔离记录该条目，绝不中断同包后续文件解析；
-  * 存储层复用 `files.parent_id` + 新增 `archive_containers` 关联表、`NameIndex` 前缀压缩路径免冗余，详细架构见 [`docs/design/archive_architecture.md`](docs/design/archive_architecture.md)。
+  * 存储层复用 `files.parent_id` + 新增 `archive_containers` 关联表、`NameIndex` 前缀压缩路径免冗余，详细架构见 [`docs/tech/archive_architecture.md`](docs/tech/archive_architecture.md)。
 * **关联模块**：`src/worker/archive_reader.cpp`, `src/worker/worker_loop.cpp`, `src/service/worker_guard.cpp`, `src/service/index_orchestrator.cpp`, `src/storage/storage_engine.cpp`, `src/gui/`
 * **关联测试**：`tests/test_archive_reader_gtest.cpp`, `tests/test_index_state_machine_gtest.cpp`, `tests/test_sandbox_ipc.cpp`, `tests/test_storage_engine.cpp`
 * **验收准则 (Acceptance Criteria - Gherkin)**：
