@@ -28,6 +28,7 @@ struct CategoryDef {
 };
 
 inline const std::vector<CategoryDef> &GetPresetCategories() {
+  // clang-format off
   static const std::vector<CategoryDef> kCategories = {
       {"Microsoft Office 新版格式 (OOXML)",
        "基于 OpenXML 标准的现代化办公文档",
@@ -97,27 +98,27 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
       {"独立图像格式 (PP-OCRv6 图像文字识别)",
        "包含深度学习光学字符识别能力的图像文件",
        {
-           {"jpg", "JPEG 标准图像", true},
-           {"jpeg", "JPEG 标准图像", true},
-           {"png", "PNG 便携式网络图形", true},
-           {"webp", "Google WebP 高效图像", true},
-           {"bmp", "Windows 位图", true},
-           {"tiff", "TIFF 标签图像文件", true},
-           {"tif", "TIF 图像文件", true},
-           {"jfif", "JPEG 文件交换格式", true},
-           {"pnm", "便携式任意图文件", true},
+           {"jpg", "JPEG 标准图像", false},
+           {"jpeg", "JPEG 标准图像", false},
+           {"png", "PNG 便携式网络图形", false},
+           {"webp", "Google WebP 高效图像", false},
+           {"bmp", "Windows 位图", false},
+           {"tiff", "TIFF 标签图像文件", false},
+           {"tif", "TIF 图像文件", false},
+           {"jfif", "JPEG 文件交换格式", false},
+           {"pnm", "便携式任意图文件", false},
        }},
       {"网页与样式表",
        "HTML 超文本网页与层叠样式表格式",
        {
            {"html", "HTML 超文本标记语言", true},
            {"htm", "HTM 网页文件", true},
-           {"css", "层叠样式表 (CSS)", true},
+           {"css", "层叠样式表 (CSS)", false},
        }},
       {"XML 标记语言家族",
        "XML 格式及其模式与转换定义",
        {
-           {"xml", "XML 可扩展标记语言", true},
+           {"xml", "XML 可扩展标记语言", false},
            {"xsd", "XML 架构定义文件", false},
            {"xsl", "可扩展样式表转换", false},
        }},
@@ -199,6 +200,7 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
               {"lzma", "LZMA 压缩文件", false},
           },
       }};
+  // clang-format on
   return kCategories;
 }
 
