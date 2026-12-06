@@ -449,9 +449,8 @@ void MainWindow::SetupUi() {
 
 void MainWindow::SetupTrayIcon() {
   if (!QSystemTrayIcon::isSystemTrayAvailable()) {
-    LOG_WARN(
-        "[MainWindow] System tray is not currently reported as available by the desktop environment; attempting "
-        "initialization anyway.");
+    LOG_WARN("[MainWindow] System tray is unavailable in current desktop environment; skipping tray initialization.");
+    return;
   }
 
   tray_icon_ = new QSystemTrayIcon(this);

@@ -78,10 +78,9 @@ mkdir -p "${DEB_ROOT}/usr/share/applications"
 mkdir -p "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps"
 mkdir -p "${DEB_ROOT}/etc/sysctl.d"
 
-# 拷贝核心运行目录到 /opt/snowrevery (仅保留运行时文件，剔除便携包专用脚本及静态库)
+# 拷贝核心运行目录到 /opt/snowrevery (仅保留运行时文件，剔除便携包专用脚本、静态库与宿主机 Qt 私有插件)
 cp -a "${STAGE_DIR}/bin" "${DEB_ROOT}/opt/snowrevery/"
 cp -a "${STAGE_DIR}/lib" "${DEB_ROOT}/opt/snowrevery/"
-cp -a "${STAGE_DIR}/plugins" "${DEB_ROOT}/opt/snowrevery/"
 cp -a "${STAGE_DIR}/dict" "${DEB_ROOT}/opt/snowrevery/"
 if [[ -d "${STAGE_DIR}/fonts" ]]; then
     cp -a "${STAGE_DIR}/fonts" "${DEB_ROOT}/opt/snowrevery/"
@@ -184,9 +183,7 @@ EOF
 
     SHLIB_TARGETS=()
     for f in "${DEB_ROOT}/opt/snowrevery/bin/"* \
-             "${DEB_ROOT}/opt/snowrevery/lib/"*.so* \
-             "${DEB_ROOT}/opt/snowrevery/plugins/platforms/"*.so \
-             "${DEB_ROOT}/opt/snowrevery/plugins/imageformats/"*.so; do
+             "${DEB_ROOT}/opt/snowrevery/lib/"*.so*; do
         if [[ -f "${f}" && ! -L "${f}" ]]; then
             SHLIB_TARGETS+=("${f}")
         fi

@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build-libarchive-linux:
-    name: Build LibArchive Minimal Static (Linux x86_64)
+    name: Build LibArchive Minimal Static (Linux x86_64, Ubuntu 20.04)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout zstd submodule
@@ -27,61 +27,73 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install build tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential cmake ninja-build zlib1g-dev liblzma-dev zstd curl
-
-      - name: Download and Compile LibArchive ${{ inputs.libarchive_version }}
+      - name: Compile LibArchive ${{ inputs.libarchive_version }} in Ubuntu 20.04 Container
         run: |
           VER="${{ inputs.libarchive_version }}"
-          mkdir -p /tmp/la_src /tmp/la_deps/include /tmp/la_deps/lib /tmp/la_install
-          cd /tmp/la_src
-          curl -L --fail --retry 3 -o "libarchive-${VER}.tar.xz" \
-            "https://github.com/libarchive/libarchive/releases/download/v${VER}/libarchive-${VER}.tar.xz"
-          curl -L --fail --retry 3 -o "bzip2-1.0.8.tar.gz" \
-            "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz"
-          tar -xf "libarchive-${VER}.tar.xz"
-          tar -xzf "bzip2-1.0.8.tar.gz"
+          docker run --rm \
+            -e VER="${VER}" \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -v "${{ github.workspace }}:/work" \
+            -w /work \
+            ubuntu:20.04 bash -ec '
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+              APT_OPTS=(
+                -o Acquire::Retries=3
+                -o Acquire::http::Timeout=30
+                -o Acquire::https::Timeout=30
+                -o Acquire::ForceIPv4=true
+              )
+              apt-get "${APT_OPTS[@]}" update -qq
+              apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends build-essential cmake ninja-build zlib1g-dev liblzma-dev zstd curl ca-certificates
 
-          cd /tmp/la_src/bzip2-1.0.8
-          gcc -O3 -fPIC -D_FILE_OFFSET_BITS=64 -c blocksort.c huffman.c crctable.c randtable.c compress.c decompress.c bzlib.c
-          ar rcs /tmp/la_deps/lib/libbz2.a blocksort.o huffman.o crctable.o randtable.o compress.o decompress.o bzlib.o
-          cp bzlib.h /tmp/la_deps/include/
+              mkdir -p /tmp/la_src /tmp/la_deps/include /tmp/la_deps/lib /tmp/la_install
+              cd /tmp/la_src
+              curl -L --fail --retry 3 -o "libarchive-${VER}.tar.xz" \
+                "https://github.com/libarchive/libarchive/releases/download/v${VER}/libarchive-${VER}.tar.xz"
+              curl -L --fail --retry 3 -o "bzip2-1.0.8.tar.gz" \
+                "https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz"
+              tar -xf "libarchive-${VER}.tar.xz"
+              tar -xzf "bzip2-1.0.8.tar.gz"
 
-          cmake -B /tmp/la_src/zstd_build -S "${{ github.workspace }}/third_party/zstd/build/cmake" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-            -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_STATIC=ON
-          cmake --build /tmp/la_src/zstd_build -j$(nproc)
+              cd /tmp/la_src/bzip2-1.0.8
+              gcc -O3 -fPIC -D_FILE_OFFSET_BITS=64 -c blocksort.c huffman.c crctable.c randtable.c compress.c decompress.c bzlib.c
+              ar rcs /tmp/la_deps/lib/libbz2.a blocksort.o huffman.o crctable.o randtable.o compress.o decompress.o bzlib.o
+              cp bzlib.h /tmp/la_deps/include/
 
-          cmake -B /tmp/la_src/build -S "/tmp/la_src/libarchive-${VER}" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/tmp/la_install \
-            -DCMAKE_INSTALL_LIBDIR=lib \
-            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-            -DBUILD_SHARED_LIBS=OFF \
-            -DENABLE_ZLIB=ON \
-            -DENABLE_BZip2=ON -DBZIP2_INCLUDE_DIR=/tmp/la_deps/include -DBZIP2_LIBRARIES=/tmp/la_deps/lib/libbz2.a \
-            -DENABLE_LZMA=ON \
-            -DENABLE_ZSTD=ON -DZSTD_INCLUDE_DIR="${{ github.workspace }}/third_party/zstd/lib" -DZSTD_LIBRARY=/tmp/la_src/zstd_build/lib/libzstd.a \
-            -DENABLE_OPENSSL=OFF -DENABLE_MBEDTLS=OFF -DENABLE_NETTLE=OFF -DENABLE_LIBB2=OFF \
-            -DENABLE_LZ4=OFF -DENABLE_LZO=OFF -DENABLE_LIBXML2=OFF -DENABLE_BSDXML=OFF \
-            -DENABLE_EXPAT=OFF -DENABLE_PCREPOSIX=OFF -DENABLE_PCRE2POSIX=OFF \
-            -DENABLE_XATTR=OFF -DENABLE_ACL=OFF \
-            -DENABLE_TAR=OFF -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_TEST=OFF
-          cmake --build /tmp/la_src/build -j$(nproc)
-          cmake --install /tmp/la_src/build
-          cp /tmp/la_deps/lib/libbz2.a /tmp/la_install/lib/
-          cp /tmp/la_deps/include/bzlib.h /tmp/la_install/include/
-          rm -rf /tmp/la_install/share/man
-          ls -lh /tmp/la_install/lib/ /tmp/la_install/include/
+              cmake -B /tmp/la_src/zstd_build -S "/work/third_party/zstd/build/cmake" -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+                -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_STATIC=ON
+              cmake --build /tmp/la_src/zstd_build -j$(nproc)
 
-      - name: Pack Archive (.tar.zst)
-        run: |
-          VER="${{ inputs.libarchive_version }}"
-          ARCHIVE="${{ github.workspace }}/libarchive-${VER}-minimal-linux-x86_64.tar.zst"
-          tar --zstd -C /tmp/la_install -cf "${ARCHIVE}" .
-          ls -lh "${ARCHIVE}"
+              cmake -B /tmp/la_src/build -S "/tmp/la_src/libarchive-${VER}" -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX=/tmp/la_install \
+                -DCMAKE_INSTALL_LIBDIR=lib \
+                -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+                -DBUILD_SHARED_LIBS=OFF \
+                -DENABLE_ZLIB=ON \
+                -DENABLE_BZip2=ON -DBZIP2_INCLUDE_DIR=/tmp/la_deps/include -DBZIP2_LIBRARIES=/tmp/la_deps/lib/libbz2.a \
+                -DENABLE_LZMA=ON \
+                -DENABLE_ZSTD=ON -DZSTD_INCLUDE_DIR="/work/third_party/zstd/lib" -DZSTD_LIBRARY=/tmp/la_src/zstd_build/lib/libzstd.a \
+                -DENABLE_OPENSSL=OFF -DENABLE_MBEDTLS=OFF -DENABLE_NETTLE=OFF -DENABLE_LIBB2=OFF \
+                -DENABLE_LZ4=OFF -DENABLE_LZO=OFF -DENABLE_LIBXML2=OFF -DENABLE_BSDXML=OFF \
+                -DENABLE_EXPAT=OFF -DENABLE_PCREPOSIX=OFF -DENABLE_PCRE2POSIX=OFF \
+                -DENABLE_XATTR=OFF -DENABLE_ACL=OFF \
+                -DENABLE_TAR=OFF -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_TEST=OFF
+              cmake --build /tmp/la_src/build -j$(nproc)
+              cmake --install /tmp/la_src/build
+              cp /tmp/la_deps/lib/libbz2.a /tmp/la_install/lib/
+              cp /tmp/la_deps/include/bzlib.h /tmp/la_install/include/
+              rm -rf /tmp/la_install/share/man
+              ls -lh /tmp/la_install/lib/ /tmp/la_install/include/
+
+              ARCHIVE="/work/libarchive-${VER}-minimal-linux-x86_64.tar.zst"
+              tar --zstd -C /tmp/la_install -cf "${ARCHIVE}" .
+              chown "${HOST_UID}:${HOST_GID}" "${ARCHIVE}"
+              ls -lh "${ARCHIVE}"
+            '
 
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4

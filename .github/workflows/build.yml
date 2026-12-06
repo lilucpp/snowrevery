@@ -114,42 +114,13 @@ jobs:
           ast-grep scan --config sgconfig.yml "${CHANGED_CPP[@]}"
 
   build-linux-x86_64:
-    name: Linux (x86_64)
+    name: Linux (x86_64, Ubuntu 20.04 Baseline)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           submodules: recursive
-
-      - name: Install system dependencies
-        timeout-minutes: 10
-        run: |
-          APT_OPTS=(
-            -o Acquire::Retries=3
-            -o Acquire::http::Timeout=30
-            -o Acquire::https::Timeout=30
-            -o Acquire::ForceIPv4=true
-          )
-          sudo apt-get "${APT_OPTS[@]}" update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends \
-            -o Dpkg::Options::="--force-confdef" \
-            -o Dpkg::Options::="--force-confold" \
-            build-essential \
-            cmake \
-            ninja-build \
-            qtbase5-dev \
-            libxml2-dev \
-            zlib1g-dev \
-            liblzma-dev \
-            libuchardet-dev \
-            libcapnp-dev \
-            capnproto \
-            libboost-dev \
-            libboost-nowide-dev \
-            dpkg-dev \
-            zstd \
-            zip
 
       - name: Download Prebuilt Minimal Static OpenCV (third-party-v1)
         env:
@@ -168,13 +139,7 @@ jobs:
             rm -rf /tmp/ocv_dl
             echo "Installed prebuilt minimal static OpenCV for Linux."
           else
-            echo "::notice::Prebuilt OpenCV archive not yet published in third-party-v1; falling back to system libopencv-dev."
-            sudo DEBIAN_FRONTEND=noninteractive apt-get \
-              -o Acquire::Retries=3 \
-              -o Acquire::http::Timeout=30 \
-              -o Acquire::https::Timeout=30 \
-              -o Acquire::ForceIPv4=true \
-              install -y -qq --no-install-recommends libopencv-dev
+            echo "::notice::Prebuilt OpenCV archive not yet published in third-party-v1; will fall back to Ubuntu 20.04 libopencv-dev."
           fi
 
       - name: Download Prebuilt Minimal Static LibArchive (third-party-v1)
@@ -194,31 +159,83 @@ jobs:
             rm -rf /tmp/la_dl
             echo "Installed prebuilt minimal static LibArchive for Linux."
           else
-            echo "::notice::Prebuilt LibArchive archive not yet published in third-party-v1; falling back to system libarchive-dev."
-            sudo DEBIAN_FRONTEND=noninteractive apt-get \
-              -o Acquire::Retries=3 \
-              -o Acquire::http::Timeout=30 \
-              -o Acquire::https::Timeout=30 \
-              -o Acquire::ForceIPv4=true \
-              install -y -qq --no-install-recommends libarchive-dev
+            echo "::notice::Prebuilt LibArchive archive not yet published in third-party-v1; will fall back to Ubuntu 20.04 libarchive-dev."
           fi
 
-      - name: Build and Run Automated Test Suite (CTest Quality Gate)
-        env:
-          QT_QPA_PLATFORM: offscreen
+      - name: Build, Test, and Package in Ubuntu 20.04 Container
         run: |
-          cmake -B build_test -S . -G "Ninja" \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DBUILD_TESTS=ON
-          cmake --build build_test -j$(nproc)
-          ./build_test/build_dat_dict "third_party/cppjieba/dict/jieba.dict.utf8" "third_party/cppjieba/dict/jieba_dat.bin"
-          if ! ctest --test-dir build_test --output-on-failure --timeout 180 -j1; then
-            echo "CTest encountered failures. Dumping logs..."
-            if [ -f build_test/Testing/Temporary/LastTest.log ]; then
-              tail -n 100 build_test/Testing/Temporary/LastTest.log
-            fi
-            exit 1
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            TAG="$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
+            VERSION="${TAG#v}"
+            VERSION="${VERSION:-0.5.0}"
           fi
+          docker run --rm \
+            -e QT_QPA_PLATFORM=offscreen \
+            -e VERSION="${VERSION}" \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -v "$(pwd):/work" \
+            -w /work \
+            ubuntu:20.04 bash -ec '
+              set -euo pipefail
+              trap '\''chown -R "${HOST_UID}:${HOST_GID}" build_test build_package dist third_party/doctotext third_party/cppjieba/dict 2>/dev/null || true'\'' EXIT
+              export DEBIAN_FRONTEND=noninteractive
+              APT_OPTS=(
+                -o Acquire::Retries=3
+                -o Acquire::http::Timeout=30
+                -o Acquire::https::Timeout=30
+                -o Acquire::ForceIPv4=true
+              )
+              apt-get "${APT_OPTS[@]}" update -qq
+              apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends \
+                -o Dpkg::Options::="--force-confdef" \
+                -o Dpkg::Options::="--force-confold" \
+                build-essential \
+                ca-certificates \
+                cmake \
+                curl \
+                dpkg-dev \
+                git \
+                liblzma-dev \
+                libuchardet-dev \
+                libxml2-dev \
+                ninja-build \
+                p7zip-full \
+                python3 \
+                qtbase5-dev \
+                zip \
+                zlib1g-dev \
+                zstd
+
+              if [ ! -f third_party/opencv/linux-x86_64/lib/cmake/opencv4/OpenCVConfig.cmake ] && \
+                 [ ! -f third_party/opencv/linux-x86_64/OpenCVConfig.cmake ]; then
+                apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends libopencv-dev
+              fi
+              if [ ! -f third_party/libarchive/linux-x86_64/lib/libarchive.a ]; then
+                apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends libarchive-dev
+              fi
+
+              git config --global --add safe.directory /work
+
+              cmake -B build_test -S . -G "Ninja" \
+                -DCMAKE_BUILD_TYPE=Debug \
+                -DBUILD_TESTS=ON
+              cmake --build build_test -j$(nproc)
+              ./build_test/build_dat_dict "third_party/cppjieba/dict/jieba.dict.utf8" "third_party/cppjieba/dict/jieba_dat.bin"
+              if ! (cd build_test && ctest --output-on-failure --timeout 180 -j1); then
+                echo "CTest encountered failures. Dumping logs..."
+                if [ -f build_test/Testing/Temporary/LastTest.log ]; then
+                  tail -n 100 build_test/Testing/Temporary/LastTest.log
+                fi
+                exit 1
+              fi
+
+              chmod +x scripts/package.sh scripts/package_deb.sh
+              ./scripts/package.sh "${VERSION}"
+              ./scripts/package_deb.sh "${VERSION}" --stage-dir "dist/snowrevery-v${VERSION}-linux-x86_64"
+            '
 
       - name: Upload Linux CTest Logs on Failure
         if: failure()
@@ -227,72 +244,62 @@ jobs:
           name: linux-ctest-logs
           path: build_test/Testing/Temporary/
 
-      - name: Build and Package Linux Release
+      - name: Smoke Test Linux .deb in Ubuntu 20.04 & 24.04 Containers
+        timeout-minutes: 15
         run: |
-          chmod +x scripts/package.sh scripts/package_deb.sh
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            TAG="$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
-            VERSION="${TAG#v}"
-            VERSION="${VERSION:-0.5.0}"
-          fi
-          ./scripts/package.sh "${VERSION}"
-          ./scripts/package_deb.sh "${VERSION}" --stage-dir "dist/snowrevery-v${VERSION}-linux-x86_64"
+          for IMG in ubuntu:20.04 ubuntu:24.04; do
+            echo "=== Smoke testing .deb on ${IMG} ==="
+            docker run --rm -v "$(pwd)/dist:/dist:ro" "${IMG}" bash -ec '
+              set -euo pipefail
+              APT_OPTS=(
+                -o Acquire::Retries=3
+                -o Acquire::http::Timeout=20
+                -o Acquire::https::Timeout=20
+                -o Acquire::ForceIPv4=true
+              )
+              if timeout 3 bash -c "</dev/tcp/azure.archive.ubuntu.com/80" 2>/dev/null; then
+                [ -f /etc/apt/sources.list.d/ubuntu.sources ] && cp /etc/apt/sources.list.d/ubuntu.sources /tmp/ubuntu.sources.bak && \
+                  sed -i -E "s#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#g" /etc/apt/sources.list.d/ubuntu.sources
+                [ -f /etc/apt/sources.list ] && cp /etc/apt/sources.list /tmp/sources.list.bak && \
+                  sed -i -E "s#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#g" /etc/apt/sources.list
+              fi
+              if ! apt-get "${APT_OPTS[@]}" -o APT::Update::Error-Mode=any update -qq; then
+                echo "::warning::Ubuntu mirror update failed; restoring default sources and retrying."
+                [ -f /tmp/ubuntu.sources.bak ] && mv /tmp/ubuntu.sources.bak /etc/apt/sources.list.d/ubuntu.sources
+                [ -f /tmp/sources.list.bak ] && mv /tmp/sources.list.bak /etc/apt/sources.list
+                apt-get "${APT_OPTS[@]}" -o APT::Update::Error-Mode=any update -qq
+              fi
+              DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends \
+                desktop-file-utils \
+                xvfb \
+                /dist/snowrevery_*.deb
 
-      - name: Smoke Test Linux .deb in Clean Container
-        timeout-minutes: 10
-        run: |
-          docker run --rm -v "$(pwd)/dist:/dist:ro" ubuntu:24.04 bash -ec '
-            set -euo pipefail
-            APT_OPTS=(
-              -o Acquire::Retries=3
-              -o Acquire::http::Timeout=20
-              -o Acquire::https::Timeout=20
-              -o Acquire::ForceIPv4=true
-            )
-            if timeout 3 bash -c "</dev/tcp/azure.archive.ubuntu.com/80" 2>/dev/null; then
-              [ -f /etc/apt/sources.list.d/ubuntu.sources ] && cp /etc/apt/sources.list.d/ubuntu.sources /tmp/ubuntu.sources.bak && \
-                sed -i -E "s#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#g" /etc/apt/sources.list.d/ubuntu.sources
-              [ -f /etc/apt/sources.list ] && cp /etc/apt/sources.list /tmp/sources.list.bak && \
-                sed -i -E "s#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#g" /etc/apt/sources.list
-            fi
-            if ! apt-get "${APT_OPTS[@]}" -o APT::Update::Error-Mode=any update -qq; then
-              echo "::warning::Ubuntu mirror update failed; restoring default sources and retrying."
-              [ -f /tmp/ubuntu.sources.bak ] && mv /tmp/ubuntu.sources.bak /etc/apt/sources.list.d/ubuntu.sources
-              [ -f /tmp/sources.list.bak ] && mv /tmp/sources.list.bak /etc/apt/sources.list
-              apt-get "${APT_OPTS[@]}" -o APT::Update::Error-Mode=any update -qq
-            fi
-            DEBIAN_FRONTEND=noninteractive apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends \
-              desktop-file-utils \
-              xvfb \
-              /dist/snowrevery_*.deb
+              desktop-file-validate /usr/share/applications/snowrevery.desktop
 
-            desktop-file-validate /usr/share/applications/snowrevery.desktop
+              # Verify no missing shared libraries for installed binaries
+              LD_LIBRARY_PATH=/opt/snowrevery/lib ldd /opt/snowrevery/bin/snowrevery-gui /opt/snowrevery/bin/snowrevery-worker /opt/snowrevery/bin/snowrevery-cli \
+                | grep "not found" && exit 1 || true
 
-            # Verify no missing shared libraries for installed binaries and Qt xcb plugin
-            LD_LIBRARY_PATH=/opt/snowrevery/lib ldd /opt/snowrevery/bin/snowrevery-gui /opt/snowrevery/bin/snowrevery-worker /opt/snowrevery/bin/snowrevery-cli /opt/snowrevery/plugins/platforms/libqxcb.so \
-              | grep "not found" && exit 1 || true
+              # Verify CLI works from an arbitrary working directory without --dict
+              (cd /tmp && snowrevery-cli stats -v -d /tmp/snowrevery_deb_smoke.db)
+              rm -f /tmp/snowrevery_deb_smoke.db*
 
-            # Verify CLI works from an arbitrary working directory without --dict
-            (cd /tmp && snowrevery-cli stats -v -d /tmp/snowrevery_deb_smoke.db)
-            rm -f /tmp/snowrevery_deb_smoke.db*
+              # Verify GUI starts under virtual X11 display without immediate crash (exit 124 = timeout as expected)
+              set +e
+              xvfb-run -a timeout 4s /usr/bin/snowrevery-gui --no-log-console
+              GUI_RC=$?
+              set -e
+              if [ "${GUI_RC}" -ne 0 ] && [ "${GUI_RC}" -ne 124 ]; then
+                echo "Error: snowrevery-gui exited unexpectedly with code ${GUI_RC}" >&2
+                exit 1
+              fi
 
-            # Verify GUI starts under virtual X11 display without immediate crash (exit 124 = timeout as expected)
-            set +e
-            xvfb-run -a timeout 4s /usr/bin/snowrevery-gui --no-log-console
-            GUI_RC=$?
-            set -e
-            if [ "${GUI_RC}" -ne 0 ] && [ "${GUI_RC}" -ne 124 ]; then
-              echo "Error: snowrevery-gui exited unexpectedly with code ${GUI_RC}" >&2
-              exit 1
-            fi
-
-            # Verify clean purge removal
-            DEBIAN_FRONTEND=noninteractive apt-get remove --purge -y -qq snowrevery
-            test ! -e /opt/snowrevery
-            test ! -e /usr/share/applications/snowrevery.desktop
-          '
+              # Verify clean purge removal
+              DEBIAN_FRONTEND=noninteractive apt-get remove --purge -y -qq snowrevery
+              test ! -e /opt/snowrevery
+              test ! -e /usr/share/applications/snowrevery.desktop
+            '
+          done
 
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4

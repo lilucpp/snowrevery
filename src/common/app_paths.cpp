@@ -13,9 +13,11 @@
 #include <objbase.h>
 #include <shlobj.h>
 // clang-format on
+#include <boost/nowide/cstdlib.hpp>
+#else
+#include <cstdlib>
 #endif
 
-#include <boost/nowide/cstdlib.hpp>
 #include <cctype>
 #include <string_view>
 #include <unordered_map>
@@ -31,7 +33,11 @@ namespace {
 
 const char *ReadEnvVar(const char *name) noexcept {
   // Startup-only read-only environment lookup before worker threads spawn.
+#ifdef _WIN32
   return boost::nowide::getenv(name);  // NOLINT(concurrency-mt-unsafe)
+#else
+  return std::getenv(name);  // NOLINT(concurrency-mt-unsafe)
+#endif
 }
 
 bool ExistsNoThrow(const fs::path &p) {

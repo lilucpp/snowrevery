@@ -34,15 +34,15 @@
 #   CAPNP_FOUND
 #       Set if the libraries have been located (prefer using CapnProto_FOUND in new code).
 #
-set(CAPNP_PKG_CONFIG_FILES    pkgconfig/capnp.pc   pkgconfig/capnpc.pc   pkgconfig/capnp-rpc.pc   pkgconfig/capnp-json.pc   pkgconfig/capnp-websocket.pc   pkgconfig/kj.pc   pkgconfig/kj-async.pc   pkgconfig/kj-http.pc   pkgconfig/kj-gzip.pc   pkgconfig/kj-tls.pc   pkgconfig/kj-test.pc )
+set(CAPNP_PKG_CONFIG_FILES    pkgconfig/capnp.pc   pkgconfig/capnpc.pc   pkgconfig/capnp-rpc.pc   pkgconfig/capnp-json.pc   pkgconfig/capnp-websocket.pc   pkgconfig/kj.pc   pkgconfig/kj-async.pc   pkgconfig/kj-http.pc   pkgconfig/kj-gzip.pc   pkgconfig/kj-test.pc )
 
 set(CapnProto_VERSION 1.0.1)
 
-set(CAPNP_EXECUTABLE /usr/bin/capnp
+set(CAPNP_EXECUTABLE $<TARGET_FILE:CapnProto::capnp_tool>
     CACHE FILEPATH "Location of capnp executable")
-set(CAPNPC_CXX_EXECUTABLE /usr/bin/capnpc-c++
+set(CAPNPC_CXX_EXECUTABLE $<TARGET_FILE:CapnProto::capnpc_cpp>
     CACHE FILEPATH "Location of capnpc-c++ executable")
-set(CAPNP_INCLUDE_DIRECTORY /usr/include)
+set(CAPNP_INCLUDE_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/../../../include")
 
 # work around http://public.kitware.com/Bug/view.php?id=15258
 if(NOT _IMPORT_PREFIX)
@@ -97,16 +97,6 @@ if (NO) # _WITH_LIBUCONTEXT
   endif()
 
   pkg_check_modules(libucontext IMPORTED_TARGET ${forwarded_config_flags} libucontext)
-endif()
-
-if (yes)  # WITH_LIBATOMIC
-  include(CheckLibraryExists)
-  check_library_exists(atomic __atomic_load_8 "" FOUND_LIBATOMIC)
-  if (FOUND_LIBATOMIC)
-    list(APPEND CMAKE_REQUIRED_LIBRARIES "atomic")
-  else()
-    message(FATAL_ERROR "libatomic not found")
-  endif()
 endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/CapnProtoTargets.cmake")

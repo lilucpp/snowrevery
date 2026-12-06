@@ -4,12 +4,16 @@
 #ifndef SNOWREVERY_COMMON_ENCODING_UTILS_H_
 #define SNOWREVERY_COMMON_ENCODING_UTILS_H_
 
+#ifdef _WIN32
 #include <boost/nowide/convert.hpp>
 #include <boost/nowide/cstdio.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <boost/nowide/stat.hpp>
-#include <cstdint>
+#else
 #include <cstdio>
+#include <fstream>
+#endif
+#include <cstdint>
 #include <filesystem>
 #include <string>
 
@@ -18,6 +22,13 @@ namespace common {
 
 class EncodingUtils {
  public:
+#ifdef _WIN32
+  using Ifstream = boost::nowide::ifstream;
+  using Ofstream = boost::nowide::ofstream;
+#else
+  using Ifstream = std::ifstream;
+  using Ofstream = std::ofstream;
+#endif
   // Convert an arbitrary input string to valid UTF-8.
   // If the string is already valid UTF-8, it is returned unchanged.
   // If not, it is treated as Windows Local ANSI (e.g. GBK/CP936, CP1252) and converted to UTF-8.
@@ -51,13 +62,13 @@ class EncodingUtils {
   // Avoids Windows ANSI stat() failure on Unicode paths (100% reliable for CJK/multilingual).
   static bool GetFileStat(const std::string &utf8_path, uint64_t *out_size, int64_t *out_mtime);
 
-  // Safely open a streaming boost::nowide::ifstream for a UTF-8 file path across platforms.
+  // Safely open a streaming UTF-8 input file stream across platforms.
   // Reads directly from disk on both Windows and POSIX without memory buffering.
-  static boost::nowide::ifstream OpenIfstream(const std::string &utf8_path, std::ios::openmode mode = std::ios::binary);
+  static Ifstream OpenIfstream(const std::string &utf8_path, std::ios::openmode mode = std::ios::binary);
 
-  // Safely open a streaming boost::nowide::ofstream for a UTF-8 file path across platforms.
-  static boost::nowide::ofstream OpenOfstream(const std::string &utf8_path,
-                                              std::ios::openmode mode = std::ios::binary | std::ios::trunc);
+  // Safely open a streaming UTF-8 output file stream across platforms.
+  static Ofstream OpenOfstream(const std::string &utf8_path,
+                               std::ios::openmode mode = std::ios::binary | std::ios::trunc);
 
   // Safely open a C FILE* handle for a UTF-8 file path across platforms.
   static FILE *FopenUtf8(const std::string &utf8_path, const char *mode);

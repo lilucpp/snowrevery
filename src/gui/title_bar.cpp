@@ -1,11 +1,9 @@
 #include "gui/title_bar.h"
 
 #include <QApplication>
-#include <QWindow>
 #include <QtGlobal>
-
-#if QT_VERSION < QT_VERSION_CHECK(5, 15, 0)
-#error "Snowrevery GUI requires Qt 5.15 or later for QWindow::startSystemMove()."
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+#include <QWindow>
 #endif
 
 #include "gui/i18n.h"
@@ -221,6 +219,7 @@ void TitleBar::mouseMoveEvent(QMouseEvent *event) {
     drag_started_ = true;
   }
 
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
   if (QWindow *wh = win->windowHandle()) {
     if (wh->startSystemMove()) {
       // WM takes over the interactive move and may swallow the release event.
@@ -230,8 +229,9 @@ void TitleBar::mouseMoveEvent(QMouseEvent *event) {
       return;
     }
   }
+#endif
 
-  // Fallback for headless/offscreen platforms where startSystemMove() is unsupported.
+  // Fallback for Qt < 5.15 or headless/offscreen platforms where startSystemMove() is unsupported.
   win->move(event->globalPos() - drag_pos_);
   event->accept();
 }

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <type_traits>
 #include <vector>
 
 #include "utf8.h"
@@ -50,7 +51,26 @@ std::wstring EncodingUtils::Utf8ToWide(const std::string &utf8_str) {
     return L"";
   }
   try {
+#ifdef _WIN32
     return boost::nowide::widen(utf8_str);
+#else
+    std::string valid_utf8;
+    const std::string *src = &utf8_str;
+    if (!utf8::is_valid(utf8_str.begin(), utf8_str.end())) {
+      valid_utf8.reserve(utf8_str.size());
+      utf8::replace_invalid(utf8_str.begin(), utf8_str.end(), std::back_inserter(valid_utf8));
+      src = &valid_utf8;
+    }
+    if constexpr (sizeof(wchar_t) == sizeof(char32_t)) {
+      std::u32string u32;
+      utf8::utf8to32(src->begin(), src->end(), std::back_inserter(u32));
+      return std::wstring(u32.begin(), u32.end());
+    } else {
+      std::u16string u16;
+      utf8::utf8to16(src->begin(), src->end(), std::back_inserter(u16));
+      return std::wstring(u16.begin(), u16.end());
+    }
+#endif
   } catch (...) {
     return L"";
   }
@@ -61,7 +81,28 @@ std::string EncodingUtils::WideToUtf8(const std::wstring &wstr) {
     return "";
   }
   try {
+#ifdef _WIN32
     return boost::nowide::narrow(wstr);
+#else
+    std::string out;
+    out.reserve(wstr.size());
+    if constexpr (sizeof(wchar_t) == sizeof(char32_t)) {
+      constexpr uint32_t kMaxUnicode = 0x10FFFFU;
+      constexpr uint32_t kSurrogateMin = 0xD800U;
+      constexpr uint32_t kSurrogateMax = 0xDFFFU;
+      constexpr uint32_t kReplacementChar = 0xFFFDU;
+      for (const wchar_t ch : wstr) {
+        const auto cp = static_cast<uint32_t>(static_cast<std::make_unsigned_t<wchar_t>>(ch));
+        const uint32_t safe_cp =
+            (cp <= kMaxUnicode && (cp < kSurrogateMin || cp > kSurrogateMax)) ? cp : kReplacementChar;
+        utf8::append(safe_cp, std::back_inserter(out));
+      }
+    } else {
+      const std::u16string u16(wstr.begin(), wstr.end());
+      utf8::utf16to8(u16.begin(), u16.end(), std::back_inserter(out));
+    }
+    return out;
+#endif
   } catch (...) {
     return "";
   }
@@ -171,16 +212,20 @@ bool EncodingUtils::GetFileStat(const std::string &utf8_path, uint64_t *out_size
 #endif
 }
 
-boost::nowide::ifstream EncodingUtils::OpenIfstream(const std::string &utf8_path, std::ios::openmode mode) {
-  return boost::nowide::ifstream(utf8_path, mode);
+EncodingUtils::Ifstream EncodingUtils::OpenIfstream(const std::string &utf8_path, std::ios::openmode mode) {
+  return Ifstream(utf8_path, mode);
 }
 
-boost::nowide::ofstream EncodingUtils::OpenOfstream(const std::string &utf8_path, std::ios::openmode mode) {
-  return boost::nowide::ofstream(utf8_path, mode);
+EncodingUtils::Ofstream EncodingUtils::OpenOfstream(const std::string &utf8_path, std::ios::openmode mode) {
+  return Ofstream(utf8_path, mode);
 }
 
 FILE *EncodingUtils::FopenUtf8(const std::string &utf8_path, const char *mode) {
+#ifdef _WIN32
   return boost::nowide::fopen(utf8_path.c_str(), mode);
+#else
+  return std::fopen(utf8_path.c_str(), mode);
+#endif
 }
 
 bool EncodingUtils::ReadFileBinary(const std::string &utf8_path, std::string *out_data, size_t max_bytes) {

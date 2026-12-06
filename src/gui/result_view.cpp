@@ -412,8 +412,8 @@ void ResultView::EnsureSnippetForRows(int start_row, int end_row) {
   const uint64_t req_epoch = epoch_holder->load(std::memory_order_relaxed);
   std::string query_std = current_query_.toStdString();
 
-  snippet_pool_.start([self, coordinator, epoch_holder, req_epoch, query_std = std::move(query_std),
-                       doc_ids = std::move(missing_doc_ids)]() mutable {
+  StartOnThreadPool(&snippet_pool_, [self, coordinator, epoch_holder, req_epoch, query_std = std::move(query_std),
+                                     doc_ids = std::move(missing_doc_ids)]() mutable {
     if (epoch_holder->load(std::memory_order_relaxed) != req_epoch) {
       return;
     }

@@ -128,8 +128,12 @@ cat << 'EOF' > "${STAGE_DIR}/run.sh"
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 export LD_LIBRARY_PATH="${APP_DIR}/lib:${APP_DIR}/bin:${LD_LIBRARY_PATH:-}"
-export QT_PLUGIN_PATH="${APP_DIR}/plugins:${QT_PLUGIN_PATH:-}"
-export QT_QPA_PLATFORM_PLUGIN_PATH="${APP_DIR}/plugins/platforms:${QT_QPA_PLATFORM_PLUGIN_PATH:-}"
+if [ ! -f "/usr/lib/x86_64-linux-gnu/qt5/plugins/platforms/libqxcb.so" ] && \
+   [ ! -f "/usr/lib64/qt5/plugins/platforms/libqxcb.so" ] && \
+   [ -d "${APP_DIR}/plugins" ]; then
+  export QT_PLUGIN_PATH="${APP_DIR}/plugins:${QT_PLUGIN_PATH:-}"
+  export QT_QPA_PLATFORM_PLUGIN_PATH="${APP_DIR}/plugins/platforms:${QT_QPA_PLATFORM_PLUGIN_PATH:-}"
+fi
 
 exec "${APP_DIR}/bin/snowrevery-gui" --dict "${APP_DIR}/dict" --worker "${APP_DIR}/bin/snowrevery-worker" "$@"
 EOF

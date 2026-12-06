@@ -23,7 +23,7 @@ if(BUILD_GUI)
     set(CMAKE_AUTOMOC ON)
     set(CMAKE_AUTORCC ON)
     set(CMAKE_AUTOUIC ON)
-    find_package(Qt5 5.15 COMPONENTS Core Gui Widgets Network REQUIRED)
+    find_package(Qt5 5.12 COMPONENTS Core Gui Widgets Network REQUIRED)
 endif()
 if(NOT DEFINED OpenCV_DIR OR OpenCV_DIR STREQUAL "")
     if(WIN32)
@@ -48,8 +48,10 @@ if(NOT DEFINED OpenCV_DIR OR OpenCV_DIR STREQUAL "")
     endforeach()
 endif()
 find_package(OpenCV REQUIRED)
-set(Boost_USE_STATIC_LIBS OFF)
-find_package(Boost 1.73 REQUIRED COMPONENTS nowide)
+if(WIN32)
+    set(Boost_USE_STATIC_LIBS OFF)
+    find_package(Boost 1.73 REQUIRED COMPONENTS nowide)
+endif()
 
 # Optimization flags
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -234,7 +236,77 @@ target_link_libraries(SQLiteCpp PUBLIC sqlite3mc)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(BUILD_STATIC_LIBS ON CACHE BOOL "" FORCE)
 set(BUILD_TEST_APP OFF CACHE BOOL "" FORCE)
-add_subdirectory(third_party/efsw ${CMAKE_BINARY_DIR}/efsw_build EXCLUDE_FROM_ALL)
+if(CMAKE_VERSION VERSION_LESS "3.27")
+    # Mirrors third_party/efsw (v1.7.2) CMakeLists.txt for CMake < 3.27 without mutating the submodule.
+    find_package(Threads REQUIRED)
+    set(_EFSW_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/efsw")
+    set(_EFSW_SOURCES
+        ${_EFSW_DIR}/src/efsw/Debug.cpp
+        ${_EFSW_DIR}/src/efsw/DirectorySnapshot.cpp
+        ${_EFSW_DIR}/src/efsw/DirectorySnapshotDiff.cpp
+        ${_EFSW_DIR}/src/efsw/DirWatcherGeneric.cpp
+        ${_EFSW_DIR}/src/efsw/FileActionBatch.cpp
+        ${_EFSW_DIR}/src/efsw/FileInfo.cpp
+        ${_EFSW_DIR}/src/efsw/FileSystem.cpp
+        ${_EFSW_DIR}/src/efsw/FileWatcher.cpp
+        ${_EFSW_DIR}/src/efsw/FileWatcherCWrapper.cpp
+        ${_EFSW_DIR}/src/efsw/FileWatcherGeneric.cpp
+        ${_EFSW_DIR}/src/efsw/FileWatcherImpl.cpp
+        ${_EFSW_DIR}/src/efsw/Log.cpp
+        ${_EFSW_DIR}/src/efsw/String.cpp
+        ${_EFSW_DIR}/src/efsw/System.cpp
+        ${_EFSW_DIR}/src/efsw/Watcher.cpp
+        ${_EFSW_DIR}/src/efsw/WatcherGeneric.cpp
+    )
+    if(WIN32)
+        list(APPEND _EFSW_SOURCES
+            ${_EFSW_DIR}/src/efsw/platform/win/FileSystemImpl.cpp
+            ${_EFSW_DIR}/src/efsw/platform/win/SystemImpl.cpp
+            ${_EFSW_DIR}/src/efsw/FileWatcherWin32.cpp
+            ${_EFSW_DIR}/src/efsw/WatcherWin32.cpp
+        )
+    else()
+        list(APPEND _EFSW_SOURCES
+            ${_EFSW_DIR}/src/efsw/platform/posix/FileSystemImpl.cpp
+            ${_EFSW_DIR}/src/efsw/platform/posix/SystemImpl.cpp
+        )
+        if(APPLE)
+            list(APPEND _EFSW_SOURCES
+                ${_EFSW_DIR}/src/efsw/FileWatcherFSEvents.cpp
+                ${_EFSW_DIR}/src/efsw/FileWatcherKqueue.cpp
+                ${_EFSW_DIR}/src/efsw/WatcherFSEvents.cpp
+                ${_EFSW_DIR}/src/efsw/WatcherKqueue.cpp
+            )
+        elseif(CMAKE_SYSTEM_NAME MATCHES "Linux|Android")
+            list(APPEND _EFSW_SOURCES
+                ${_EFSW_DIR}/src/efsw/FileWatcherInotify.cpp
+                ${_EFSW_DIR}/src/efsw/WatcherInotify.cpp
+            )
+        elseif(CMAKE_SYSTEM_NAME MATCHES "FreeBSD")
+            list(APPEND _EFSW_SOURCES
+                ${_EFSW_DIR}/src/efsw/FileWatcherKqueue.cpp
+                ${_EFSW_DIR}/src/efsw/WatcherKqueue.cpp
+            )
+        endif()
+    endif()
+    add_library(efsw-static STATIC ${_EFSW_SOURCES})
+    set_target_properties(efsw-static PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_compile_features(efsw-static PRIVATE cxx_std_11)
+    target_compile_definitions(efsw-static PRIVATE $<IF:$<CONFIG:Debug>,DEBUG,NDEBUG>)
+    target_include_directories(efsw-static
+        PRIVATE ${_EFSW_DIR}/src/
+        PUBLIC
+        $<BUILD_INTERFACE:${_EFSW_DIR}/include>
+        $<BUILD_INTERFACE:${_EFSW_DIR}/src>
+    )
+    if(APPLE)
+        target_link_libraries(efsw-static PRIVATE "-framework CoreFoundation" "-framework CoreServices")
+    elseif(NOT (CMAKE_SYSTEM_NAME MATCHES "Haiku") AND NOT WIN32)
+        target_link_libraries(efsw-static PRIVATE Threads::Threads)
+    endif()
+else()
+    add_subdirectory(third_party/efsw ${CMAKE_BINARY_DIR}/efsw_build EXCLUDE_FROM_ALL)
+endif()
 
 # -------------------------------------------------------------
 # 3.1 Third-party: subprocess.h (Single-header Process Management)
@@ -260,7 +332,7 @@ target_include_directories(snowrevery_common PUBLIC
 if(WIN32)
     target_link_libraries(snowrevery_common PUBLIC pthread Boost::nowide advapi32 shell32 ole32)
 else()
-    target_link_libraries(snowrevery_common PUBLIC rt pthread Boost::nowide)
+    target_link_libraries(snowrevery_common PUBLIC rt pthread)
 endif()
 
 # -------------------------------------------------------------
@@ -494,6 +566,25 @@ if(BUILD_TESTS)
     )
   endmacro()
 
+  macro(add_snowrevery_gtest target_name timeout_sec)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.18")
+      gtest_discover_tests(${target_name}
+          DISCOVERY_MODE PRE_TEST
+          PROPERTIES
+          WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+          TIMEOUT ${timeout_sec}
+          ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+      )
+    else()
+      gtest_discover_tests(${target_name}
+          PROPERTIES
+          WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+          TIMEOUT ${timeout_sec}
+          ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+      )
+    endif()
+  endmacro()
+
   # Phase 1 Test: Storage & FTS5
   add_executable(test_storage_engine
       tests/test_storage_engine.cpp
@@ -577,6 +668,7 @@ target_link_libraries(snowrevery_qsourcehighlite PUBLIC
 
 add_library(snowrevery_gui STATIC
     src/gui/gui_utils.h
+    src/gui/gui_utils.cpp
     src/gui/i18n.cpp
     src/gui/icon_provider.cpp
     src/gui/hover_preview_popup.cpp
@@ -828,13 +920,7 @@ if(BUILD_TESTS)
       GTest::gtest_main
       GTest::gmock
   )
-  gtest_discover_tests(test_storage_transaction_gtest
-      DISCOVERY_MODE PRE_TEST
-      PROPERTIES
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      TIMEOUT 30
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  )
+  add_snowrevery_gtest(test_storage_transaction_gtest 30)
 
   # Modern Unit Test Suite: Common Snippet Highlighter & FTS Keyword Extraction Boundary Matrix
   add_executable(test_snippet_highlighter_gtest
@@ -849,13 +935,7 @@ if(BUILD_TESTS)
       GTest::gtest
       GTest::gtest_main
   )
-  gtest_discover_tests(test_snippet_highlighter_gtest
-      DISCOVERY_MODE PRE_TEST
-      PROPERTIES
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      TIMEOUT 10
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  )
+  add_snowrevery_gtest(test_snippet_highlighter_gtest 10)
 
   # Modern Unit Test Suite: FTS5 Syntax Matrix, Boolean, Column, NEAR, & Graceful Fallback
   add_executable(test_fts5_syntax_gtest
@@ -872,13 +952,7 @@ if(BUILD_TESTS)
       GTest::gtest
       GTest::gtest_main
   )
-  gtest_discover_tests(test_fts5_syntax_gtest
-      DISCOVERY_MODE PRE_TEST
-      PROPERTIES
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      TIMEOUT 20
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  )
+  add_snowrevery_gtest(test_fts5_syntax_gtest 20)
 
   # Modern Unit Test Suite: SQLiteCpp integration, AES-128 physical encryption, and FTS5 tokenization
   add_executable(test_sqlitecpp_gtest
@@ -898,13 +972,7 @@ if(BUILD_TESTS)
       GTest::gtest
       GTest::gtest_main
   )
-  gtest_discover_tests(test_sqlitecpp_gtest
-      DISCOVERY_MODE PRE_TEST
-      PROPERTIES
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      TIMEOUT 20
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  )
+  add_snowrevery_gtest(test_sqlitecpp_gtest 20)
 
   # Modern Unit Test Suite: Machine-Bound Encryption & Zero-Friction Lifecycle Key Provider
   add_executable(test_machine_key_provider_gtest
@@ -925,13 +993,7 @@ if(BUILD_TESTS)
       GTest::gtest
       GTest::gtest_main
   )
-  gtest_discover_tests(test_machine_key_provider_gtest
-      DISCOVERY_MODE PRE_TEST
-      PROPERTIES
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      TIMEOUT 20
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  )
+  add_snowrevery_gtest(test_machine_key_provider_gtest 20)
 
   # Modern Unit Test & Benchmark Suite: SoA + Arena NameIndex
   add_executable(test_name_index_gtest
@@ -947,13 +1009,7 @@ if(BUILD_TESTS)
       GTest::gtest
       GTest::gtest_main
   )
-  gtest_discover_tests(test_name_index_gtest
-      DISCOVERY_MODE PRE_TEST
-      PROPERTIES
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      TIMEOUT 30
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  )
+  add_snowrevery_gtest(test_name_index_gtest 30)
 
   # State Machine Test Suite: Config Diff, Prune, Watch-First Rebuild Reconcile, Lock/Meta
   add_executable(test_index_state_machine_gtest
@@ -970,13 +1026,7 @@ if(BUILD_TESTS)
       GTest::gtest
       GTest::gtest_main
   )
-  gtest_discover_tests(test_index_state_machine_gtest
-      DISCOVERY_MODE PRE_TEST
-      PROPERTIES
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      TIMEOUT 60
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  )
+  add_snowrevery_gtest(test_index_state_machine_gtest 60)
 
   # ArchiveReader Unit, Nested Extraction & End-to-End Orchestrator Archive Lifecycle Tests
   add_executable(test_archive_reader_gtest
@@ -994,13 +1044,7 @@ if(BUILD_TESTS)
       GTest::gtest
       GTest::gtest_main
   )
-  gtest_discover_tests(test_archive_reader_gtest
-      DISCOVERY_MODE PRE_TEST
-      PROPERTIES
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      TIMEOUT 60
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  )
+  add_snowrevery_gtest(test_archive_reader_gtest 60)
 
   # CLI & Shared AppPaths / Legacy DB Migration Integration Tests
   add_executable(test_cli_and_paths_gtest
@@ -1019,13 +1063,7 @@ if(BUILD_TESTS)
       GTest::gtest_main
   )
   add_dependencies(test_cli_and_paths_gtest snowrevery-cli snowrevery-worker)
-  gtest_discover_tests(test_cli_and_paths_gtest
-      DISCOVERY_MODE PRE_TEST
-      PROPERTIES
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-      TIMEOUT 60
-      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-  )
+  add_snowrevery_gtest(test_cli_and_paths_gtest 60)
 
   if(BUILD_GUI)
   # Knuth-Plass Line-Breaking & CJK/Latin Typesetting Unit Tests

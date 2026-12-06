@@ -11,8 +11,10 @@
 #include <QResizeEvent>
 #include <QSizePolicy>
 #include <QString>
+#include <QThreadPool>
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 
 namespace snowrevery {
 namespace gui {
@@ -21,13 +23,17 @@ namespace gui {
  * @brief Common pure utility functions for GUI presentation and formatting.
  */
 inline QString FormatFileSize(uint64_t bytes) {
-  if (bytes < 1024) {
+  constexpr uint64_t kBytesPerKb = 1024ULL;
+  constexpr uint64_t kBytesPerMb = kBytesPerKb * kBytesPerKb;
+  constexpr double kBytesPerKbDouble = 1024.0;
+  constexpr double kBytesPerMbDouble = kBytesPerKbDouble * kBytesPerKbDouble;
+  if (bytes < kBytesPerKb) {
     return QString("%1 B").arg(bytes);
   }
-  if (bytes < 1024 * 1024) {
-    return QString("%1 KB").arg(bytes / 1024.0, 0, 'f', 1);
+  if (bytes < kBytesPerMb) {
+    return QString("%1 KB").arg(static_cast<double>(bytes) / kBytesPerKbDouble, 0, 'f', 1);
   }
-  return QString("%1 MB").arg(bytes / (1024.0 * 1024.0), 0, 'f', 2);
+  return QString("%1 MB").arg(static_cast<double>(bytes) / kBytesPerMbDouble, 0, 'f', 2);
 }
 
 inline QString FormatTimestamp(int64_t epoch_sec, const QString &format = "yyyy-MM-dd hh:mm") {
@@ -68,6 +74,11 @@ inline QString GenerateKbdBadgeHtml(const QString &key) {
                  "font-size:11px; font-weight:bold; border-radius:4px;\">&nbsp;%1&nbsp;</span>")
       .arg(key);
 }
+
+/**
+ * @brief Submits a callable to QThreadPool via QRunnable for Qt 5.12+ compatibility.
+ */
+void StartOnThreadPool(QThreadPool *pool, std::function<void()> fn);
 
 /**
  * @brief Single-line QLabel that elides overflowing text without inflating parent layout minimum width.

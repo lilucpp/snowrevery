@@ -19,56 +19,68 @@ permissions:
 
 jobs:
   build-opencv-linux:
-    name: Build OpenCV Minimal Static (Linux x86_64)
+    name: Build OpenCV Minimal Static (Linux x86_64, Ubuntu 20.04)
     runs-on: ubuntu-24.04
     steps:
-      - name: Install build tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential cmake ninja-build zlib1g-dev zstd curl
-
-      - name: Download and Compile OpenCV ${{ inputs.opencv_version }}
+      - name: Compile OpenCV ${{ inputs.opencv_version }} in Ubuntu 20.04 Container
         run: |
           VER="${{ inputs.opencv_version }}"
-          mkdir -p /tmp/ocv && cd /tmp/ocv
-          curl -L --fail --retry 3 -o "opencv-${VER}.tar.gz" \
-            "https://github.com/opencv/opencv/archive/refs/tags/${VER}.tar.gz"
-          tar -xzf "opencv-${VER}.tar.gz"
+          docker run --rm \
+            -e VER="${VER}" \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -v "${{ github.workspace }}:/work" \
+            -w /work \
+            ubuntu:20.04 bash -ec '
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+              APT_OPTS=(
+                -o Acquire::Retries=3
+                -o Acquire::http::Timeout=30
+                -o Acquire::https::Timeout=30
+                -o Acquire::ForceIPv4=true
+              )
+              apt-get "${APT_OPTS[@]}" update -qq
+              apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends build-essential cmake ninja-build zlib1g-dev zstd curl ca-certificates
 
-          cmake -B /tmp/ocv/build -S "/tmp/ocv/opencv-${VER}" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/tmp/ocv/install \
-            -DCMAKE_INSTALL_LIBDIR=lib \
-            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-            -DBUILD_SHARED_LIBS=OFF \
-            -DBUILD_LIST=core,imgproc,imgcodecs \
-            -DBUILD_ZLIB=OFF \
-            -DBUILD_JPEG=ON -DWITH_JPEG=ON \
-            -DBUILD_PNG=ON -DWITH_PNG=ON \
-            -DBUILD_TIFF=ON -DWITH_TIFF=ON \
-            -DBUILD_WEBP=ON -DWITH_WEBP=ON \
-            -DWITH_GDAL=OFF -DWITH_IPP=OFF -DWITH_ITT=OFF -DWITH_ADE=OFF \
-            -DWITH_PROTOBUF=OFF -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF \
-            -DWITH_OPENEXR=OFF -DWITH_JASPER=OFF -DWITH_OPENJPEG=OFF \
-            -DWITH_GTK=OFF -DWITH_QT=OFF -DWITH_V4L=OFF -DWITH_1394=OFF \
-            -DWITH_CUDA=OFF -DWITH_OPENCL=OFF -DWITH_LAPACK=OFF -DWITH_EIGEN=OFF \
-            -DWITH_TBB=OFF -DWITH_OPENMP=OFF \
-            -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF \
-            -DBUILD_opencv_apps=OFF -DBUILD_DOCS=OFF -DOPENCV_GENERATE_PKGCONFIG=OFF
+              mkdir -p /tmp/ocv && cd /tmp/ocv
+              curl -L --fail --retry 3 -o "opencv-${VER}.tar.gz" \
+                "https://github.com/opencv/opencv/archive/refs/tags/${VER}.tar.gz"
+              tar -xzf "opencv-${VER}.tar.gz"
 
-          cmake --build /tmp/ocv/build -j$(nproc)
-          cmake --install /tmp/ocv/build
+              cmake -B /tmp/ocv/build -S "/tmp/ocv/opencv-${VER}" -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX=/tmp/ocv/install \
+                -DCMAKE_INSTALL_LIBDIR=lib \
+                -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+                -DBUILD_SHARED_LIBS=OFF \
+                -DBUILD_LIST=core,imgproc,imgcodecs \
+                -DBUILD_ZLIB=OFF \
+                -DBUILD_JPEG=ON -DWITH_JPEG=ON \
+                -DBUILD_PNG=ON -DWITH_PNG=ON \
+                -DBUILD_TIFF=ON -DWITH_TIFF=ON \
+                -DBUILD_WEBP=ON -DWITH_WEBP=ON \
+                -DWITH_GDAL=OFF -DWITH_IPP=OFF -DWITH_ITT=OFF -DWITH_ADE=OFF \
+                -DWITH_PROTOBUF=OFF -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF \
+                -DWITH_OPENEXR=OFF -DWITH_JASPER=OFF -DWITH_OPENJPEG=OFF \
+                -DWITH_GTK=OFF -DWITH_QT=OFF -DWITH_V4L=OFF -DWITH_1394=OFF \
+                -DWITH_CUDA=OFF -DWITH_OPENCL=OFF -DWITH_LAPACK=OFF -DWITH_EIGEN=OFF \
+                -DWITH_TBB=OFF -DWITH_OPENMP=OFF \
+                -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF \
+                -DBUILD_opencv_apps=OFF -DBUILD_DOCS=OFF -DOPENCV_GENERATE_PKGCONFIG=OFF
 
-          rm -rf /tmp/ocv/install/share/opencv4/haarcascades /tmp/ocv/install/share/opencv4/lbpcascades
-          find /tmp/ocv/install -maxdepth 4 -name "OpenCVConfig.cmake"
-          du -sh /tmp/ocv/install
+              cmake --build /tmp/ocv/build -j$(nproc)
+              cmake --install /tmp/ocv/build
 
-      - name: Pack Archive (.tar.zst)
-        run: |
-          VER="${{ inputs.opencv_version }}"
-          ARCHIVE="${{ github.workspace }}/opencv-${VER}-minimal-linux-x86_64.tar.zst"
-          tar --zstd -C /tmp/ocv/install -cf "${ARCHIVE}" .
-          ls -lh "${ARCHIVE}"
+              rm -rf /tmp/ocv/install/share/opencv4/haarcascades /tmp/ocv/install/share/opencv4/lbpcascades
+              find /tmp/ocv/install -maxdepth 4 -name "OpenCVConfig.cmake"
+              du -sh /tmp/ocv/install
+
+              ARCHIVE="/work/opencv-${VER}-minimal-linux-x86_64.tar.zst"
+              tar --zstd -C /tmp/ocv/install -cf "${ARCHIVE}" .
+              chown "${HOST_UID}:${HOST_GID}" "${ARCHIVE}"
+              ls -lh "${ARCHIVE}"
+            '
 
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4

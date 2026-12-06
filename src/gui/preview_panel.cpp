@@ -197,8 +197,8 @@ void PreviewPanel::LoadDocument(int64_t doc_id, const QString &file_name, const 
 
   viewer_->SetHtml(QString("<p style='color:#94A3B8; font-style:italic;'>%1</p>").arg(Tr("preview_loading_content")));
 
-  QThreadPool::globalInstance()->start(
-      [self, token_holder, req_id, doc_id, file_path, keywords, coordinator, is_archive_item]() {
+  StartOnThreadPool(QThreadPool::globalInstance(), [self, token_holder, req_id, doc_id, file_path, keywords,
+                                                    coordinator, is_archive_item]() {
     DocumentPreviewResult preview;
 
     // Skip the (potentially expensive) read entirely when a newer selection superseded us.
