@@ -46,7 +46,9 @@ jobs:
                 -o Acquire::ForceIPv4=true
               )
               apt-get "${APT_OPTS[@]}" update -qq
-              apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends build-essential cmake ninja-build zlib1g-dev liblzma-dev zstd curl ca-certificates
+              apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends build-essential ninja-build zlib1g-dev liblzma-dev zstd curl ca-certificates
+              curl -fsSL --retry 3 "https://github.com/Kitware/CMake/releases/download/v3.28.3/cmake-3.28.3-linux-x86_64.tar.gz" | tar -xz --strip-components=1 -C /usr/local
+              cmake --version
 
               mkdir -p /tmp/la_src /tmp/la_deps/include /tmp/la_deps/lib /tmp/la_install
               cd /tmp/la_src
