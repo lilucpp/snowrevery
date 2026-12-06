@@ -7,10 +7,18 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+// clang-format off
 #include <windows.h>
+#include <knownfolders.h>
+#include <objbase.h>
+#include <shlobj.h>
+// clang-format on
 #endif
 
 #include <boost/nowide/cstdlib.hpp>
+#include <cctype>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "common/encoding_utils.h"
@@ -32,11 +40,148 @@ bool ExistsNoThrow(const fs::path &p) {
   return !ec && found;
 }
 
+bool IsDirectoryNoThrow(const fs::path &p) {
+  std::error_code ec;
+  const bool is_dir = fs::is_directory(p, ec);
+  return !ec && is_dir;
+}
+
 std::string CanonicalOrOriginalUtf8(const fs::path &p) {
   std::error_code ec;
-  fs::path resolved = fs::weakly_canonical(p, ec);
+  const fs::path resolved = fs::weakly_canonical(p, ec);
   return EncodingUtils::PathToUtf8(ec ? p : resolved);
 }
+
+std::string TrimAscii(std::string_view sv) {
+  size_t begin = 0;
+  while (begin < sv.size() && std::isspace(static_cast<unsigned char>(sv[begin])) != 0) {
+    ++begin;
+  }
+  size_t end = sv.size();
+  while (end > begin && std::isspace(static_cast<unsigned char>(sv[end - 1])) != 0) {
+    --end;
+  }
+  return std::string(sv.substr(begin, end - begin));
+}
+
+bool TryAddSafeDefaultDir(const fs::path &raw_candidate, const fs::path &home_path, std::vector<fs::path> *seen_paths,
+                          std::vector<std::string> *out_dirs) {
+  if (raw_candidate.empty() || !raw_candidate.is_absolute() || !IsDirectoryNoThrow(raw_candidate)) {
+    return false;
+  }
+
+  std::error_code ec;
+  const fs::path canonical = fs::weakly_canonical(raw_candidate, ec);
+  const fs::path effective = ec ? raw_candidate.lexically_normal() : canonical;
+
+  const fs::path root = effective.root_path();
+  if (!root.empty()) {
+    std::error_code root_ec;
+    if (fs::equivalent(effective, root, root_ec) || (!root_ec && effective == root)) {
+      return false;
+    }
+  }
+
+  if (!home_path.empty()) {
+    std::error_code home_ec;
+    if (fs::equivalent(effective, home_path, home_ec)) {
+      return false;
+    }
+    const fs::path home_canon = fs::weakly_canonical(home_path, home_ec);
+    if (!home_ec && effective == home_canon) {
+      return false;
+    }
+  }
+
+  for (const auto &existing : *seen_paths) {
+    std::error_code eq_ec;
+    if (fs::equivalent(effective, existing, eq_ec) || effective == existing) {
+      return true;  // Already present; treat as resolved without duplicating.
+    }
+  }
+
+  seen_paths->push_back(effective);
+  out_dirs->push_back(EncodingUtils::PathToUtf8(effective));
+  return true;
+}
+
+std::string ExpandXdgUserDirValue(std::string raw_val, const std::string &home_dir) {
+  raw_val = TrimAscii(raw_val);
+  if (raw_val.size() >= 2 &&
+      ((raw_val.front() == '"' && raw_val.back() == '"') || (raw_val.front() == '\'' && raw_val.back() == '\''))) {
+    raw_val = raw_val.substr(1, raw_val.size() - 2);
+  }
+  if (raw_val.empty()) {
+    return {};
+  }
+
+  auto replace_prefix = [&](std::string_view prefix) {
+    if (home_dir.empty() || raw_val.compare(0, prefix.size(), prefix) != 0) {
+      return false;
+    }
+    if (raw_val.size() == prefix.size()) {
+      raw_val = home_dir;
+      return true;
+    }
+    if (raw_val[prefix.size()] == '/') {
+      const std::string suffix = raw_val.substr(prefix.size());
+      if (!home_dir.empty() && home_dir.back() == '/') {
+        raw_val = home_dir + suffix.substr(1);
+      } else {
+        raw_val = home_dir + suffix;
+      }
+      return true;
+    }
+    return false;
+  };
+
+  if (!replace_prefix("$HOME")) {
+    replace_prefix("${HOME}");
+  }
+  return raw_val;
+}
+
+std::unordered_map<std::string, std::string> ParseXdgUserDirsFile(const fs::path &user_dirs_file,
+                                                                  const std::string &home_dir) {
+  std::unordered_map<std::string, std::string> result;
+  auto ifs = EncodingUtils::OpenIfstream(EncodingUtils::PathToUtf8(user_dirs_file), std::ios::in);
+  if (!ifs.is_open()) {
+    return result;
+  }
+
+  std::string line;
+  while (std::getline(ifs, line)) {
+    const std::string trimmed = TrimAscii(line);
+    if (trimmed.empty() || trimmed.front() == '#') {
+      continue;
+    }
+    const size_t eq_pos = trimmed.find('=');
+    if (eq_pos == std::string::npos) {
+      continue;
+    }
+    const std::string key = TrimAscii(std::string_view(trimmed).substr(0, eq_pos));
+    const std::string val = ExpandXdgUserDirValue(trimmed.substr(eq_pos + 1), home_dir);
+    if (!key.empty() && !val.empty()) {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+#ifdef _WIN32
+std::string ResolveWindowsKnownFolderUtf8(REFKNOWNFOLDERID folder_id) {
+  PWSTR raw_path = nullptr;
+  const HRESULT hr = SHGetKnownFolderPath(folder_id, KF_FLAG_DEFAULT, nullptr, &raw_path);
+  std::string utf8_path;
+  if (SUCCEEDED(hr) && raw_path != nullptr) {
+    utf8_path = EncodingUtils::WideToUtf8(raw_path);
+  }
+  if (raw_path != nullptr) {
+    CoTaskMemFree(raw_path);
+  }
+  return utf8_path;
+}
+#endif
 
 }  // namespace
 
@@ -103,12 +248,97 @@ fs::path AppPaths::ResolveExecutableDir() {
     exe_buf.resize(exe_buf.size() * 2);
   }
 #elif defined(__linux__)
-  fs::path exe_path = fs::read_symlink("/proc/self/exe", ec);
+  const fs::path exe_path = fs::read_symlink("/proc/self/exe", ec);
   if (!ec && !exe_path.empty()) {
     return exe_path.parent_path();
   }
 #endif
   return {};
+}
+
+std::vector<std::string> AppPaths::ResolvePosixDefaultIndexedDirectories(const std::string &home_dir,
+                                                                         const std::string &xdg_config_home,
+                                                                         const std::string &xdg_documents_env,
+                                                                         const std::string &xdg_desktop_env,
+                                                                         const std::string &xdg_download_env) {
+  std::vector<std::string> dirs;
+  std::vector<fs::path> seen;
+
+  const fs::path home_path = home_dir.empty() ? fs::path{} : EncodingUtils::PathFromUtf8(home_dir);
+  fs::path user_dirs_file;
+  if (!xdg_config_home.empty()) {
+    user_dirs_file = EncodingUtils::PathFromUtf8(xdg_config_home) / "user-dirs.dirs";
+  } else if (!home_path.empty()) {
+    user_dirs_file = home_path / ".config" / "user-dirs.dirs";
+  }
+
+  const auto xdg_map = user_dirs_file.empty() ? std::unordered_map<std::string, std::string>{}
+                                              : ParseXdgUserDirsFile(user_dirs_file, home_dir);
+
+  auto resolve_category = [&](const std::string &env_override, const char *xdg_key, const char *fallback_en,
+                              const char *fallback_zh) {
+    if (!env_override.empty() &&
+        TryAddSafeDefaultDir(EncodingUtils::PathFromUtf8(env_override), home_path, &seen, &dirs)) {
+      return;
+    }
+    if (auto it = xdg_map.find(xdg_key);
+        it != xdg_map.end() && TryAddSafeDefaultDir(EncodingUtils::PathFromUtf8(it->second), home_path, &seen, &dirs)) {
+      return;
+    }
+    if (!home_path.empty()) {
+      if (TryAddSafeDefaultDir(home_path / fallback_en, home_path, &seen, &dirs)) {
+        return;
+      }
+      TryAddSafeDefaultDir(home_path / EncodingUtils::PathFromUtf8(fallback_zh), home_path, &seen, &dirs);
+    }
+  };
+
+  resolve_category(xdg_documents_env, "XDG_DOCUMENTS_DIR", "Documents", "文档");
+  resolve_category(xdg_desktop_env, "XDG_DESKTOP_DIR", "Desktop", "桌面");
+  resolve_category(xdg_download_env, "XDG_DOWNLOAD_DIR", "Downloads", "下载");
+  return dirs;
+}
+
+std::vector<std::string> AppPaths::ResolveDefaultIndexedDirectories() {
+#ifdef _WIN32
+  std::vector<std::string> dirs;
+  std::vector<fs::path> seen;
+
+  std::string home_utf8;
+  if (const char *profile = ReadEnvVar("USERPROFILE"); profile != nullptr && *profile != '\0') {
+    home_utf8 = profile;
+  } else {
+    const char *drive = ReadEnvVar("HOMEDRIVE");
+    const char *path = ReadEnvVar("HOMEPATH");
+    if (drive != nullptr && path != nullptr) {
+      home_utf8 = std::string(drive) + path;
+    }
+  }
+  const fs::path home_path = home_utf8.empty() ? fs::path{} : EncodingUtils::PathFromUtf8(home_utf8);
+
+  auto resolve_win_folder = [&](REFKNOWNFOLDERID folder_id, const char *fallback_name) {
+    const std::string known = ResolveWindowsKnownFolderUtf8(folder_id);
+    if (!known.empty() && TryAddSafeDefaultDir(EncodingUtils::PathFromUtf8(known), home_path, &seen, &dirs)) {
+      return;
+    }
+    if (!home_path.empty()) {
+      TryAddSafeDefaultDir(home_path / fallback_name, home_path, &seen, &dirs);
+    }
+  };
+
+  resolve_win_folder(FOLDERID_Documents, "Documents");
+  resolve_win_folder(FOLDERID_Desktop, "Desktop");
+  resolve_win_folder(FOLDERID_Downloads, "Downloads");
+  return dirs;
+#else
+  auto env_str = [](const char *name) -> std::string {
+    const char *v = ReadEnvVar(name);
+    return (v != nullptr) ? std::string(v) : std::string{};
+  };
+  return ResolvePosixDefaultIndexedDirectories(env_str("HOME"), env_str("XDG_CONFIG_HOME"),
+                                               env_str("XDG_DOCUMENTS_DIR"), env_str("XDG_DESKTOP_DIR"),
+                                               env_str("XDG_DOWNLOAD_DIR"));
+#endif
 }
 
 bool AppPaths::IsValidDictDir(const std::string &dir_path) {

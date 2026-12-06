@@ -127,6 +127,64 @@ TEST(AppPathsTest, ResolvesSharedLayoutAndValidatesDictDir) {
   EXPECT_FALSE(snowrevery::common::AppPaths::IsValidDictDir("/nonexistent_snowrevery_dict_dir_xyz"));
 }
 
+TEST(AppPathsTest, ResolvesDefaultIndexedDirectoriesAndGuardsHomeFallback) {
+  const ScopedTempDir tmp("snowrevery_default_dirs_test");
+  const fs::path fake_home = tmp.path() / "home";
+  const fs::path xdg_cfg = fake_home / ".config";
+  const fs::path custom_docs = fake_home / "MyDocs";
+  const fs::path downloads = fake_home / "Downloads";
+  std::error_code ec;
+  fs::create_directories(xdg_cfg, ec);
+  fs::create_directories(custom_docs, ec);
+  fs::create_directories(downloads, ec);
+  ASSERT_FALSE(ec);
+
+  // XDG_DESKTOP_DIR="$HOME/" simulates a minimal desktop fallback to $HOME and must be rejected.
+  // Relative paths (like "src") must also be rejected even if they exist in CWD.
+  {
+    std::ofstream ofs(xdg_cfg / "user-dirs.dirs", std::ios::binary | std::ios::trunc);
+    ASSERT_TRUE(ofs.is_open());
+    ofs << "# Test XDG config\n"
+        << "XDG_DOCUMENTS_DIR=\"$HOME/MyDocs\"\n"
+        << "XDG_DESKTOP_DIR=\"$HOME/\"\n"
+        << "XDG_DOWNLOAD_DIR=\"$HOME/Downloads\"\n";
+  }
+
+  const std::string home_utf8 = snowrevery::common::EncodingUtils::PathToUtf8(fake_home);
+  const std::string xdg_utf8 = snowrevery::common::EncodingUtils::PathToUtf8(xdg_cfg);
+  const auto resolved =
+      snowrevery::common::AppPaths::ResolvePosixDefaultIndexedDirectories(home_utf8, xdg_utf8, "", "src", "");
+
+  ASSERT_EQ(resolved.size(), 2U);
+  EXPECT_EQ(resolved[0], snowrevery::common::EncodingUtils::PathToUtf8(fs::weakly_canonical(custom_docs)));
+  EXPECT_EQ(resolved[1], snowrevery::common::EncodingUtils::PathToUtf8(fs::weakly_canonical(downloads)));
+
+  // Verify Chinese fallback names work when user-dirs.dirs is absent, and duplicates are avoided.
+  const ScopedTempDir zh_tmp("snowrevery_default_dirs_zh_test");
+  const fs::path zh_home = zh_tmp.path() / "home";
+  const fs::path zh_docs = zh_home / snowrevery::common::EncodingUtils::PathFromUtf8("文档");
+  const fs::path zh_desktop = zh_home / snowrevery::common::EncodingUtils::PathFromUtf8("桌面");
+  const fs::path zh_dl = zh_home / snowrevery::common::EncodingUtils::PathFromUtf8("下载");
+  fs::create_directories(zh_docs, ec);
+  fs::create_directories(zh_desktop, ec);
+  fs::create_directories(zh_dl, ec);
+  ASSERT_FALSE(ec);
+
+  const auto zh_resolved = snowrevery::common::AppPaths::ResolvePosixDefaultIndexedDirectories(
+      snowrevery::common::EncodingUtils::PathToUtf8(zh_home),
+      snowrevery::common::EncodingUtils::PathToUtf8(zh_home / ".config"));
+  ASSERT_EQ(zh_resolved.size(), 3U);
+  EXPECT_EQ(zh_resolved[0], snowrevery::common::EncodingUtils::PathToUtf8(fs::weakly_canonical(zh_docs)));
+  EXPECT_EQ(zh_resolved[1], snowrevery::common::EncodingUtils::PathToUtf8(fs::weakly_canonical(zh_desktop)));
+  EXPECT_EQ(zh_resolved[2], snowrevery::common::EncodingUtils::PathToUtf8(fs::weakly_canonical(zh_dl)));
+
+  // Live host call should never return empty entries or nonexistent directories.
+  for (const auto &d : snowrevery::common::AppPaths::ResolveDefaultIndexedDirectories()) {
+    EXPECT_FALSE(d.empty());
+    EXPECT_TRUE(fs::is_directory(snowrevery::common::EncodingUtils::PathFromUtf8(d)));
+  }
+}
+
 TEST(StorageMigrationTest, OpenWithLegacyMigrationRekeysLegacyDatabase) {
   const ScopedTempDir tmp("snowrevery_legacy_rekey_test");
   const std::string db_path = snowrevery::common::EncodingUtils::PathToUtf8(tmp.path() / "legacy.db");

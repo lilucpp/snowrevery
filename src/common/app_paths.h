@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace snowrevery::common {
 
@@ -22,6 +23,12 @@ class AppPaths {
   static std::string ResolveConfigPath(const std::string &app_data_dir);
   static std::string ResolveDatabasePath(const std::string &app_data_dir);
   static std::filesystem::path ResolveExecutableDir();
+  static std::vector<std::string> ResolveDefaultIndexedDirectories();
+  static std::vector<std::string> ResolvePosixDefaultIndexedDirectories(const std::string &home_dir,
+                                                                        const std::string &xdg_config_home,
+                                                                        const std::string &xdg_documents_env = "",
+                                                                        const std::string &xdg_desktop_env = "",
+                                                                        const std::string &xdg_download_env = "");
   static std::string FindDefaultDictDir();
   static bool IsValidDictDir(const std::string &dir_path);
   static std::string FindDefaultWorkerBinary();

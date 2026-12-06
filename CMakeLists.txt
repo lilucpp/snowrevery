@@ -258,7 +258,7 @@ target_include_directories(snowrevery_common PUBLIC
     third_party/utfcpp/source
 )
 if(WIN32)
-    target_link_libraries(snowrevery_common PUBLIC pthread Boost::nowide advapi32)
+    target_link_libraries(snowrevery_common PUBLIC pthread Boost::nowide advapi32 shell32 ole32)
 else()
     target_link_libraries(snowrevery_common PUBLIC rt pthread Boost::nowide)
 endif()
