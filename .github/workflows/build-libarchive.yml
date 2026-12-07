@@ -19,19 +19,33 @@ permissions:
 
 jobs:
   build-libarchive-linux:
-    name: Build LibArchive Minimal Static (Linux x86_64, Ubuntu 20.04)
-    runs-on: ubuntu-24.04
+    name: Build LibArchive Minimal Static (${{ matrix.label }}, Ubuntu 20.04)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: linux-x86_64
+            label: Linux x86_64
+            runner: ubuntu-24.04
+            cmake_arch: x86_64
+          - arch: linux-arm64
+            label: Linux arm64
+            runner: ubuntu-24.04-arm
+            cmake_arch: aarch64
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout zstd submodule
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Compile LibArchive ${{ inputs.libarchive_version }} in Ubuntu 20.04 Container
+      - name: Compile LibArchive ${{ inputs.libarchive_version }} in Ubuntu 20.04 Container (${{ matrix.arch }})
         run: |
           VER="${{ inputs.libarchive_version }}"
           docker run --rm \
             -e VER="${VER}" \
+            -e ARCH="${{ matrix.arch }}" \
+            -e CMAKE_ARCH="${{ matrix.cmake_arch }}" \
             -e HOST_UID="$(id -u)" \
             -e HOST_GID="$(id -g)" \
             -v "${{ github.workspace }}:/work" \
@@ -47,7 +61,7 @@ jobs:
               )
               apt-get "${APT_OPTS[@]}" update -qq
               apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends build-essential ninja-build zlib1g-dev liblzma-dev zstd curl ca-certificates
-              curl -fsSL --retry 3 "https://github.com/Kitware/CMake/releases/download/v3.28.3/cmake-3.28.3-linux-x86_64.tar.gz" | tar -xz --strip-components=1 -C /usr/local
+              curl -fsSL --retry 3 "https://github.com/Kitware/CMake/releases/download/v3.28.3/cmake-3.28.3-linux-${CMAKE_ARCH}.tar.gz" | tar -xz --strip-components=1 -C /usr/local
               cmake --version
 
               mkdir -p /tmp/la_src /tmp/la_deps/include /tmp/la_deps/lib /tmp/la_install
@@ -91,7 +105,7 @@ jobs:
               rm -rf /tmp/la_install/share/man
               ls -lh /tmp/la_install/lib/ /tmp/la_install/include/
 
-              ARCHIVE="/work/libarchive-${VER}-minimal-linux-x86_64.tar.zst"
+              ARCHIVE="/work/libarchive-${VER}-minimal-${ARCH}.tar.zst"
               tar --zstd -C /tmp/la_install -cf "${ARCHIVE}" .
               chown "${HOST_UID}:${HOST_GID}" "${ARCHIVE}"
               ls -lh "${ARCHIVE}"
@@ -100,8 +114,8 @@ jobs:
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: libarchive-minimal-linux-x86_64
-          path: libarchive-*-minimal-linux-x86_64.tar.zst
+          name: libarchive-minimal-${{ matrix.arch }}
+          path: libarchive-*-minimal-${{ matrix.arch }}.tar.zst
 
   build-libarchive-windows:
     name: Build LibArchive Minimal Static (Windows x64 MinGW)

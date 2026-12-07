@@ -45,10 +45,28 @@ if [[ -z "${DEB_VERSION}" ]]; then
     DEB_VERSION="0.5.0"
 fi
 
-ARCH="$(dpkg --print-architecture 2>/dev/null || echo "amd64")"
+case "$(uname -m)" in
+    aarch64|arm64)
+        DEFAULT_STAGE_PLATFORM="linux-arm64"
+        FALLBACK_DEB_ARCH="arm64"
+        ;;
+    x86_64|amd64|AMD64)
+        DEFAULT_STAGE_PLATFORM="linux-x86_64"
+        FALLBACK_DEB_ARCH="amd64"
+        ;;
+    *)
+        echo "Error: Unsupported Linux architecture: $(uname -m)" >&2
+        exit 1
+        ;;
+esac
+if command -v dpkg >/dev/null 2>&1; then
+    ARCH="$(dpkg --print-architecture)"
+else
+    ARCH="${FALLBACK_DEB_ARCH}"
+fi
 DIST_DIR="${PROJECT_ROOT}/dist"
 USER_STAGE_DIR="${STAGE_DIR}"
-STAGE_DIR="${STAGE_DIR:-${DIST_DIR}/snowrevery-v${VERSION}-linux-x86_64}"
+STAGE_DIR="${STAGE_DIR:-${DIST_DIR}/snowrevery-v${VERSION}-${DEFAULT_STAGE_PLATFORM}}"
 DEB_ROOT="${DIST_DIR}/deb_root_${DEB_VERSION}_${ARCH}"
 DEB_FILE="${DIST_DIR}/snowrevery_${DEB_VERSION}_${ARCH}.deb"
 

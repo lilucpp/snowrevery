@@ -99,7 +99,7 @@ cp -p "${PROJECT_ROOT}/third_party/doctotext/lib/doctotext.dll" "${STAGE_DIR}/" 
 cp -p "${PROJECT_ROOT}/third_party/doctotext/lib/pthreadGC2.dll" "${STAGE_DIR}/" 2>/dev/null || true
 cp -p "${PROJECT_ROOT}/third_party/doctotext/lib/libiconv"*.dll "${STAGE_DIR}/" 2>/dev/null || true
 cp -p "${PROJECT_ROOT}/third_party/doctotext/lib/libwv2"*.dll "${STAGE_DIR}/" 2>/dev/null || true
-cp -p "${PROJECT_ROOT}/third_party/onnxruntime/lib/"*.dll "${STAGE_DIR}/" 2>/dev/null || true
+cp -p "${PROJECT_ROOT}/third_party/onnxruntime/lib/windows-x64/"*.dll "${STAGE_DIR}/" 2>/dev/null || true
 
 # 5. Copy Qt plugins explicitly beside the executable
 QT_PLUGIN_ROOT="${QT_DIR}/plugins"
@@ -121,7 +121,7 @@ SEARCH_DIRS=("${MINGW_BIN}")
 if [[ -d "${QT_DIR}/bin" ]]; then
     SEARCH_DIRS+=("${QT_DIR}/bin")
 fi
-SEARCH_DIRS+=("${PROJECT_ROOT}/third_party/doctotext/lib" "${PROJECT_ROOT}/third_party/onnxruntime/lib")
+SEARCH_DIRS+=("${PROJECT_ROOT}/third_party/doctotext/lib" "${PROJECT_ROOT}/third_party/onnxruntime/lib/windows-x64")
 
 export PYTHONIOENCODING=utf-8
 python3 "${PROJECT_ROOT}/scripts/collect_win64_deps.py" \

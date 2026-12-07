@@ -7,10 +7,36 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
+UNAME_M="$(uname -m)"
+case "${UNAME_M}" in
+    aarch64|arm64)
+        DEFAULT_PLATFORM="linux-arm64"
+        ;;
+    x86_64|amd64|AMD64)
+        DEFAULT_PLATFORM="linux-x86_64"
+        ;;
+    *)
+        echo "Unsupported Linux architecture: ${UNAME_M}" >&2
+        exit 1
+        ;;
+esac
+
 RAW_TAG="$(git -C "${PROJECT_ROOT}" describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
 VERSION="${1:-${VERSION:-${RAW_TAG#v}}}"
 VERSION="${VERSION:-0.5.0}"
-PLATFORM="linux-x86_64"
+PLATFORM="${TARGET_PLATFORM:-${TARGET_ARCH:-${DEFAULT_PLATFORM}}}"
+case "${PLATFORM}" in
+    linux-arm64)
+        SYSROOT_TRIPLE="aarch64-linux-gnu"
+        ;;
+    linux-x86_64)
+        SYSROOT_TRIPLE="x86_64-linux-gnu"
+        ;;
+    *)
+        echo "Unsupported target platform: ${PLATFORM}" >&2
+        exit 1
+        ;;
+esac
 DIST_NAME="snowrevery-v${VERSION}-${PLATFORM}"
 BUILD_DIR="${PROJECT_ROOT}/build_package"
 DIST_DIR="${PROJECT_ROOT}/dist"
@@ -67,32 +93,50 @@ chmod +x "${STAGE_DIR}/bin/"*
 
 # 4. 收集核心运行时依赖库 (仅收集 .so 动态库与符号链接，剔除 .a 静态库)
 echo "[4/6] 收集动态链接库与 Qt 平台插件..."
-SYSROOT_LIB="${PROJECT_ROOT}/third_party/sysroot/usr/lib/x86_64-linux-gnu"
-cp -d "${SYSROOT_LIB}"/libcapnp*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
-cp -d "${SYSROOT_LIB}"/libkj*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
-cp -d "${SYSROOT_LIB}"/libuchardet*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
+SYSROOT_LIB="${PROJECT_ROOT}/third_party/sysroot/usr/lib/${SYSROOT_TRIPLE}"
+if ! ls "${SYSROOT_LIB}"/libcapnp*.so* >/dev/null 2>&1 || ! ls "${SYSROOT_LIB}"/libuchardet*.so* >/dev/null 2>&1; then
+  echo "Error: Missing required CapnProto/uchardet runtime libraries in ${SYSROOT_LIB}" >&2
+  exit 1
+fi
+cp -d "${SYSROOT_LIB}"/libcapnp*.so* "${STAGE_DIR}/lib/"
+cp -d "${SYSROOT_LIB}"/libkj*.so* "${STAGE_DIR}/lib/"
+cp -d "${SYSROOT_LIB}"/libuchardet*.so* "${STAGE_DIR}/lib/"
 cp -d "${SYSROOT_LIB}"/libminizip*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
 
 # 收集 DocToText 及其依赖运行库
 DT_LIB="${PROJECT_ROOT}/third_party/doctotext/lib"
-cp -d "${DT_LIB}"/libdoctotext*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
+if ! ls "${DT_LIB}"/libdoctotext*.so* >/dev/null 2>&1; then
+  echo "Error: Missing libdoctotext*.so* in ${DT_LIB}" >&2
+  exit 1
+fi
+cp -d "${DT_LIB}"/libdoctotext*.so* "${STAGE_DIR}/lib/"
 cp -d "${DT_LIB}"/libwv2*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
 cp -d "${DT_LIB}"/libhtmlcxx*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
 cp -d "${DT_LIB}"/libmimetic*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
 cp -d "${DT_LIB}"/libcharsetdetect*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
 
-# 收集 ONNX Runtime 运行库
-ORT_LIB="${PROJECT_ROOT}/third_party/onnxruntime/lib"
-cp -d "${ORT_LIB}"/libonnxruntime*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
+# 收集 ONNX Runtime 运行库 (按平台严格定位目录，禁止回退)
+ORT_LIB="${PROJECT_ROOT}/third_party/onnxruntime/lib/${PLATFORM}"
+if ! ls "${ORT_LIB}"/libonnxruntime*.so* >/dev/null 2>&1; then
+  echo "Error: Missing ONNX Runtime shared libraries for ${PLATFORM} in ${ORT_LIB}" >&2
+  exit 1
+fi
+cp -d "${ORT_LIB}"/libonnxruntime*.so* "${STAGE_DIR}/lib/"
 
 # 收集 Qt5 xcb 平台插件与 imageformats 图标解析插件
-QT_XCB="/usr/lib/x86_64-linux-gnu/qt5/plugins/platforms/libqxcb.so"
-if [ -f "${QT_XCB}" ]; then
-  cp -p "${QT_XCB}" "${STAGE_DIR}/plugins/platforms/"
-fi
 mkdir -p "${STAGE_DIR}/plugins/imageformats"
-cp -p /usr/lib/x86_64-linux-gnu/qt5/plugins/imageformats/libqico.so "${STAGE_DIR}/plugins/imageformats/" 2>/dev/null || true
-cp -p /usr/lib/x86_64-linux-gnu/qt5/plugins/imageformats/libqjpeg.so "${STAGE_DIR}/plugins/imageformats/" 2>/dev/null || true
+QT_PLUGIN_ROOT=""
+for _qt_cand in "/usr/lib/${SYSROOT_TRIPLE}/qt5/plugins" "/usr/lib64/qt5/plugins"; do
+  if [ -f "${_qt_cand}/platforms/libqxcb.so" ]; then
+    QT_PLUGIN_ROOT="${_qt_cand}"
+    break
+  fi
+done
+if [ -n "${QT_PLUGIN_ROOT}" ]; then
+  cp -p "${QT_PLUGIN_ROOT}/platforms/libqxcb.so" "${STAGE_DIR}/plugins/platforms/"
+  cp -p "${QT_PLUGIN_ROOT}/imageformats/libqico.so" "${STAGE_DIR}/plugins/imageformats/" 2>/dev/null || true
+  cp -p "${QT_PLUGIN_ROOT}/imageformats/libqjpeg.so" "${STAGE_DIR}/plugins/imageformats/" 2>/dev/null || true
+fi
 
 # 5. 收集词典与 OCR 模型文件
 echo "[5/6] 收集结巴词典、PP-OCRv6 模型与启动引导脚本..."
@@ -129,6 +173,7 @@ APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 export LD_LIBRARY_PATH="${APP_DIR}/lib:${APP_DIR}/bin:${LD_LIBRARY_PATH:-}"
 if [ ! -f "/usr/lib/x86_64-linux-gnu/qt5/plugins/platforms/libqxcb.so" ] && \
+   [ ! -f "/usr/lib/aarch64-linux-gnu/qt5/plugins/platforms/libqxcb.so" ] && \
    [ ! -f "/usr/lib64/qt5/plugins/platforms/libqxcb.so" ] && \
    [ -d "${APP_DIR}/plugins" ]; then
   export QT_PLUGIN_PATH="${APP_DIR}/plugins:${QT_PLUGIN_PATH:-}"

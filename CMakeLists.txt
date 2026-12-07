@@ -25,11 +25,22 @@ if(BUILD_GUI)
     set(CMAKE_AUTOUIC ON)
     find_package(Qt5 5.12 COMPONENTS Core Gui Widgets Network REQUIRED)
 endif()
+if(UNIX AND NOT APPLE)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+        set(_SNOWREVERY_LINUX_ARCH "linux-arm64")
+        set(_SNOWREVERY_SYSROOT_TRIPLE "aarch64-linux-gnu")
+    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+        set(_SNOWREVERY_LINUX_ARCH "linux-x86_64")
+        set(_SNOWREVERY_SYSROOT_TRIPLE "x86_64-linux-gnu")
+    else()
+        message(FATAL_ERROR "Unsupported Linux architecture: ${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+endif()
 if(NOT DEFINED OpenCV_DIR OR OpenCV_DIR STREQUAL "")
     if(WIN32)
         set(_SNOWREVERY_OPENCV_PREBUILT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/opencv/windows-x64")
     else()
-        set(_SNOWREVERY_OPENCV_PREBUILT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/opencv/linux-x86_64")
+        set(_SNOWREVERY_OPENCV_PREBUILT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/opencv/${_SNOWREVERY_LINUX_ARCH}")
     endif()
     foreach(_OCV_CANDIDATE
         "${_SNOWREVERY_OPENCV_PREBUILT_ROOT}/lib/cmake/opencv4"
@@ -70,6 +81,10 @@ if(ENABLE_SANITY)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
+# DocToText & ONNX Runtime prebuilt binary dependencies
+include(third_party/doctotext/doctotext.cmake)
+include(third_party/onnxruntime/onnxruntime.cmake)
+
 # Configure portable transitive RPATH (using DT_RPATH instead of DT_RUNPATH for transitive dependency lookup)
 if(UNIX AND NOT APPLE)
     add_link_options("-Wl,--disable-new-dtags")
@@ -78,77 +93,12 @@ if(UNIX AND NOT APPLE)
     set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
     set(CMAKE_BUILD_RPATH
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/doctotext/lib"
-        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sysroot/usr/lib/x86_64-linux-gnu"
-        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/onnxruntime/lib"
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sysroot/usr/lib/${_SNOWREVERY_SYSROOT_TRIPLE}"
+        "${ONNXRUNTIME_LIB_DIR}"
         "\$ORIGIN/../lib"
         "\$ORIGIN/lib"
     )
     set(CMAKE_INSTALL_RPATH "\$ORIGIN/../lib;\$ORIGIN/lib")
-endif()
-
-# DocToText prebuilt binary dependency
-include(third_party/doctotext/doctotext.cmake)
-
-# ONNX Runtime Windows dependency setup (local win-env -> win-env release -> NuGet -> GitHub fallback)
-set(_ORT_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/onnxruntime/lib")
-if(WIN32 AND NOT EXISTS "${_ORT_LIB_DIR}/onnxruntime.lib")
-    if(EXISTS "D:/msys64/opt/onnxruntime/lib/onnxruntime.lib")
-        message(STATUS "[ONNXRuntime] Copying prebuilt Windows x64 binaries from D:/msys64/opt/onnxruntime/lib...")
-        file(GLOB _ORT_LOCAL_LIBS
-            "D:/msys64/opt/onnxruntime/lib/*.lib"
-            "D:/msys64/opt/onnxruntime/lib/*.dll"
-        )
-        file(COPY ${_ORT_LOCAL_LIBS} DESTINATION "${_ORT_LIB_DIR}/")
-    else()
-        set(_ORT_MIRRORS
-            "https://github.com/lilucpp/snowrevery/releases/download/win-env-v1/onnxruntime-win-x64-1.20.0.zip"
-            "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.0/microsoft.ml.onnxruntime.1.20.0.nupkg"
-            "https://github.com/microsoft/onnxruntime/releases/download/v1.20.0/onnxruntime-win-x64-1.20.0.zip"
-        )
-        foreach(_ORT_URL ${_ORT_MIRRORS})
-            if(EXISTS "${_ORT_LIB_DIR}/onnxruntime.lib")
-                break()
-            endif()
-            message(STATUS "[ONNXRuntime] Downloading Windows x64 v1.20.0 from: ${_ORT_URL}")
-            set(_ORT_ZIP "${CMAKE_BINARY_DIR}/onnxruntime-win-x64-1.20.0.zip")
-            file(REMOVE "${_ORT_ZIP}")
-            file(DOWNLOAD "${_ORT_URL}" "${_ORT_ZIP}" SHOW_PROGRESS STATUS _ORT_DL_STATUS TIMEOUT 120)
-            list(GET _ORT_DL_STATUS 0 _ORT_DL_RET)
-            if(_ORT_DL_RET EQUAL 0)
-                set(_ORT_UNPACK "${CMAKE_BINARY_DIR}/ort_unpack")
-                file(REMOVE_RECURSE "${_ORT_UNPACK}")
-                file(MAKE_DIRECTORY "${_ORT_UNPACK}")
-                execute_process(
-                    COMMAND ${CMAKE_COMMAND} -E tar xvf "${_ORT_ZIP}"
-                    WORKING_DIRECTORY "${_ORT_UNPACK}"
-                    RESULT_VARIABLE _ORT_TAR_RET
-                )
-                if(_ORT_TAR_RET EQUAL 0)
-                    file(GLOB_RECURSE _ORT_FOUND_LIBS
-                        "${_ORT_UNPACK}/runtimes/win-x64/native/*.lib"
-                        "${_ORT_UNPACK}/runtimes/win-x64/native/*.dll"
-                    )
-                    if(NOT _ORT_FOUND_LIBS)
-                        file(GLOB_RECURSE _ORT_FOUND_LIBS
-                            "${_ORT_UNPACK}/*.lib"
-                            "${_ORT_UNPACK}/*.dll"
-                        )
-                    endif()
-                    foreach(f ${_ORT_FOUND_LIBS})
-                        file(COPY "${f}" DESTINATION "${_ORT_LIB_DIR}/")
-                    endforeach()
-                endif()
-            else()
-                list(GET _ORT_DL_STATUS 1 _ORT_DL_MSG)
-                message(WARNING "[ONNXRuntime] Download failed from ${_ORT_URL}: ${_ORT_DL_MSG}")
-            endif()
-        endforeach()
-    endif()
-
-    if(NOT EXISTS "${_ORT_LIB_DIR}/onnxruntime.lib")
-        message(FATAL_ERROR "[ONNXRuntime] Failed to install Windows x64 ONNX Runtime binaries from all mirrors.")
-    endif()
-    message(STATUS "[ONNXRuntime] Windows x64 binaries installed successfully.")
 endif()
 
 include_directories(
@@ -162,16 +112,16 @@ if(NOT WIN32)
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/sysroot/usr/include
     )
     link_directories(
-        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/sysroot/usr/lib/x86_64-linux-gnu
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/sysroot/usr/lib/${_SNOWREVERY_SYSROOT_TRIPLE}
     )
 endif()
 include_directories(SYSTEM
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/onnxruntime/include
+    ${ONNXRUNTIME_INCLUDE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/doctotext/include
 )
 link_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/doctotext/lib
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/onnxruntime/lib
+    ${ONNXRUNTIME_LIB_DIR}
 )
 
 # -------------------------------------------------------------
@@ -427,7 +377,7 @@ find_library(Z_LIB NAMES z libz.so.1 libz REQUIRED)
 if(WIN32)
     set(_SNOWREVERY_LIBARCHIVE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libarchive/windows-x64")
 else()
-    set(_SNOWREVERY_LIBARCHIVE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libarchive/linux-x86_64")
+    set(_SNOWREVERY_LIBARCHIVE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libarchive/${_SNOWREVERY_LINUX_ARCH}")
 endif()
 
 if(EXISTS "${_SNOWREVERY_LIBARCHIVE_ROOT}/include/archive.h" AND EXISTS "${_SNOWREVERY_LIBARCHIVE_ROOT}/lib/libarchive.a")

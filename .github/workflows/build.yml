@@ -113,9 +113,19 @@ jobs:
 
           ast-grep scan --config sgconfig.yml "${CHANGED_CPP[@]}"
 
-  build-linux-x86_64:
-    name: Linux (x86_64, Ubuntu 20.04 Baseline)
-    runs-on: ubuntu-24.04
+  build-linux:
+    name: Linux (${{ matrix.arch }}, Ubuntu 20.04 Baseline)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: linux-x86_64
+            runner: ubuntu-24.04
+            sysroot_triple: x86_64-linux-gnu
+          - arch: linux-arm64
+            runner: ubuntu-24.04-arm
+            sysroot_triple: aarch64-linux-gnu
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -126,41 +136,71 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           if gh release view third-party-v1 --repo "$GH_REPO" --json assets --jq '.assets[].name' 2>/dev/null \
-              | grep -q '^opencv-.*-minimal-linux-x86_64\.tar\.zst$'; then
-            mkdir -p /tmp/ocv_dl third_party/opencv/linux-x86_64
+              | grep -q "^opencv-.*-minimal-${TARGET_ARCH}\.tar\.zst\$"; then
+            mkdir -p /tmp/ocv_dl "third_party/opencv/${TARGET_ARCH}"
             gh release download third-party-v1 \
               --repo "$GH_REPO" \
-              --pattern "opencv-*-minimal-linux-x86_64.tar.zst" \
+              --pattern "opencv-*-minimal-${TARGET_ARCH}.tar.zst" \
               --dir /tmp/ocv_dl
-            ARCHIVE=$(ls -1v /tmp/ocv_dl/opencv-*-minimal-linux-x86_64.tar.zst | tail -n 1)
-            tar --zstd -xf "$ARCHIVE" -C third_party/opencv/linux-x86_64
+            ARCHIVE=$(ls -1v "/tmp/ocv_dl"/opencv-*-minimal-"${TARGET_ARCH}".tar.zst | tail -n 1)
+            tar --zstd -xf "$ARCHIVE" -C "third_party/opencv/${TARGET_ARCH}"
             rm -rf /tmp/ocv_dl
-            echo "Installed prebuilt minimal static OpenCV for Linux."
+            echo "Installed prebuilt minimal static OpenCV for ${TARGET_ARCH}."
           else
-            echo "::notice::Prebuilt OpenCV archive not yet published in third-party-v1; will fall back to Ubuntu 20.04 libopencv-dev."
+            echo "::error::Missing opencv-*-minimal-${TARGET_ARCH}.tar.zst in third-party-v1. Trigger build-opencv.yml first." >&2
+            exit 1
           fi
 
       - name: Download Prebuilt Minimal Static LibArchive (third-party-v1)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           if gh release view third-party-v1 --repo "$GH_REPO" --json assets --jq '.assets[].name' 2>/dev/null \
-              | grep -q '^libarchive-.*-minimal-linux-x86_64\.tar\.zst$'; then
-            mkdir -p /tmp/la_dl third_party/libarchive/linux-x86_64
+              | grep -q "^libarchive-.*-minimal-${TARGET_ARCH}\.tar\.zst\$"; then
+            mkdir -p /tmp/la_dl "third_party/libarchive/${TARGET_ARCH}"
             gh release download third-party-v1 \
               --repo "$GH_REPO" \
-              --pattern "libarchive-*-minimal-linux-x86_64.tar.zst" \
+              --pattern "libarchive-*-minimal-${TARGET_ARCH}.tar.zst" \
               --dir /tmp/la_dl
-            ARCHIVE=$(ls -1v /tmp/la_dl/libarchive-*-minimal-linux-x86_64.tar.zst | tail -n 1)
-            tar --zstd -xf "$ARCHIVE" -C third_party/libarchive/linux-x86_64
+            ARCHIVE=$(ls -1v "/tmp/la_dl"/libarchive-*-minimal-"${TARGET_ARCH}".tar.zst | tail -n 1)
+            tar --zstd -xf "$ARCHIVE" -C "third_party/libarchive/${TARGET_ARCH}"
             rm -rf /tmp/la_dl
-            echo "Installed prebuilt minimal static LibArchive for Linux."
+            echo "Installed prebuilt minimal static LibArchive for ${TARGET_ARCH}."
           else
-            echo "::notice::Prebuilt LibArchive archive not yet published in third-party-v1; will fall back to Ubuntu 20.04 libarchive-dev."
+            echo "::error::Missing libarchive-*-minimal-${TARGET_ARCH}.tar.zst in third-party-v1. Trigger build-libarchive.yml first." >&2
+            exit 1
           fi
+
+      - name: Download Prebuilt Sysroot for ARM64 (third-party-v1)
+        if: matrix.arch == 'linux-arm64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          SYSROOT_TRIPLE: ${{ matrix.sysroot_triple }}
+        run: |
+          ASSETS="$(gh release view third-party-v1 --repo "$GH_REPO" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+          if ! echo "$ASSETS" | grep -q "^sysroot-.*-${TARGET_ARCH}\.tar\.zst\$"; then
+            echo "::error::Missing sysroot-*-${TARGET_ARCH}.tar.zst in third-party-v1. Trigger build-linux-arm64-deps.yml first." >&2
+            exit 1
+          fi
+
+          mkdir -p /tmp/arm64_deps "third_party/sysroot/usr/lib/${SYSROOT_TRIPLE}"
+          gh release download third-party-v1 \
+            --repo "$GH_REPO" \
+            --pattern "sysroot-*-${TARGET_ARCH}.tar.zst" \
+            --dir /tmp/arm64_deps
+
+          SR_ARCHIVE=$(ls -1v "/tmp/arm64_deps"/sysroot-*-"${TARGET_ARCH}".tar.zst | tail -n 1)
+          tar --zstd -xf "$SR_ARCHIVE" -C "third_party/sysroot/usr/lib/${SYSROOT_TRIPLE}"
+
+          rm -rf /tmp/arm64_deps
+          echo "Installed prebuilt sysroot for ${TARGET_ARCH}."
 
       - name: Build, Test, and Package in Ubuntu 20.04 Container
         run: |
@@ -174,13 +214,14 @@ jobs:
           docker run --rm \
             -e QT_QPA_PLATFORM=offscreen \
             -e VERSION="${VERSION}" \
+            -e TARGET_ARCH="${{ matrix.arch }}" \
             -e HOST_UID="$(id -u)" \
             -e HOST_GID="$(id -g)" \
             -v "$(pwd):/work" \
             -w /work \
             ubuntu:20.04 bash -ec '
               set -euo pipefail
-              trap '\''chown -R "${HOST_UID}:${HOST_GID}" build_test build_package dist third_party/doctotext third_party/cppjieba/dict 2>/dev/null || true'\'' EXIT
+              trap '\''chown -R "${HOST_UID}:${HOST_GID}" build_test build_package dist third_party/doctotext third_party/onnxruntime third_party/cppjieba/dict 2>/dev/null || true'\'' EXIT
               export DEBIAN_FRONTEND=noninteractive
               APT_OPTS=(
                 -o Acquire::Retries=3
@@ -209,14 +250,6 @@ jobs:
                 zlib1g-dev \
                 zstd
 
-              if [ ! -f third_party/opencv/linux-x86_64/lib/cmake/opencv4/OpenCVConfig.cmake ] && \
-                 [ ! -f third_party/opencv/linux-x86_64/OpenCVConfig.cmake ]; then
-                apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends libopencv-dev
-              fi
-              if [ ! -f third_party/libarchive/linux-x86_64/lib/libarchive.a ]; then
-                apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends libarchive-dev
-              fi
-
               git config --global --add safe.directory /work
 
               cmake -B build_test -S . -G "Ninja" \
@@ -234,14 +267,14 @@ jobs:
 
               chmod +x scripts/package.sh scripts/package_deb.sh
               ./scripts/package.sh "${VERSION}"
-              ./scripts/package_deb.sh "${VERSION}" --stage-dir "dist/snowrevery-v${VERSION}-linux-x86_64"
+              ./scripts/package_deb.sh "${VERSION}" --stage-dir "dist/snowrevery-v${VERSION}-${TARGET_ARCH}"
             '
 
       - name: Upload Linux CTest Logs on Failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: linux-ctest-logs
+          name: linux-ctest-logs-${{ matrix.arch }}
           path: build_test/Testing/Temporary/
 
       - name: Smoke Test Linux .deb in Ubuntu 20.04 & 24.04 Containers
@@ -304,7 +337,7 @@ jobs:
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: snowrevery-linux-x86_64
+          name: snowrevery-${{ matrix.arch }}
           path: |
             dist/snowrevery-*.zip
             dist/snowrevery_*.deb
@@ -413,7 +446,7 @@ jobs:
           QT_UNIX_DIR=$(cygpath -u "${QT_ROOT_DIR}")
           # Copy third-party runtime DLLs to build directory (same directory as test executables)
           cp -p third_party/doctotext/lib/*.dll build/ 2>/dev/null || true
-          cp -p third_party/onnxruntime/lib/*.dll build/ 2>/dev/null || true
+          cp -p third_party/onnxruntime/lib/windows-x64/*.dll build/ 2>/dev/null || true
 
           # Deploy Official Qt dependencies and plugins into build directory
           "${QT_UNIX_DIR}/bin/windeployqt.exe" --release --no-translations --no-opengl-sw build/snowrevery-gui.exe || true
@@ -435,7 +468,7 @@ jobs:
               "${MINGW_PREFIX}/bin" \
               "${QT_UNIX_DIR}/bin" \
               third_party/doctotext/lib \
-              third_party/onnxruntime/lib
+              third_party/onnxruntime/lib/windows-x64
 
       - name: Build DAT Dictionary
         run: |
@@ -611,7 +644,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [build-linux-x86_64, build-windows-x64]
+    needs: [build-linux, build-windows-x64]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:

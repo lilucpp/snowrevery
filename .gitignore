@@ -38,9 +38,11 @@ qrc_*.cpp
 
 # Preserve vendored sysroot dependencies, onnxruntime, and OCR models
 !third_party/sysroot/**
+third_party/sysroot/usr/lib/aarch64-linux-gnu/
 !third_party/onnxruntime/**
-third_party/onnxruntime/lib/*.dll
-third_party/onnxruntime/lib/*.lib
+third_party/onnxruntime/lib/
+third_party/onnxruntime/.installed_*
+!third_party/onnxruntime/onnxruntime.cmake
 !models/**
 !third_party/doctotext/doctotext.cmake
 third_party/doctotext/include/
