@@ -1164,7 +1164,14 @@ int main(int argc, char *argv[]) {
           "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" "
           "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><w:body>"
           "<w:p><w:r><w:t>BudgetNativeAnchor2026</w:t></w:r></w:p>";
-      for (int idx = 1; idx <= 40; ++idx) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+      constexpr int kDenseImages = 80;
+      constexpr uint32_t kBudgetTimeoutMs = 3200;
+#else
+      constexpr int kDenseImages = 40;
+      constexpr uint32_t kBudgetTimeoutMs = 1600;
+#endif
+      for (int idx = 1; idx <= kDenseImages; ++idx) {
         const std::string rid = "rImg" + std::to_string(idx);
         const std::string target = "media/image" + std::to_string(idx) + ".png";
         rels += "<Relationship Id=\"" + rid +
@@ -1191,10 +1198,15 @@ int main(int argc, char *argv[]) {
       CHECK(ocr_guard->ExecuteTask(warm_task, &warm_res));
       CHECK(warm_res.status == snowrevery::service::TaskStatus::kSuccess);
 
-      // 1600 ms total timeout -> 1200 ms OCR budget (400 ms slack); 40 dense images exceed 1200 ms yet finish well under 1600 ms
-      snowrevery::service::ParseTask budget_task{9011, ipc_many_docx, "docx", 1, 1600};
+      // 3/4 OCR budget with 1/4 slack (doubled on ARM64 runners for slower Debug/VM OCR per-image latency)
+      const snowrevery::service::ParseTask budget_task{9011, ipc_many_docx, "docx", 1, kBudgetTimeoutMs};
       snowrevery::service::ParseTaskResult budget_rpc_res;
       CHECK(ocr_guard->ExecuteTask(budget_task, &budget_rpc_res));
+      if (budget_rpc_res.status != snowrevery::service::TaskStatus::kPartialOcr) {
+        std::cerr << "  [diag] timeout_ms=" << kBudgetTimeoutMs
+                  << ", status=" << static_cast<int>(budget_rpc_res.status)
+                  << ", elapsed_ms=" << budget_rpc_res.elapsed_ms << ", err=" << budget_rpc_res.error_message << "\n";
+      }
       CHECK(budget_rpc_res.status == snowrevery::service::TaskStatus::kPartialOcr);
       CHECK(budget_rpc_res.extracted_text.find("BudgetNativeAnchor2026") != std::string::npos);
       CHECK(!budget_rpc_res.error_message.empty());
