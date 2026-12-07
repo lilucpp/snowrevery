@@ -121,10 +121,8 @@ jobs:
         include:
           - arch: linux-x86_64
             runner: ubuntu-24.04
-            sysroot_triple: x86_64-linux-gnu
           - arch: linux-arm64
             runner: ubuntu-24.04-arm
-            sysroot_triple: aarch64-linux-gnu
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
@@ -176,31 +174,49 @@ jobs:
             exit 1
           fi
 
-      - name: Download Prebuilt Sysroot for ARM64 (third-party-v1)
-        if: matrix.arch == 'linux-arm64'
+      - name: Download Prebuilt CapnProto (third-party-v1)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TARGET_ARCH: ${{ matrix.arch }}
-          SYSROOT_TRIPLE: ${{ matrix.sysroot_triple }}
         run: |
-          ASSETS="$(gh release view third-party-v1 --repo "$GH_REPO" --json assets --jq '.assets[].name' 2>/dev/null || true)"
-          if ! echo "$ASSETS" | grep -q "^sysroot-.*-${TARGET_ARCH}\.tar\.zst\$"; then
-            echo "::error::Missing sysroot-*-${TARGET_ARCH}.tar.zst in third-party-v1. Trigger build-linux-arm64-deps.yml first." >&2
+          if gh release view third-party-v1 --repo "$GH_REPO" --json assets --jq '.assets[].name' 2>/dev/null \
+              | grep -q "^capnproto-.*-${TARGET_ARCH}\.tar\.zst\$"; then
+            mkdir -p /tmp/cp_dl "third_party/capnproto/${TARGET_ARCH}"
+            gh release download third-party-v1 \
+              --repo "$GH_REPO" \
+              --pattern "capnproto-*-${TARGET_ARCH}.tar.zst" \
+              --dir /tmp/cp_dl
+            ARCHIVE=$(ls -1v "/tmp/cp_dl"/capnproto-*-"${TARGET_ARCH}".tar.zst | tail -n 1)
+            tar --zstd -xf "$ARCHIVE" -C "third_party/capnproto/${TARGET_ARCH}"
+            rm -rf /tmp/cp_dl
+            echo "Installed prebuilt CapnProto for ${TARGET_ARCH}."
+          else
+            echo "::error::Missing capnproto-*-${TARGET_ARCH}.tar.zst in third-party-v1. Trigger build-capnproto.yml first." >&2
             exit 1
           fi
 
-          mkdir -p /tmp/arm64_deps "third_party/sysroot/usr/lib/${SYSROOT_TRIPLE}"
-          gh release download third-party-v1 \
-            --repo "$GH_REPO" \
-            --pattern "sysroot-*-${TARGET_ARCH}.tar.zst" \
-            --dir /tmp/arm64_deps
-
-          SR_ARCHIVE=$(ls -1v "/tmp/arm64_deps"/sysroot-*-"${TARGET_ARCH}".tar.zst | tail -n 1)
-          tar --zstd -xf "$SR_ARCHIVE" -C "third_party/sysroot/usr/lib/${SYSROOT_TRIPLE}"
-
-          rm -rf /tmp/arm64_deps
-          echo "Installed prebuilt sysroot for ${TARGET_ARCH}."
+      - name: Download Prebuilt uchardet (third-party-v1)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          if gh release view third-party-v1 --repo "$GH_REPO" --json assets --jq '.assets[].name' 2>/dev/null \
+              | grep -q "^uchardet-.*-${TARGET_ARCH}\.tar\.zst\$"; then
+            mkdir -p /tmp/ud_dl "third_party/uchardet/${TARGET_ARCH}"
+            gh release download third-party-v1 \
+              --repo "$GH_REPO" \
+              --pattern "uchardet-*-${TARGET_ARCH}.tar.zst" \
+              --dir /tmp/ud_dl
+            ARCHIVE=$(ls -1v "/tmp/ud_dl"/uchardet-*-"${TARGET_ARCH}".tar.zst | tail -n 1)
+            tar --zstd -xf "$ARCHIVE" -C "third_party/uchardet/${TARGET_ARCH}"
+            rm -rf /tmp/ud_dl
+            echo "Installed prebuilt uchardet for ${TARGET_ARCH}."
+          else
+            echo "::error::Missing uchardet-*-${TARGET_ARCH}.tar.zst in third-party-v1. Trigger build-uchardet.yml first." >&2
+            exit 1
+          fi
 
       - name: Build, Test, and Package in Ubuntu 20.04 Container
         run: |
@@ -221,7 +237,7 @@ jobs:
             -w /work \
             ubuntu:20.04 bash -ec '
               set -euo pipefail
-              trap '\''chown -R "${HOST_UID}:${HOST_GID}" build_test build_package dist third_party/doctotext third_party/onnxruntime third_party/cppjieba/dict 2>/dev/null || true'\'' EXIT
+              trap '\''chown -R "${HOST_UID}:${HOST_GID}" build_test build_package dist third_party/capnproto third_party/uchardet third_party/doctotext third_party/onnxruntime third_party/cppjieba/dict 2>/dev/null || true'\'' EXIT
               export DEBIAN_FRONTEND=noninteractive
               APT_OPTS=(
                 -o Acquire::Retries=3
@@ -240,7 +256,6 @@ jobs:
                 dpkg-dev \
                 git \
                 liblzma-dev \
-                libuchardet-dev \
                 libxml2-dev \
                 ninja-build \
                 p7zip-full \

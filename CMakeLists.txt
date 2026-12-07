@@ -28,10 +28,8 @@ endif()
 if(UNIX AND NOT APPLE)
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
         set(_SNOWREVERY_LINUX_ARCH "linux-arm64")
-        set(_SNOWREVERY_SYSROOT_TRIPLE "aarch64-linux-gnu")
     elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
         set(_SNOWREVERY_LINUX_ARCH "linux-x86_64")
-        set(_SNOWREVERY_SYSROOT_TRIPLE "x86_64-linux-gnu")
     else()
         message(FATAL_ERROR "Unsupported Linux architecture: ${CMAKE_SYSTEM_PROCESSOR}")
     endif()
@@ -81,9 +79,11 @@ if(ENABLE_SANITY)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
-# DocToText & ONNX Runtime prebuilt binary dependencies
+# Prebuilt binary dependencies
 include(third_party/doctotext/doctotext.cmake)
 include(third_party/onnxruntime/onnxruntime.cmake)
+include(third_party/capnproto/capnproto.cmake)
+include(third_party/uchardet/uchardet.cmake)
 
 # Configure portable transitive RPATH (using DT_RPATH instead of DT_RUNPATH for transitive dependency lookup)
 if(UNIX AND NOT APPLE)
@@ -93,7 +93,8 @@ if(UNIX AND NOT APPLE)
     set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
     set(CMAKE_BUILD_RPATH
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/doctotext/lib"
-        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sysroot/usr/lib/${_SNOWREVERY_SYSROOT_TRIPLE}"
+        "${CAPNPROTO_LIB_DIR}"
+        "${UCHARDET_LIB_DIR}"
         "${ONNXRUNTIME_LIB_DIR}"
         "\$ORIGIN/../lib"
         "\$ORIGIN/lib"
@@ -106,13 +107,15 @@ include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-# Sysroot include and link paths
-if(NOT WIN32)
+# Prebuilt CapnProto & uchardet include and link paths on Linux
+if(UNIX AND NOT APPLE)
     include_directories(SYSTEM
-        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/sysroot/usr/include
+        ${CAPNPROTO_INCLUDE_DIR}
+        ${UCHARDET_INCLUDE_DIR}
     )
     link_directories(
-        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/sysroot/usr/lib/${_SNOWREVERY_SYSROOT_TRIPLE}
+        ${CAPNPROTO_LIB_DIR}
+        ${UCHARDET_LIB_DIR}
     )
 endif()
 include_directories(SYSTEM
@@ -294,9 +297,9 @@ add_library(snowrevery_schema STATIC
 target_include_directories(snowrevery_schema PUBLIC
     schema
 )
-if(NOT WIN32)
+if(UNIX AND NOT APPLE)
     target_include_directories(snowrevery_schema PUBLIC
-        third_party/sysroot/usr/include
+        ${CAPNPROTO_INCLUDE_DIR}
     )
 endif()
 target_link_libraries(snowrevery_schema PUBLIC
@@ -365,9 +368,10 @@ target_include_directories(snowrevery_worker_lib PUBLIC
     third_party/onnxruntime/include
     ${OpenCV_INCLUDE_DIRS}
 )
-if(NOT WIN32)
+if(UNIX AND NOT APPLE)
     target_include_directories(snowrevery_worker_lib PUBLIC
-        third_party/sysroot/usr/include
+        ${CAPNPROTO_INCLUDE_DIR}
+        ${UCHARDET_INCLUDE_DIR}
     )
 endif()
 find_package(Iconv REQUIRED)
@@ -449,9 +453,9 @@ target_include_directories(snowrevery_service PUBLIC
     third_party
     third_party/efsw/include
 )
-if(NOT WIN32)
+if(UNIX AND NOT APPLE)
     target_include_directories(snowrevery_service PUBLIC
-        third_party/sysroot/usr/include
+        ${CAPNPROTO_INCLUDE_DIR}
     )
 endif()
 if(WIN32)

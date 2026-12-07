@@ -1,0 +1,130 @@
+name: Build CapnProto (third-party-v1)
+
+on:
+  workflow_dispatch:
+    inputs:
+      capnp_version:
+        description: 'CapnProto version to build'
+        required: true
+        default: '1.0.1'
+        type: string
+      release_tag:
+        description: 'Target GitHub Release tag for prebuilt third-party archives'
+        required: true
+        default: 'third-party-v1'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-capnproto-linux:
+    name: Build CapnProto (${{ matrix.label }}, Ubuntu 20.04)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: linux-x86_64
+            label: Linux x86_64
+            runner: ubuntu-24.04
+          - arch: linux-arm64
+            label: Linux arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Compile CapnProto ${{ inputs.capnp_version }} in Ubuntu 20.04 Container (${{ matrix.arch }})
+        run: |
+          docker run --rm \
+            -e CAPNP_VER="${{ inputs.capnp_version }}" \
+            -e ARCH="${{ matrix.arch }}" \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -v "${{ github.workspace }}:/work" \
+            -w /work \
+            ubuntu:20.04 bash -ec '
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+              APT_OPTS=(
+                -o Acquire::Retries=3
+                -o Acquire::http::Timeout=30
+                -o Acquire::https::Timeout=30
+                -o Acquire::ForceIPv4=true
+              )
+              apt-get "${APT_OPTS[@]}" update -qq
+              apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends \
+                build-essential binutils ca-certificates curl zlib1g-dev zstd
+
+              mkdir -p /tmp/cp_src /tmp/cp_stage
+              cd /tmp/cp_src
+
+              curl -fsSL --retry 3 -o "capnproto-c++-${CAPNP_VER}.tar.gz" \
+                "https://capnproto.org/capnproto-c++-${CAPNP_VER}.tar.gz"
+              tar -xzf "capnproto-c++-${CAPNP_VER}.tar.gz"
+              cd "/tmp/cp_src/capnproto-c++-${CAPNP_VER}"
+              ./configure \
+                --prefix=/usr \
+                --libdir=/usr/lib \
+                --with-zlib \
+                --without-openssl
+              make -j$(nproc)
+              make install DESTDIR=/tmp/cp_stage
+
+              LIBDIR="/tmp/cp_stage/usr/lib"
+              rm -f "${LIBDIR}"/libkj-tls* "${LIBDIR}"/pkgconfig/kj-tls.pc "${LIBDIR}"/*.la
+              if [ -f "${LIBDIR}/cmake/CapnProto/CapnProtoConfig.cmake" ]; then
+                sed -i "s#pkgconfig/kj-tls\.pc##g" "${LIBDIR}/cmake/CapnProto/CapnProtoConfig.cmake"
+              fi
+              strip --strip-unneeded "${LIBDIR}"/*.so* 2>/dev/null || true
+              strip --strip-debug "${LIBDIR}"/*.a 2>/dev/null || true
+
+              echo "=== ABI Check (CapnProto ${ARCH} <= GLIBC_2.31 / GLIBCXX_3.4.28) ==="
+              for f in "${LIBDIR}"/*.so*; do
+                [ -f "$f" ] && [ ! -L "$f" ] || continue
+                objdump -T "$f" | grep -qE "GLIBC_2\.(3[2-9]|[4-9][0-9])|GLIBCXX_3\.4\.(29|[3-9][0-9])" && {
+                  echo "Error: $f exceeds Ubuntu 20.04 ABI ceiling!" >&2
+                  objdump -T "$f" | grep -oE "GLIBC_[0-9.]+|GLIBCXX_[0-9.]+" | sort -Vu
+                  exit 1
+                } || true
+              done
+
+              ARCHIVE="/work/capnproto-${CAPNP_VER}-${ARCH}.tar.zst"
+              tar --zstd -C /tmp/cp_stage/usr -cf "${ARCHIVE}" include lib
+              chown "${HOST_UID}:${HOST_GID}" "${ARCHIVE}"
+              ls -lh "${ARCHIVE}"
+            '
+
+      - name: Upload CapnProto Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: capnproto-${{ matrix.arch }}
+          path: capnproto-*-${{ matrix.arch }}.tar.zst
+
+  publish-third-party:
+    name: Publish to Release (${{ inputs.release_tag }})
+    needs: [build-capnproto-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download built CapnProto archives
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Upload to Third-Party Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          ls -lh artifacts/
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" artifacts/*.tar.zst --repo "$GH_REPO" --clobber
+          else
+            gh release create "$RELEASE_TAG" artifacts/*.tar.zst \
+              --repo "$GH_REPO" \
+              --target "$TARGET_SHA" \
+              --title "Prebuilt Third-Party Libraries ($RELEASE_TAG)" \
+              --notes "Prebuilt third-party libraries for Snowrevery CI." \
+              --prerelease
+          fi

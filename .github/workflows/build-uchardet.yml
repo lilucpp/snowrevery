@@ -1,0 +1,127 @@
+name: Build uchardet (third-party-v1)
+
+on:
+  workflow_dispatch:
+    inputs:
+      uchardet_version:
+        description: 'uchardet version to build'
+        required: true
+        default: '0.0.8'
+        type: string
+      release_tag:
+        description: 'Target GitHub Release tag for prebuilt third-party archives'
+        required: true
+        default: 'third-party-v1'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-uchardet-linux:
+    name: Build uchardet (${{ matrix.label }}, Ubuntu 20.04)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: linux-x86_64
+            label: Linux x86_64
+            runner: ubuntu-24.04
+          - arch: linux-arm64
+            label: Linux arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Compile uchardet ${{ inputs.uchardet_version }} in Ubuntu 20.04 Container (${{ matrix.arch }})
+        run: |
+          docker run --rm \
+            -e UCHARDET_VER="${{ inputs.uchardet_version }}" \
+            -e ARCH="${{ matrix.arch }}" \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -v "${{ github.workspace }}:/work" \
+            -w /work \
+            ubuntu:20.04 bash -ec '
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+              APT_OPTS=(
+                -o Acquire::Retries=3
+                -o Acquire::http::Timeout=30
+                -o Acquire::https::Timeout=30
+                -o Acquire::ForceIPv4=true
+              )
+              apt-get "${APT_OPTS[@]}" update -qq
+              apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends \
+                build-essential binutils ca-certificates cmake curl ninja-build xz-utils zstd
+
+              mkdir -p /tmp/ud_src /tmp/ud_stage
+              cd /tmp/ud_src
+
+              curl -fsSL --retry 3 -o "uchardet-${UCHARDET_VER}.tar.xz" \
+                "https://www.freedesktop.org/software/uchardet/releases/uchardet-${UCHARDET_VER}.tar.xz"
+              tar -xf "uchardet-${UCHARDET_VER}.tar.xz"
+              cmake -B /tmp/ud_src/uchardet_build -S "/tmp/ud_src/uchardet-${UCHARDET_VER}" -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX=/usr \
+                -DCMAKE_INSTALL_LIBDIR=lib \
+                -DBUILD_STATIC=ON \
+                -DBUILD_SHARED_LIBS=ON \
+                -DBUILD_BINARY=OFF
+              cmake --build /tmp/ud_src/uchardet_build -j$(nproc)
+              DESTDIR=/tmp/ud_stage cmake --install /tmp/ud_src/uchardet_build
+
+              LIBDIR="/tmp/ud_stage/usr/lib"
+              strip --strip-unneeded "${LIBDIR}"/*.so* 2>/dev/null || true
+              strip --strip-debug "${LIBDIR}"/*.a 2>/dev/null || true
+
+              echo "=== ABI Check (uchardet ${ARCH} <= GLIBC_2.31 / GLIBCXX_3.4.28) ==="
+              for f in "${LIBDIR}"/*.so*; do
+                [ -f "$f" ] && [ ! -L "$f" ] || continue
+                objdump -T "$f" | grep -qE "GLIBC_2\.(3[2-9]|[4-9][0-9])|GLIBCXX_3\.4\.(29|[3-9][0-9])" && {
+                  echo "Error: $f exceeds Ubuntu 20.04 ABI ceiling!" >&2
+                  objdump -T "$f" | grep -oE "GLIBC_[0-9.]+|GLIBCXX_[0-9.]+" | sort -Vu
+                  exit 1
+                } || true
+              done
+
+              ARCHIVE="/work/uchardet-${UCHARDET_VER}-${ARCH}.tar.zst"
+              tar --zstd -C /tmp/ud_stage/usr -cf "${ARCHIVE}" include lib
+              chown "${HOST_UID}:${HOST_GID}" "${ARCHIVE}"
+              ls -lh "${ARCHIVE}"
+            '
+
+      - name: Upload uchardet Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: uchardet-${{ matrix.arch }}
+          path: uchardet-*-${{ matrix.arch }}.tar.zst
+
+  publish-third-party:
+    name: Publish to Release (${{ inputs.release_tag }})
+    needs: [build-uchardet-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download built uchardet archives
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Upload to Third-Party Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          ls -lh artifacts/
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" artifacts/*.tar.zst --repo "$GH_REPO" --clobber
+          else
+            gh release create "$RELEASE_TAG" artifacts/*.tar.zst \
+              --repo "$GH_REPO" \
+              --target "$TARGET_SHA" \
+              --title "Prebuilt Third-Party Libraries ($RELEASE_TAG)" \
+              --notes "Prebuilt third-party libraries for Snowrevery CI." \
+              --prerelease
+          fi

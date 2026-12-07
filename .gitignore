@@ -36,9 +36,14 @@ qrc_*.cpp
 *.exe
 *.bin
 
-# Preserve vendored sysroot dependencies, onnxruntime, and OCR models
-!third_party/sysroot/**
-third_party/sysroot/usr/lib/aarch64-linux-gnu/
+# Preserve prebuilt dependency scripts, onnxruntime headers, and OCR models
+!third_party/prebuilt_release.cmake
+!third_party/capnproto/capnproto.cmake
+third_party/capnproto/linux-*/
+third_party/capnproto/.installed_*
+!third_party/uchardet/uchardet.cmake
+third_party/uchardet/linux-*/
+third_party/uchardet/.installed_*
 !third_party/onnxruntime/**
 third_party/onnxruntime/lib/
 third_party/onnxruntime/.installed_*

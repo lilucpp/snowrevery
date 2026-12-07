@@ -27,10 +27,10 @@ VERSION="${VERSION:-0.5.0}"
 PLATFORM="${TARGET_PLATFORM:-${TARGET_ARCH:-${DEFAULT_PLATFORM}}}"
 case "${PLATFORM}" in
     linux-arm64)
-        SYSROOT_TRIPLE="aarch64-linux-gnu"
+        QT_MULTIARCH_TRIPLE="aarch64-linux-gnu"
         ;;
     linux-x86_64)
-        SYSROOT_TRIPLE="x86_64-linux-gnu"
+        QT_MULTIARCH_TRIPLE="x86_64-linux-gnu"
         ;;
     *)
         echo "Unsupported target platform: ${PLATFORM}" >&2
@@ -93,15 +93,19 @@ chmod +x "${STAGE_DIR}/bin/"*
 
 # 4. 收集核心运行时依赖库 (仅收集 .so 动态库与符号链接，剔除 .a 静态库)
 echo "[4/6] 收集动态链接库与 Qt 平台插件..."
-SYSROOT_LIB="${PROJECT_ROOT}/third_party/sysroot/usr/lib/${SYSROOT_TRIPLE}"
-if ! ls "${SYSROOT_LIB}"/libcapnp*.so* >/dev/null 2>&1 || ! ls "${SYSROOT_LIB}"/libuchardet*.so* >/dev/null 2>&1; then
-  echo "Error: Missing required CapnProto/uchardet runtime libraries in ${SYSROOT_LIB}" >&2
+CAPNP_LIB="${PROJECT_ROOT}/third_party/capnproto/${PLATFORM}/lib"
+UCHARDET_LIB="${PROJECT_ROOT}/third_party/uchardet/${PLATFORM}/lib"
+if ! ls "${CAPNP_LIB}"/libcapnp*.so* >/dev/null 2>&1 || ! ls "${CAPNP_LIB}"/libkj*.so* >/dev/null 2>&1; then
+  echo "Error: Missing required CapnProto/KJ runtime libraries for ${PLATFORM} in ${CAPNP_LIB}" >&2
   exit 1
 fi
-cp -d "${SYSROOT_LIB}"/libcapnp*.so* "${STAGE_DIR}/lib/"
-cp -d "${SYSROOT_LIB}"/libkj*.so* "${STAGE_DIR}/lib/"
-cp -d "${SYSROOT_LIB}"/libuchardet*.so* "${STAGE_DIR}/lib/"
-cp -d "${SYSROOT_LIB}"/libminizip*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
+if ! ls "${UCHARDET_LIB}"/libuchardet*.so* >/dev/null 2>&1; then
+  echo "Error: Missing required uchardet runtime libraries for ${PLATFORM} in ${UCHARDET_LIB}" >&2
+  exit 1
+fi
+cp -d "${CAPNP_LIB}"/libcapnp*.so* "${STAGE_DIR}/lib/"
+cp -d "${CAPNP_LIB}"/libkj*.so* "${STAGE_DIR}/lib/"
+cp -d "${UCHARDET_LIB}"/libuchardet*.so* "${STAGE_DIR}/lib/"
 
 # 收集 DocToText 及其依赖运行库
 DT_LIB="${PROJECT_ROOT}/third_party/doctotext/lib"
@@ -126,7 +130,7 @@ cp -d "${ORT_LIB}"/libonnxruntime*.so* "${STAGE_DIR}/lib/"
 # 收集 Qt5 xcb 平台插件与 imageformats 图标解析插件
 mkdir -p "${STAGE_DIR}/plugins/imageformats"
 QT_PLUGIN_ROOT=""
-for _qt_cand in "/usr/lib/${SYSROOT_TRIPLE}/qt5/plugins" "/usr/lib64/qt5/plugins"; do
+for _qt_cand in "/usr/lib/${QT_MULTIARCH_TRIPLE}/qt5/plugins" "/usr/lib64/qt5/plugins"; do
   if [ -f "${_qt_cand}/platforms/libqxcb.so" ]; then
     QT_PLUGIN_ROOT="${_qt_cand}"
     break
