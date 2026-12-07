@@ -245,7 +245,7 @@ void CreateSamplePdf(const std::string &path) {
 
   auto format_xref_entry = [](size_t offset, bool in_use) {
     char buf[32];
-    std::snprintf(buf, sizeof(buf), "%010lu %05u %c \n", static_cast<unsigned long>(offset), in_use ? 0 : 65535,
+    std::snprintf(buf, sizeof(buf), "%010lu %05u %c \n", static_cast<unsigned long>(offset), in_use ? 0U : 65535U,
                   in_use ? 'n' : 'f');
     return std::string(buf);
   };
@@ -281,7 +281,7 @@ void CreateScannedSamplePdf(const std::string &path) {
 
   auto format_xref_entry = [](size_t offset, bool in_use) {
     char buf[32];
-    std::snprintf(buf, sizeof(buf), "%010lu %05u %c \n", static_cast<unsigned long>(offset), in_use ? 0 : 65535,
+    std::snprintf(buf, sizeof(buf), "%010lu %05u %c \n", static_cast<unsigned long>(offset), in_use ? 0U : 65535U,
                   in_use ? 'n' : 'f');
     return std::string(buf);
   };
@@ -850,7 +850,7 @@ int main(int argc, char *argv[]) {
       size_t xref_off = pdf_data.size();
       auto fmt = [](size_t off, bool used) {
         char buf[32];
-        std::snprintf(buf, sizeof(buf), "%010lu %05u %c \n", static_cast<unsigned long>(off), used ? 0 : 65535,
+        std::snprintf(buf, sizeof(buf), "%010lu %05u %c \n", static_cast<unsigned long>(off), used ? 0U : 65535U,
                       used ? 'n' : 'f');
         return std::string(buf);
       };
