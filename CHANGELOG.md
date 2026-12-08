@@ -2,6 +2,16 @@
 
 All notable changes to Snowrevery (formerly SoEasy) are documented in this file.
 
+## [v0.5.1] - 2026-12-08
+
+### Cross-Platform & Packaging
+- **Linux `arm64` & Ubuntu 20.04 Compatibility**: Added `linux-arm64` cross-platform build/packaging support, Ubuntu 20.04 container release builds, split `capnproto` and `uchardet` prebuilt sysroot packages, and CMake ONNX Runtime fetcher.
+- **Windows App-Local VC++ Runtime Bundling**: Added `.github/workflows/build-vc-redist.yml` to verify and publish official Microsoft x64 CRT DLLs (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`, `msvcp140_1.dll`) to `third-party-v1`, wired them into Windows CI/packaging (`scripts/package_win64_stage.sh`, `scripts/collect_win64_deps.py`) and NSIS smoke tests so ONNX Runtime runs cleanly on fresh Windows 10/11 installations.
+
+### Desktop & Config Improvements
+- **Runtime User Home Directory Resolution**: Resolved default Desktop/Documents/Downloads watch paths dynamically per user runtime environment instead of baking build-host paths, and refactored GUI startup.
+- **Default Indexing & Documentation**: Disabled default indexing for raw image/CSS/XML formats cleanly, and updated README FAQ to document syntax highlighting support in code/config/Markdown preview.
+
 ## [v0.5.0] - 2026-11-30 (Codename: "Wonderland")
 
 ### Rebranding & Release Naming

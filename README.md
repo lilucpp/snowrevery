@@ -184,8 +184,8 @@ ctest --test-dir build --output-on-failure
   Check that image formats and embedded-image OCR are enabled in Settings. Icons smaller than 120px, extreme aspect-ratio strips, blank/solid images, and oversized images are automatically filtered out.
 - **Why does copying the database file to another computer fail to open?**
   Index encryption keys are bound to the host machine identifier. Rebuild the index on the target machine or supply the original key explicitly via the CLI --key option.
-- **Why do code and config files render in plain monospace instead of Knuth-Plass typesetting?**
-  Prose line-breaking is disabled automatically for code and structured config extensions so indentation and line breaks remain intact (basic syntax highlighting is planned for this view).
+- **Why do code, config, and Markdown files render in monospace with syntax highlighting instead of Knuth-Plass typesetting?**
+  Prose line-breaking is disabled automatically for code, structured config, and Markdown files so indentation and line breaks remain intact, while rendering them in monospace view with built-in syntax highlighting (oversized files or ultra-long single lines automatically fall back to plain text to keep scrolling responsive).
 
 ---
 

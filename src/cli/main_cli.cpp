@@ -29,7 +29,7 @@
 #include "storage/storage_engine.h"
 
 #ifndef SNOWREVERY_VERSION
-#define SNOWREVERY_VERSION "0.5.0"
+#define SNOWREVERY_VERSION "0.5.1"
 #endif
 
 namespace fs = std::filesystem;

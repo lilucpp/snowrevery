@@ -55,6 +55,7 @@ third_party/doctotext/lib/
 third_party/doctotext/.installed_*
 third_party/opencv/
 third_party/libarchive/
+third_party/vc_redist/
 
 # Database and test artifacts
 *.db

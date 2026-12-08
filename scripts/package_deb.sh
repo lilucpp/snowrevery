@@ -38,11 +38,11 @@ done
 
 RAW_TAG="$(git -C "${PROJECT_ROOT}" describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
 VERSION="${VERSION:-${RAW_TAG#v}}"
-VERSION="${VERSION:-0.5.0}"
+VERSION="${VERSION:-0.5.1}"
 # Debian package versions must start with a digit and should not contain spaces
 DEB_VERSION="$(echo "${VERSION}" | sed 's/^[^0-9]*//; s/-/~/g')"
 if [[ -z "${DEB_VERSION}" ]]; then
-    DEB_VERSION="0.5.0"
+    DEB_VERSION="0.5.1"
 fi
 
 case "$(uname -m)" in

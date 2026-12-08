@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 if(POLICY CMP0167)
     cmake_policy(SET CMP0167 OLD)
 endif()
-project(snowrevery VERSION 0.5.0 LANGUAGES C CXX)
+project(snowrevery VERSION 0.5.1 LANGUAGES C CXX)
 
 add_compile_definitions(
     SNOWREVERY_PROJECT_ROOT_DIR="${CMAKE_CURRENT_SOURCE_DIR}"

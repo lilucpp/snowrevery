@@ -225,7 +225,7 @@ jobs:
           else
             TAG="$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
             VERSION="${TAG#v}"
-            VERSION="${VERSION:-0.5.0}"
+            VERSION="${VERSION:-0.5.1}"
           fi
           docker run --rm \
             -e QT_QPA_PLATFORM=offscreen \
@@ -448,6 +448,24 @@ jobs:
             echo "::notice::Prebuilt LibArchive archive not yet published in third-party-v1; checking MSYS2 LibArchive."
           fi
 
+      - name: Download Prebuilt VC++ Runtime DLLs (third-party-v1)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p /d/vc_dl third_party/vc_redist/windows-x64
+          if ! gh release download third-party-v1 \
+              --repo "$GH_REPO" \
+              --pattern "vc-redist-windows-x64.zip" \
+              --dir "D:/vc_dl"; then
+            echo "::error::Failed to download vc-redist-windows-x64.zip from third-party-v1. If missing, trigger build-vc-redist.yml first." >&2
+            rm -rf /d/vc_dl
+            exit 1
+          fi
+          python3 -m zipfile -e "/d/vc_dl/vc-redist-windows-x64.zip" "third_party/vc_redist/windows-x64"
+          rm -rf /d/vc_dl
+          echo "Installed prebuilt Microsoft VC++ runtime DLLs for Windows."
+
       - name: Build Snowrevery and Test Suite (Windows x64)
         run: |
           cmake -B build -S . -G "Ninja" \
@@ -462,6 +480,7 @@ jobs:
           # Copy third-party runtime DLLs to build directory (same directory as test executables)
           cp -p third_party/doctotext/lib/*.dll build/ 2>/dev/null || true
           cp -p third_party/onnxruntime/lib/windows-x64/*.dll build/ 2>/dev/null || true
+          cp -p third_party/vc_redist/windows-x64/*.dll build/
 
           # Deploy Official Qt dependencies and plugins into build directory
           "${QT_UNIX_DIR}/bin/windeployqt.exe" --release --no-translations --no-opengl-sw build/snowrevery-gui.exe || true
@@ -483,7 +502,8 @@ jobs:
               "${MINGW_PREFIX}/bin" \
               "${QT_UNIX_DIR}/bin" \
               third_party/doctotext/lib \
-              third_party/onnxruntime/lib/windows-x64
+              third_party/onnxruntime/lib/windows-x64 \
+              third_party/vc_redist/windows-x64
 
       - name: Build DAT Dictionary
         run: |
@@ -541,10 +561,10 @@ jobs:
           else
             TAG="$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
             VERSION="${TAG#v}"
-            VERSION="${VERSION:-0.5.0}"
+            VERSION="${VERSION:-0.5.1}"
           fi
           # Extract numeric X.Y.Z for NSIS VIProductVersion (X.Y.Z.0)
-          NUMERIC_VER="$(echo "${VERSION}" | grep -oE '^[0-9]+(\.[0-9]+){0,2}' || echo "0.5.0")"
+          NUMERIC_VER="$(echo "${VERSION}" | grep -oE '^[0-9]+(\.[0-9]+){0,2}' || echo "0.5.1")"
           IFS='.' read -r V1 V2 V3 <<< "${NUMERIC_VER}"
           VI_VERSION="${V1:-0}.${V2:-0}.${V3:-0}.0"
 
@@ -559,7 +579,8 @@ jobs:
             --mingw-bin "${MINGW_PREFIX}/bin" \
             --qt-dir "${QT_UNIX_DIR}" \
             --windeployqt "${QT_UNIX_DIR}/bin/windeployqt.exe" \
-            --build-dat-dict "./build/build_dat_dict.exe"
+            --build-dat-dict "./build/build_dat_dict.exe" \
+            --vc-redist-dir "third_party/vc_redist/windows-x64"
 
           (cd dist && zip -r -q "${DIST_NAME}.zip" "${DIST_NAME}")
 
@@ -594,6 +615,11 @@ jobs:
             "$installDir\snowrevery-gui.exe",
             "$installDir\snowrevery-worker.exe",
             "$installDir\snowrevery-cli.exe",
+            "$installDir\onnxruntime.dll",
+            "$installDir\vcruntime140.dll",
+            "$installDir\vcruntime140_1.dll",
+            "$installDir\msvcp140.dll",
+            "$installDir\msvcp140_1.dll",
             "$installDir\platforms\qwindows.dll",
             "$installDir\dict\jieba_dat.bin",
             "$installDir\Uninstall.exe",

@@ -1,0 +1,108 @@
+name: Build Windows VC++ Runtime DLLs (third-party-v1)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Target GitHub Release tag for prebuilt third-party archives'
+        required: true
+        default: 'third-party-v1'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package-vc-redist-windows:
+    name: Collect Signed VC++ Runtime DLLs (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Locate, Verify, and Archive Official MSVC x64 CRT DLLs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $requiredDlls = @(
+            "vcruntime140.dll",
+            "vcruntime140_1.dll",
+            "msvcp140.dll",
+            "msvcp140_1.dll"
+          )
+
+          $crtCandidates = Get-ChildItem -Path @(
+            "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT",
+            "C:\Program Files (x86)\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT"
+          ) -Directory -ErrorAction SilentlyContinue | Sort-Object FullName -Descending
+
+          if (-not $crtCandidates) {
+            throw "Could not find Visual Studio x64 Microsoft.VC*.CRT redist directory on runner."
+          }
+
+          $selectedDir = $null
+          foreach ($dir in $crtCandidates) {
+            $allPresent = $true
+            foreach ($dll in $requiredDlls) {
+              if (-not (Test-Path (Join-Path $dir.FullName $dll))) {
+                $allPresent = $false
+                break
+              }
+            }
+            if ($allPresent) {
+              $selectedDir = $dir.FullName
+              break
+            }
+          }
+
+          if (-not $selectedDir) {
+            throw "No Microsoft.VC*.CRT directory contained all required DLLs: $($requiredDlls -join ', ')"
+          }
+
+          Write-Host "Using Microsoft VC++ CRT directory: $selectedDir"
+
+          $stageDir = Join-Path $PWD "vc_redist_stage"
+          if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
+          New-Item -ItemType Directory -Path $stageDir | Out-Null
+
+          foreach ($dll in $requiredDlls) {
+            $src = Join-Path $selectedDir $dll
+            $sig = Get-AuthenticodeSignature -FilePath $src
+            if ($sig.Status -ne "Valid" -or ($sig.SignerCertificate.Subject -notmatch "Microsoft")) {
+              throw "Signature check failed for $src (Status=$($sig.Status), Subject=$($sig.SignerCertificate.Subject))"
+            }
+
+            # Verify PE machine type == IMAGE_FILE_MACHINE_AMD64 (0x8664)
+            $bytes = [System.IO.File]::ReadAllBytes($src)
+            $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3C)
+            $machine = [System.BitConverter]::ToUInt16($bytes, $peOffset + 4)
+            if ($machine -ne 0x8664) {
+              throw "Unexpected PE machine 0x$($machine.ToString('X4')) for $src (expected 0x8664)"
+            }
+
+            Copy-Item -Path $src -Destination (Join-Path $stageDir $dll)
+            $ver = (Get-Item $src).VersionInfo.FileVersion
+            Write-Host "  [OK] $dll (v$ver, PE=x64, Signed=$($sig.SignerCertificate.Subject))"
+          }
+
+          $archive = Join-Path $PWD "vc-redist-windows-x64.zip"
+          if (Test-Path $archive) { Remove-Item -Force $archive }
+          Compress-Archive -Path "$stageDir\*" -DestinationPath $archive -CompressionLevel Optimal -Force
+          Get-Item $archive | Select-Object Name, Length
+
+      - name: Upload to Third-Party Release (${{ inputs.release_tag }})
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          TARGET_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" vc-redist-windows-x64.zip --repo "$GH_REPO" --clobber
+          else
+            gh release create "$RELEASE_TAG" vc-redist-windows-x64.zip \
+              --repo "$GH_REPO" \
+              --target "$TARGET_SHA" \
+              --title "Prebuilt Third-Party Libraries ($RELEASE_TAG)" \
+              --notes "Prebuilt third-party dependencies for Snowrevery CI." \
+              --prerelease
+          fi

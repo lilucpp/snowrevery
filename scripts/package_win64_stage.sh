@@ -13,6 +13,7 @@ MINGW_BIN=""
 QT_DIR=""
 WINDEPLOYQT_BIN=""
 BUILD_DAT_DICT_BIN=""
+VC_REDIST_DIR="${PROJECT_ROOT}/third_party/vc_redist/windows-x64"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -46,6 +47,11 @@ while [[ $# -gt 0 ]]; do
             BUILD_DAT_DICT_BIN="$2"
             shift 2
             ;;
+        --vc-redist-dir)
+            [[ $# -lt 2 ]] && { echo "Error: --vc-redist-dir requires an argument" >&2; exit 2; }
+            VC_REDIST_DIR="$2"
+            shift 2
+            ;;
         *)
             echo "Unknown argument: $1" >&2
             exit 2
@@ -54,7 +60,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "${BUILD_DIR}" || -z "${STAGE_DIR}" || -z "${MINGW_BIN}" || -z "${QT_DIR}" ]]; then
-    echo "Usage: $0 --build-dir <dir> --stage-dir <dir> --mingw-bin <dir> --qt-dir <dir> [--windeployqt <exe>] [--build-dat-dict <exe>]" >&2
+    echo "Usage: $0 --build-dir <dir> --stage-dir <dir> --mingw-bin <dir> --qt-dir <dir> [--windeployqt <exe>] [--build-dat-dict <exe>] [--vc-redist-dir <dir>]" >&2
     exit 2
 fi
 
@@ -99,7 +105,31 @@ cp -p "${PROJECT_ROOT}/third_party/doctotext/lib/doctotext.dll" "${STAGE_DIR}/" 
 cp -p "${PROJECT_ROOT}/third_party/doctotext/lib/pthreadGC2.dll" "${STAGE_DIR}/" 2>/dev/null || true
 cp -p "${PROJECT_ROOT}/third_party/doctotext/lib/libiconv"*.dll "${STAGE_DIR}/" 2>/dev/null || true
 cp -p "${PROJECT_ROOT}/third_party/doctotext/lib/libwv2"*.dll "${STAGE_DIR}/" 2>/dev/null || true
-cp -p "${PROJECT_ROOT}/third_party/onnxruntime/lib/windows-x64/"*.dll "${STAGE_DIR}/" 2>/dev/null || true
+
+ORT_WIN_DIR="${PROJECT_ROOT}/third_party/onnxruntime/lib/windows-x64"
+if [[ ! -f "${ORT_WIN_DIR}/onnxruntime.dll" ]]; then
+    echo "Error: Missing Windows ONNX Runtime DLL in ${ORT_WIN_DIR}" >&2
+    exit 1
+fi
+cp -p "${ORT_WIN_DIR}/"*.dll "${STAGE_DIR}/"
+
+# 4b. Validate official signed Microsoft VC++ x64 CRT DLLs required by onnxruntime.dll
+VC_CRT_DLLS=(
+    "vcruntime140.dll"
+    "vcruntime140_1.dll"
+    "msvcp140.dll"
+    "msvcp140_1.dll"
+)
+if [[ ! -d "${VC_REDIST_DIR}" ]]; then
+    echo "Error: Missing VC++ runtime directory: ${VC_REDIST_DIR}. Download vc-redist-windows-x64.zip from third-party-v1 or pass --vc-redist-dir." >&2
+    exit 1
+fi
+for _crt_dll in "${VC_CRT_DLLS[@]}"; do
+    if [[ ! -f "${VC_REDIST_DIR}/${_crt_dll}" ]]; then
+        echo "Error: Missing required VC++ runtime DLL '${_crt_dll}' in ${VC_REDIST_DIR}" >&2
+        exit 1
+    fi
+done
 
 # 5. Copy Qt plugins explicitly beside the executable
 QT_PLUGIN_ROOT="${QT_DIR}/plugins"
@@ -116,14 +146,21 @@ cp -p "${MINGW_BIN}/libgcc"*.dll "${STAGE_DIR}/" 2>/dev/null || true
 cp -p "${MINGW_BIN}/libstdc"*.dll "${STAGE_DIR}/" 2>/dev/null || true
 cp -p "${MINGW_BIN}/libwinpthread"*.dll "${STAGE_DIR}/" 2>/dev/null || true
 
-# 7. Automated recursive PE dependency convergence
+# 7. Automated recursive PE dependency convergence (including VC++ CRT DLLs)
 SEARCH_DIRS=("${MINGW_BIN}")
 if [[ -d "${QT_DIR}/bin" ]]; then
     SEARCH_DIRS+=("${QT_DIR}/bin")
 fi
-SEARCH_DIRS+=("${PROJECT_ROOT}/third_party/doctotext/lib" "${PROJECT_ROOT}/third_party/onnxruntime/lib/windows-x64")
+SEARCH_DIRS+=("${PROJECT_ROOT}/third_party/doctotext/lib" "${ORT_WIN_DIR}" "${VC_REDIST_DIR}")
 
 export PYTHONIOENCODING=utf-8
 python3 "${PROJECT_ROOT}/scripts/collect_win64_deps.py" \
     --target-dir "${STAGE_DIR}" \
     --search-dirs "${SEARCH_DIRS[@]}"
+
+for _crt_dll in "${VC_CRT_DLLS[@]}"; do
+    if [[ ! -f "${STAGE_DIR}/${_crt_dll}" ]]; then
+        echo "Error: Packaged stage directory is missing required VC++ runtime DLL: ${STAGE_DIR}/${_crt_dll}" >&2
+        exit 1
+    fi
+done

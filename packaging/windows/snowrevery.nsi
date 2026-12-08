@@ -1,16 +1,16 @@
 ; Copyright 2026 Snowrevery Team. All rights reserved.
 ; NSIS Installer Script for Snowrevery Desktop Search Engine (Windows x64)
 ; Build example:
-;   makensis -DVERSION=0.5.0 -DSTAGE_DIR=..\..\dist\snowrevery-v0.5.0-windows-x64 -DOUT_FILE=..\..\dist\snowrevery-v0.5.0-windows-x64-setup.exe packaging\windows\snowrevery.nsi
+;   makensis -DVERSION=0.5.1 -DSTAGE_DIR=..\..\dist\snowrevery-v0.5.1-windows-x64 -DOUT_FILE=..\..\dist\snowrevery-v0.5.1-windows-x64-setup.exe packaging\windows\snowrevery.nsi
 
 Unicode true
 
 !ifndef VERSION
-  !define VERSION "0.5.0"
+  !define VERSION "0.5.1"
 !endif
 
 !ifndef VI_VERSION
-  !define VI_VERSION "0.5.0.0"
+  !define VI_VERSION "0.5.1.0"
 !endif
 
 !ifndef STAGE_DIR

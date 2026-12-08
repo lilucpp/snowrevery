@@ -69,9 +69,6 @@ SYSTEM_DLLS = {
     "wsock32.dll",
     "uuid.dll",
     "kernelbase.dll",
-    "msvcp140.dll",
-    "vcruntime140.dll",
-    "vcruntime140_1.dll",
     "cryptnet.dll",
     "propsys.dll",
     "shcore.dll",
@@ -121,6 +118,11 @@ def main():
     parser.add_argument("--target-dir", required=True, help="Directory containing exe/dll files (e.g. dist/.../bin)")
     parser.add_argument("--search-dirs", nargs="+", required=True, help="Directories to search for dependencies")
     parser.add_argument("--objdump", default=None, help="Path to objdump binary (auto-detected by default)")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail with non-zero exit code if any non-system DLL remains unresolved",
+    )
     args = parser.parse_args()
 
     objdump_cmd = find_objdump(args.objdump)
@@ -195,9 +197,12 @@ def main():
     print("========================================================")
     print(f"Dependency collection complete! Target directory contains {len(collected_lower)} DLLs.")
     if unresolved:
-        print("Notice: The following non-system DLLs were not found in search paths:")
+        print("Notice: The following non-system DLLs were not found in search paths:", file=sys.stderr)
         for u in sorted(unresolved):
-            print(f"  - {u}")
+            print(f"  - {u}", file=sys.stderr)
+        if args.strict:
+            print("========================================================", file=sys.stderr)
+            sys.exit(1)
     print("========================================================")
 
 if __name__ == "__main__":
