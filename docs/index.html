@@ -546,7 +546,7 @@
 
       <!-- Real Polished Application Showcase -->
       <div class="hero-showcase">
-        <img src="screenshot.png" alt="Snowrevery 桌面检索界面" class="hero-showcase-img" width="1286" height="766" loading="eager">
+        <img id="heroShowcaseImg" src="screenshot.png" alt="Snowrevery 桌面检索界面" class="hero-showcase-img" width="1376" height="816" loading="eager">
       </div>
 
     </div>
@@ -801,6 +801,11 @@
     function applyLanguage(lang) {
       activeLang = lang;
       document.documentElement.lang = activeLang === "zh" ? "zh-CN" : "en";
+      const heroImg = document.getElementById("heroShowcaseImg");
+      if (heroImg) {
+        heroImg.src = activeLang === "en" ? "screenshot_en.png" : "screenshot.png";
+        heroImg.alt = activeLang === "en" ? "Snowrevery Desktop Search Interface" : "Snowrevery 桌面检索界面";
+      }
       const dict = langDict[activeLang];
       document.querySelectorAll("[data-i18n]").forEach(el => {
         const key = el.getAttribute("data-i18n");

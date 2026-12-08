@@ -9,7 +9,7 @@
 Snowrevery is an offline desktop full-text search tool focused on office documents (Word, Excel, PowerPoint, WPS, ODF, iWork, PDF, and scanned images) and compressed archives, while also supporting plain text and source code. It builds a local encrypted index and provides both a desktop GUI and a command-line interface.
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Snowrevery Desktop Search Interface" width="880">
+  <img src="docs/screenshot_en.png" alt="Snowrevery Desktop Search Interface" width="880">
 </p>
 
 ---

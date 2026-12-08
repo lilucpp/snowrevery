@@ -9,28 +9,13 @@ Automated Product Hero Showcase Generator for Snowrevery.
 3. Outputs pristine PNG to docs/screenshot.png.
 """
 
+import argparse
 import os
 import subprocess
 from PIL import Image, ImageDraw, ImageFilter
 
-def main():
-    root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    raw_path = "/tmp/snowrevery_real_live_window.png"
-    out_path = os.path.join(root, "docs", "screenshot.png")
-    bin_path = os.path.join(root, "build", "capture_real_search_screenshot")
 
-    if not os.path.exists(bin_path):
-        print(f"Building capture_real_search_screenshot first...")
-        build_dir = os.path.join(root, "build")
-        subprocess.check_call(["cmake", "-S", root, "-B", build_dir, "-DBUILD_TOOLS=ON"])
-        subprocess.check_call(["cmake", "--build", build_dir, "--target", "capture_real_search_screenshot", "-j4"])
-
-    print("Running capture_real_search_screenshot (offscreen)...")
-    env = os.environ.copy()
-    env["QT_QPA_PLATFORM"] = "offscreen"
-    subprocess.check_call([bin_path, raw_path], env=env)
-
-    print("Post-processing screenshot with multi-layer shadow and rounded corners...")
+def polish_screenshot(raw_path: str, out_path: str):
     raw = Image.open(raw_path).convert("RGBA")
     w, h = raw.size
 
@@ -74,6 +59,37 @@ def main():
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     final_img.save(out_path, "PNG")
     print(f"Done! Final polished screenshot generated at: {out_path} ({final_img.size[0]}x{final_img.size[1]})")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Generate polished Snowrevery screenshots.")
+    parser.add_argument("--lang", choices=["zh", "en", "all"], default="all", help="Language variant to capture")
+    args = parser.parse_args()
+
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    build_dir = os.path.join(root, "build")
+    bin_path = os.path.join(build_dir, "capture_real_search_screenshot")
+
+    if not os.path.exists(bin_path):
+        print("Building capture_real_search_screenshot first...")
+        subprocess.check_call(["cmake", "-S", root, "-B", build_dir, "-DBUILD_TOOLS=ON"])
+        subprocess.check_call(["cmake", "--build", build_dir, "--target", "capture_real_search_screenshot", "-j4"])
+
+    targets = [("zh", "screenshot.png"), ("en", "screenshot_en.png")] if args.lang == "all" else [
+        (args.lang, "screenshot_en.png" if args.lang == "en" else "screenshot.png")
+    ]
+
+    env = os.environ.copy()
+    env["QT_QPA_PLATFORM"] = "offscreen"
+
+    for lang, filename in targets:
+        raw_path = f"/tmp/snowrevery_real_live_window_{lang}.png"
+        out_path = os.path.join(root, "docs", filename)
+        print(f"Running capture_real_search_screenshot ({lang}, offscreen)...")
+        subprocess.check_call([bin_path, raw_path, "--lang", lang], env=env)
+        print(f"Post-processing {filename} with multi-layer shadow and rounded corners...")
+        polish_screenshot(raw_path, out_path)
+
 
 if __name__ == "__main__":
     main()

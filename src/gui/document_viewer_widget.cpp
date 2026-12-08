@@ -106,7 +106,6 @@ void DocumentViewerWidget::SetupUi() {
       "  background-color: #EFF6FF;"
       "  border-color: #93C5FD;"
       "  color: #1D4ED8;"
-      "  font-weight: 600;"
       "}"
       "QPushButton:disabled { color: #94A3B8; background-color: #F8FAFC; border-color: #E2E8F0; }";
 
