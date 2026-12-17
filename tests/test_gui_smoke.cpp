@@ -193,8 +193,9 @@ int main(int argc, char *argv[]) {
     // Verify format categories & format descriptions in English
     CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(0, "default") == "Microsoft Office OOXML Formats");
     CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(3, "default") == "Kingsoft WPS Office Formats");
-    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(5, "default") == "Comma-Separated Values (CSV)");
-    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(10, "default") == "Web Pages & Stylesheets");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(4, "default") == "Yozo Office Formats");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(6, "default") == "Comma-Separated Values (CSV)");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(11, "default") == "Web Pages & Stylesheets");
     for (size_t i = 0; i < snowrevery::common::GetPresetCategories().size(); ++i) {
       CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(i, "") != QString("cat_name_%1").arg(i));
       CHECK(snowrevery::gui::I18n::Instance().GetCategoryDesc(i, "") != QString("cat_desc_%1").arg(i));
@@ -209,6 +210,9 @@ int main(int argc, char *argv[]) {
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("docm", "default") == "Word Macro-Enabled Document");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("wpt", "default") == "WPS Office Writer Template");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("ott", "default") == "OpenDocument Text Template");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("eid", "default") == "Yozo Office Writer Document");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("eis", "default") == "Yozo Office Spreadsheets Workbook");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("eip", "default") == "Yozo Office Presentation");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("wps", "default") == "WPS Office Writer Document");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("pdf", "default") == "Adobe PDF Portable Document");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("cpp", "default") == "C++ Source Code");
@@ -267,8 +271,9 @@ int main(int argc, char *argv[]) {
     CHECK(snowrevery::gui::Tr("app_title") == "Snowrevery | 让电脑没有难搜的文件");
     CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(0, "default") == "Microsoft Office 新版格式 (OOXML)");
     CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(3, "default") == "金山办公格式 (WPS Office)");
-    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(5, "default") == "逗号分隔值表格 (CSV)");
-    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(10, "default") == "网页与样式表");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(4, "default") == "永中办公格式 (Yozo Office)");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(6, "default") == "逗号分隔值表格 (CSV)");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(11, "default") == "网页与样式表");
     for (size_t i = 0; i < snowrevery::common::GetPresetCategories().size(); ++i) {
       CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(i, "") != QString("cat_name_%1").arg(i));
       CHECK(snowrevery::gui::I18n::Instance().GetCategoryDesc(i, "") != QString("cat_desc_%1").arg(i));

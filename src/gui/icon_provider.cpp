@@ -149,11 +149,11 @@ QIcon IconProvider::GetFileIcon(const QString &extension_or_filename) {
   }
 
   static const QSet<QString> kWordExts = {"doc", "docx", "docm",  "dot", "dotx", "dotm", "odt",
-                                          "ott", "fodt", "pages", "rtf", "wps",  "wpt"};
-  static const QSet<QString> kExcelExts = {"xls", "xlsx", "xlsm", "xlt",     "xltx", "xltm", "xlsb",
-                                           "ods", "ots",  "fods", "numbers", "csv",  "et",   "ett"};
-  static const QSet<QString> kPptExts = {"ppt",  "pptx", "pptm", "pps",  "ppsx", "ppsm",    "pot", "potx",
-                                         "potm", "odp",  "otp",  "fodp", "key",  "keynote", "dps", "dpt"};
+                                          "ott", "fodt", "pages", "rtf", "wps",  "wpt",  "eid"};
+  static const QSet<QString> kExcelExts = {"xls", "xlsx", "xlsm",    "xlt", "xltx", "xltm", "xlsb", "ods",
+                                           "ots", "fods", "numbers", "csv", "et",   "ett",  "eis"};
+  static const QSet<QString> kPptExts = {"ppt", "pptx", "pptm", "pps", "ppsx",    "ppsm", "pot", "potx", "potm",
+                                         "odp", "otp",  "fodp", "key", "keynote", "dps",  "dpt", "eip"};
 
   QIcon icon;
   if (kWordExts.contains(ext)) {

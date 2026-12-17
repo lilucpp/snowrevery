@@ -1289,8 +1289,8 @@ int main(int argc, char *argv[]) {
   // Test: Derivative OOXML / OLE2 / ODF / WPS extensions support & parsing
   {
     const std::vector<std::string> derivative_exts = {
-        "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm",
-        "dot",  "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",
+        "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm", "dot",
+        "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",  "eid",  "eis",  "eip",
     };
     for (const auto &ext : derivative_exts) {
       CHECK(parser.IsSupported(ext));

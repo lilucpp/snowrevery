@@ -90,6 +90,14 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
            {"dpt", "WPS 演示模板", true},
        },
        false, true},
+      {"永中办公格式 (Yozo Office)",
+       "永中 Office 电子文档、电子表格与演示文档",
+       {
+           {"eid", "永中文字电子文档", true},
+           {"eis", "永中电子表格工作簿", true},
+           {"eip", "永中演示文稿", true},
+       },
+       false, true},
       {"苹果办公套件 (Apple iWork)",
        "Apple macOS/iOS 办公套件文档",
        {
