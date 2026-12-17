@@ -1,7 +1,5 @@
 #include "gui/icon_provider.h"
 
-#include "common/format_categories.h"
-
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -10,6 +8,9 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QSet>
+
+#include "common/format_categories.h"
 
 extern int qInitResources_resources();
 
@@ -147,15 +148,19 @@ QIcon IconProvider::GetFileIcon(const QString &extension_or_filename) {
     return s_icon_cache[ext];
   }
 
+  static const QSet<QString> kWordExts = {"doc", "docx", "docm",  "dot", "dotx", "dotm", "odt",
+                                          "ott", "fodt", "pages", "rtf", "wps",  "wpt"};
+  static const QSet<QString> kExcelExts = {"xls", "xlsx", "xlsm", "xlt",     "xltx", "xltm", "xlsb",
+                                           "ods", "ots",  "fods", "numbers", "csv",  "et",   "ett"};
+  static const QSet<QString> kPptExts = {"ppt",  "pptx", "pptm", "pps",  "ppsx", "ppsm",    "pot", "potx",
+                                         "potm", "odp",  "otp",  "fodp", "key",  "keynote", "dps", "dpt"};
+
   QIcon icon;
-  if (ext == "doc" || ext == "docx" || ext == "odt" || ext == "fodt" || ext == "pages" || ext == "rtf" ||
-      ext == "wps") {
+  if (kWordExts.contains(ext)) {
     icon = RenderFileBadgeIcon("W", "#2B579A", true);
-  } else if (ext == "xls" || ext == "xlsx" || ext == "xlsb" || ext == "ods" || ext == "fods" || ext == "numbers" ||
-             ext == "csv" || ext == "et") {
+  } else if (kExcelExts.contains(ext)) {
     icon = RenderFileBadgeIcon("X", "#2E7D32", true);
-  } else if (ext == "ppt" || ext == "pptx" || ext == "odp" || ext == "fodp" || ext == "key" || ext == "keynote" ||
-             ext == "dps") {
+  } else if (kPptExts.contains(ext)) {
     icon = RenderFileBadgeIcon("P", "#E65100", true);
   } else if (ext == "pdf") {
     icon = RenderFileBadgeIcon("pdf", "#D32F2F", true);

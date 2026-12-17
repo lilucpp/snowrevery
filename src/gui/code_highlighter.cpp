@@ -8,10 +8,10 @@
 #include <QFont>
 #include <QHash>
 #include <QRegularExpression>
-#include <QSet>
 #include <algorithm>
 #include <optional>
 
+#include "common/format_categories.h"
 #include "qsourcehighliter.h"
 
 namespace snowrevery::gui {
@@ -106,12 +106,12 @@ const QHash<QString, Language> &GetSuffixLanguageMap() {
   return kMap;
 }
 
-const QSet<QString> &GetProseTypesetSuffixes() {
-  static const QSet<QString> kSuffixes = {
-      "txt", "doc", "docx", "xls",  "xlsx", "xlsb",  "ppt", "pptx",    "wps",     "et",  "dps", "odt", "ods",
-      "odp", "odg", "fodt", "fods", "fodp", "pages", "key", "keynote", "numbers", "pdf", "rtf", "eml",
-  };
-  return kSuffixes;
+bool IsProseTypesetSuffix(const QString &suffix) {
+  if (suffix.isEmpty()) {
+    return false;
+  }
+  return suffix == QLatin1String("txt") || suffix == QLatin1String("eml") ||
+         common::IsOfficeDocumentExtension(suffix.toStdString());
 }
 
 bool IsMarkdownFileInfo(const QFileInfo &fi) {
@@ -154,7 +154,7 @@ PreviewDisplayMode ResolvePreviewMode(const QString &file_path) {
     return PreviewDisplayMode::kCodeHighlight;
   }
   const QString suffix = fi.suffix().toLower();
-  if (!suffix.isEmpty() && GetProseTypesetSuffixes().contains(suffix)) {
+  if (IsProseTypesetSuffix(suffix)) {
     return PreviewDisplayMode::kProseTypeset;
   }
   return PreviewDisplayMode::kPlainMonospace;

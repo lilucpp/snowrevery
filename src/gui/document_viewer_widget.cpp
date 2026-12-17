@@ -794,18 +794,17 @@ bool IsPlainTextFallbackAllowed(const QString &file_path) {
   }
   // Structured documents, images, archives, and native binaries must never fall back to raw disk reads
   // in plain-text preview (prevents leaking raw %PDF-/OLE/ZIP bytes when indexed content is empty).
-  if (snowrevery::common::IsSupportedImageExtension(ext.toStdString()) ||
-      snowrevery::common::IsSupportedArchiveExtension(ext.toStdString())) {
+  const std::string ext_str = ext.toStdString();
+  if (snowrevery::common::IsSupportedImageExtension(ext_str) ||
+      snowrevery::common::IsSupportedArchiveExtension(ext_str) ||
+      snowrevery::common::IsOfficeDocumentExtension(ext_str)) {
     return false;
   }
   static const std::unordered_set<std::string> kBlockedBinaryOrParsedExts = {
-      "pdf", "doc",   "docx",   "xls",     "xlsx",    "xlsb",  "ppt", "pptx",   "odt", "ods", "odp", "odg",
-      "fodt", "fods", "fodp",   "rtf",     "wps",     "et",    "dps", "pages",  "key", "keynote", "numbers",
-      "eml",  "gif",  "ico",    "svg",     "exe",     "dll",   "so",  "dylib",  "bin", "obj", "o",   "a",
-      "lib",  "db",   "sqlite", "sqlite3", "class",   "pyc",   "wasm","msi",    "cab", "iso", "img", "dmg",
-      "deb",  "rpm",
+      "eml", "gif",    "ico",     "svg",   "exe", "dll",  "so",  "dylib", "bin", "obj", "o",   "a",   "lib",
+      "db",  "sqlite", "sqlite3", "class", "pyc", "wasm", "msi", "cab",   "iso", "img", "dmg", "deb", "rpm",
   };
-  return kBlockedBinaryOrParsedExts.find(ext.toStdString()) == kBlockedBinaryOrParsedExts.end();
+  return kBlockedBinaryOrParsedExts.find(ext_str) == kBlockedBinaryOrParsedExts.end();
 }
 
 bool HasVisibleText(const std::string &text) {

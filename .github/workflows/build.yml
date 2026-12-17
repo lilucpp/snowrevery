@@ -100,6 +100,7 @@ jobs:
 
           # 3. Cppcheck & ast-grep declarative AST rules
           cppcheck --language=c++ --std=c++17 \
+            --library=googletest \
             --enable=warning,performance,portability \
             --error-exitcode=1 \
             --inline-suppr \

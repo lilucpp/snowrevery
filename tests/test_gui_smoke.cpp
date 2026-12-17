@@ -199,7 +199,16 @@ int main(int argc, char *argv[]) {
       CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(i, "") != QString("cat_name_%1").arg(i));
       CHECK(snowrevery::gui::I18n::Instance().GetCategoryDesc(i, "") != QString("cat_desc_%1").arg(i));
     }
+    for (const auto &cat : snowrevery::common::GetPresetCategories()) {
+      for (const auto &fmt : cat.formats) {
+        const QString desc = snowrevery::gui::I18n::Instance().GetFormatDesc(fmt.ext, "");
+        CHECK(!desc.isEmpty());
+      }
+    }
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("docx", "default") == "Word 2007+ Document");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("docm", "default") == "Word Macro-Enabled Document");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("wpt", "default") == "WPS Office Writer Template");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("ott", "default") == "OpenDocument Text Template");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("wps", "default") == "WPS Office Writer Document");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("pdf", "default") == "Adobe PDF Portable Document");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("cpp", "default") == "C++ Source Code");

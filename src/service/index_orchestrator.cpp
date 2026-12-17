@@ -99,10 +99,7 @@ std::string NormalizeDirPrefixSlash(const std::string &dir_path) {
 }
 
 bool IsEmbeddedOcrCandidateExt(const std::string &ext) {
-  static const std::unordered_set<std::string> kOcrDocExts = {
-      "pdf",  "doc",  "docx", "xls",  "xlsx", "xlsb", "ppt", "pptx", "odt", "ods",
-      "odp",  "odg",  "fodt", "fods", "fodp", "wps",  "et",  "dps",  "rtf"};
-  return kOcrDocExts.find(ext) != kOcrDocExts.end();
+  return common::IsOfficeDocumentExtension(ext);
 }
 
 uint32_t ComputeTaskTimeoutMs(const std::string &ext) {

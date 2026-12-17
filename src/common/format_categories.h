@@ -25,6 +25,7 @@ struct CategoryDef {
   const char *desc;
   std::vector<FormatDef> formats;
   bool disabled = false;
+  bool is_office_document = false;
 };
 
 inline const std::vector<CategoryDef> &GetPresetCategories() {
@@ -34,36 +35,61 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
        "基于 OpenXML 标准的现代化办公文档",
        {
            {"docx", "Word 2007+ 文本文档", true},
+           {"docm", "启用宏的 Word 文档", true},
+           {"dotx", "Word 2007+ 文档模板", true},
+           {"dotm", "启用宏的 Word 模板", true},
            {"xlsx", "Excel 2007+ 电子表格", true},
+           {"xlsm", "启用宏的 Excel 工作簿", true},
+           {"xltx", "Excel 2007+ 表格模板", true},
+           {"xltm", "启用宏的 Excel 模板", true},
            {"pptx", "PowerPoint 2007+ 演示文稿", true},
-       }},
+           {"pptm", "启用宏的 PowerPoint 演示文稿", true},
+           {"ppsx", "PowerPoint 2007+ 自动放映", true},
+           {"ppsm", "启用宏的 PowerPoint 放映", true},
+           {"potx", "PowerPoint 2007+ 演示模板", true},
+           {"potm", "启用宏的 PowerPoint 模板", true},
+       },
+       false, true},
       {"Microsoft Office 经典二进制格式",
        "Microsoft Office 97-2003 经典二进制与 RTF 富文本格式",
        {
            {"doc", "Word 97-2003 文档", true},
+           {"dot", "Word 97-2003 文档模板", true},
            {"xls", "Excel 97-2003 工作簿", true},
+           {"xlt", "Excel 97-2003 表格模板", true},
            {"ppt", "PowerPoint 97-2003 演示文稿", true},
+           {"pot", "PowerPoint 97-2003 演示模板", true},
+           {"pps", "PowerPoint 97-2003 自动放映", true},
            {"xlsb", "Excel 二进制工作簿", false},
            {"rtf", "Rich Text Format 富文本", true},
-       }},
+       },
+       false, true},
       {"开放文档格式 (ODF / LibreOffice)",
        "OASIS OpenDocument 开放文档标准",
        {
            {"odt", "OpenDocument 文本文档", true},
+           {"ott", "OpenDocument 文本模板", true},
            {"ods", "OpenDocument 电子表格", true},
+           {"ots", "OpenDocument 表格模板", true},
            {"odp", "OpenDocument 演示文稿", true},
+           {"otp", "OpenDocument 演示模板", true},
            {"odg", "OpenDocument 绘图文档", true},
            {"fodt", "Flat XML ODF 文本文档", true},
            {"fods", "Flat XML ODF 电子表格", true},
            {"fodp", "Flat XML ODF 演示文稿", true},
-       }},
+       },
+       false, true},
       {"金山办公格式 (WPS Office)",
        "金山 WPS Office 文字、表格与演示文档",
        {
            {"wps", "WPS 文字文档", true},
+           {"wpt", "WPS 文字模板", true},
            {"et", "WPS 表格工作簿", true},
+           {"ett", "WPS 表格模板", true},
            {"dps", "WPS 演示文稿", true},
-       }},
+           {"dpt", "WPS 演示模板", true},
+       },
+       false, true},
       {"苹果办公套件 (Apple iWork)",
        "Apple macOS/iOS 办公套件文档",
        {
@@ -71,7 +97,8 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
            {"numbers", "Apple Numbers 电子表格", true},
            {"key", "Apple Keynote 幻灯片", true},
            {"keynote", "Apple Keynote 演示文稿", true},
-       }},
+       },
+       false, true},
       {"逗号分隔值表格 (CSV)",
        "轻量纯文本结构化表格数据",
        {
@@ -81,7 +108,8 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
        "Adobe PDF 电子出版物与矢量文档",
        {
            {"pdf", "Adobe PDF 便携式文档", true},
-       }},
+       },
+       false, true},
       {"纯文本与日志文件",
        "通用纯文本文档与运行日志记录",
        {
@@ -217,6 +245,16 @@ inline std::unordered_set<std::string> GetDefaultSupportedExtensions() {
   return defaults;
 }
 
+inline std::string NormalizeExtensionLower(const std::string &ext) {
+  std::string lower = ext;
+  std::transform(lower.begin(), lower.end(), lower.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  if (!lower.empty() && lower.front() == '.') {
+    lower.erase(0, 1);
+  }
+  return lower;
+}
+
 inline const std::unordered_set<std::string> &GetSupportedArchiveExtensions() {
   static const std::unordered_set<std::string> kArchiveExts = {
       "zip", "tar", "rar", "7z", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "lzma"};
@@ -224,12 +262,7 @@ inline const std::unordered_set<std::string> &GetSupportedArchiveExtensions() {
 }
 
 inline bool IsSupportedArchiveExtension(const std::string &ext) {
-  std::string lower = ext;
-  std::transform(lower.begin(), lower.end(), lower.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  if (!lower.empty() && lower.front() == '.') {
-    lower.erase(0, 1);
-  }
+  const std::string lower = NormalizeExtensionLower(ext);
   const auto &exts = GetSupportedArchiveExtensions();
   return exts.find(lower) != exts.end();
 }
@@ -241,10 +274,30 @@ inline const std::unordered_set<std::string> &GetSupportedImageExtensions() {
 }
 
 inline bool IsSupportedImageExtension(const std::string &ext) {
-  std::string lower = ext;
-  std::transform(lower.begin(), lower.end(), lower.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  const std::string lower = NormalizeExtensionLower(ext);
   const auto &exts = GetSupportedImageExtensions();
+  return exts.find(lower) != exts.end();
+}
+
+inline const std::unordered_set<std::string> &GetSupportedOfficeDocumentExtensions() {
+  static const std::unordered_set<std::string> kOfficeDocExts = []() {
+    std::unordered_set<std::string> exts;
+    for (const auto &cat : GetPresetCategories()) {
+      if (!cat.is_office_document) {
+        continue;
+      }
+      for (const auto &fmt : cat.formats) {
+        exts.insert(fmt.ext);
+      }
+    }
+    return exts;
+  }();
+  return kOfficeDocExts;
+}
+
+inline bool IsOfficeDocumentExtension(const std::string &ext) {
+  const std::string lower = NormalizeExtensionLower(ext);
+  const auto &exts = GetSupportedOfficeDocumentExtensions();
   return exts.find(lower) != exts.end();
 }
 

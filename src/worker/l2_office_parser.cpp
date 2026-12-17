@@ -37,6 +37,7 @@
 #include "doctotext_c_api.h"
 #if !defined(DOCTOTEXT_VERSION_MAJOR) || !defined(DOCTOTEXT_VERSION_MINOR) || !defined(DOCTOTEXT_VERSION_PATCH) || \
     DOCTOTEXT_VERSION_MAJOR != 5 || DOCTOTEXT_VERSION_MINOR != 1 || DOCTOTEXT_VERSION_PATCH < 6
+// cppcheck-suppress preprocessorErrorDirective
 #error "DocToText header version mismatch: Snowrevery requires DocToText >= 5.1.6 headers."
 #endif
 #include "miniz.h"
@@ -76,24 +77,79 @@ std::string ToLowerAscii(const std::string &s) {
   return lower;
 }
 
+/// Single source of truth mapping lowercase Office/document extensions to DocToText parser types.
+const std::unordered_map<std::string, int> &GetParserTypeMap() {
+  static const std::unordered_map<std::string, int> kParserTypeMap = {
+      // OOXML & ODF (including macro-enabled, templates, and slide shows)
+      {"docx", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"docm", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"dotx", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"dotm", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"xlsx", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"xlsm", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"xltx", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"xltm", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"pptx", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"pptm", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"ppsx", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"ppsm", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"potx", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"potm", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"odt", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"ott", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"ods", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"ots", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"odp", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"otp", DOCTOTEXT_PARSER_ODF_OOXML},
+      {"odg", DOCTOTEXT_PARSER_ODF_OOXML},
+      // Classic binary Office & WPS
+      {"doc", DOCTOTEXT_PARSER_DOC},
+      {"dot", DOCTOTEXT_PARSER_DOC},
+      {"wps", DOCTOTEXT_PARSER_DOC},
+      {"wpt", DOCTOTEXT_PARSER_DOC},
+      {"xls", DOCTOTEXT_PARSER_XLS},
+      {"xlt", DOCTOTEXT_PARSER_XLS},
+      {"et", DOCTOTEXT_PARSER_XLS},
+      {"ett", DOCTOTEXT_PARSER_XLS},
+      {"ppt", DOCTOTEXT_PARSER_PPT},
+      {"pot", DOCTOTEXT_PARSER_PPT},
+      {"pps", DOCTOTEXT_PARSER_PPT},
+      {"dps", DOCTOTEXT_PARSER_PPT},
+      {"dpt", DOCTOTEXT_PARSER_PPT},
+      // Other structured documents
+      {"rtf", DOCTOTEXT_PARSER_RTF},
+      {"pdf", DOCTOTEXT_PARSER_PDF},
+      {"xlsb", DOCTOTEXT_PARSER_XLSB},
+      {"eml", DOCTOTEXT_PARSER_EML},
+      {"fodt", DOCTOTEXT_PARSER_ODFXML},
+      {"fods", DOCTOTEXT_PARSER_ODFXML},
+      {"fodp", DOCTOTEXT_PARSER_ODFXML},
+      {"pages", DOCTOTEXT_PARSER_IWORK},
+      {"numbers", DOCTOTEXT_PARSER_IWORK},
+      {"key", DOCTOTEXT_PARSER_IWORK},
+      {"keynote", DOCTOTEXT_PARSER_IWORK},
+  };
+  return kParserTypeMap;
+}
+
 /// Map lowercase file extension to explicit DocToText parser type.
 int ResolveDocToTextParserType(const std::string &lower_ext) {
-  static const std::unordered_map<std::string, int> kParserTypeMap = {
-      {"docx", DOCTOTEXT_PARSER_ODF_OOXML}, {"xlsx", DOCTOTEXT_PARSER_ODF_OOXML},
-      {"pptx", DOCTOTEXT_PARSER_ODF_OOXML}, {"odt", DOCTOTEXT_PARSER_ODF_OOXML},
-      {"ods", DOCTOTEXT_PARSER_ODF_OOXML},  {"odp", DOCTOTEXT_PARSER_ODF_OOXML},
-      {"odg", DOCTOTEXT_PARSER_ODF_OOXML},  {"doc", DOCTOTEXT_PARSER_DOC},
-      {"wps", DOCTOTEXT_PARSER_DOC},        {"xls", DOCTOTEXT_PARSER_XLS},
-      {"et", DOCTOTEXT_PARSER_XLS},         {"ppt", DOCTOTEXT_PARSER_PPT},
-      {"dps", DOCTOTEXT_PARSER_PPT},        {"rtf", DOCTOTEXT_PARSER_RTF},
-      {"pdf", DOCTOTEXT_PARSER_PDF},        {"xlsb", DOCTOTEXT_PARSER_XLSB},
-      {"eml", DOCTOTEXT_PARSER_EML},        {"fodt", DOCTOTEXT_PARSER_ODFXML},
-      {"fods", DOCTOTEXT_PARSER_ODFXML},    {"fodp", DOCTOTEXT_PARSER_ODFXML},
-      {"pages", DOCTOTEXT_PARSER_IWORK},    {"numbers", DOCTOTEXT_PARSER_IWORK},
-      {"key", DOCTOTEXT_PARSER_IWORK},      {"keynote", DOCTOTEXT_PARSER_IWORK},
-  };
-  auto it = kParserTypeMap.find(lower_ext);
-  return it != kParserTypeMap.end() ? it->second : DOCTOTEXT_PARSER_AUTO;
+  const auto &parser_map = GetParserTypeMap();
+  auto it = parser_map.find(lower_ext);
+  return it != parser_map.end() ? it->second : DOCTOTEXT_PARSER_AUTO;
+}
+
+bool IsWordOoxmlExt(const std::string &lower_ext) {
+  return lower_ext == "docx" || lower_ext == "docm" || lower_ext == "dotx" || lower_ext == "dotm";
+}
+
+bool IsExcelOoxmlExt(const std::string &lower_ext) {
+  return lower_ext == "xlsx" || lower_ext == "xlsm" || lower_ext == "xltx" || lower_ext == "xltm";
+}
+
+bool IsPptOoxmlExt(const std::string &lower_ext) {
+  return lower_ext == "pptx" || lower_ext == "pptm" || lower_ext == "ppsx" || lower_ext == "ppsm" ||
+         lower_ext == "potx" || lower_ext == "potm";
 }
 
 bool HasMeaningfulText(const std::string &text) {
@@ -543,22 +599,26 @@ bool ApplyFallbackExtractor(const std::string &file_path, const char *raw_bytes,
   out_utf8_text->clear();
   bool ok = false;
   if (raw_bytes != nullptr) {
-    if (lower_ext == "docx" || lower_ext == "xlsx" || lower_ext == "pptx") {
+    if (IsWordOoxmlExt(lower_ext) || IsExcelOoxmlExt(lower_ext) || IsPptOoxmlExt(lower_ext)) {
       ZipFileScope zip_scope;
       if (zip_scope.OpenMemory(raw_bytes, raw_size)) {
-        if (lower_ext == "docx") ok = ExtractDocxFromZip(zip_scope.zip(), out_utf8_text);
-        else if (lower_ext == "xlsx") ok = ExtractXlsxFromZip(zip_scope.zip(), out_utf8_text);
-        else ok = ExtractPptxFromZip(zip_scope.zip(), out_utf8_text);
+        if (IsWordOoxmlExt(lower_ext)) {
+          ok = ExtractDocxFromZip(zip_scope.zip(), out_utf8_text);
+        } else if (IsExcelOoxmlExt(lower_ext)) {
+          ok = ExtractXlsxFromZip(zip_scope.zip(), out_utf8_text);
+        } else {
+          ok = ExtractPptxFromZip(zip_scope.zip(), out_utf8_text);
+        }
       }
     } else if (lower_ext == "pdf") {
       ok = ExtractPdfFromBytes(std::string_view(raw_bytes, raw_size), raw_size, out_utf8_text, is_scanned_pdf);
     }
   } else {
-    if (lower_ext == "docx") {
+    if (IsWordOoxmlExt(lower_ext)) {
       ok = L2OfficeParser::ParseDocx(file_path, out_utf8_text);
-    } else if (lower_ext == "xlsx") {
+    } else if (IsExcelOoxmlExt(lower_ext)) {
       ok = L2OfficeParser::ParseXlsx(file_path, out_utf8_text);
-    } else if (lower_ext == "pptx") {
+    } else if (IsPptOoxmlExt(lower_ext)) {
       ok = L2OfficeParser::ParsePptx(file_path, out_utf8_text);
     } else if (lower_ext == "pdf") {
       ok = L2OfficeParser::ParsePdf(file_path, out_utf8_text, is_scanned_pdf);
@@ -572,11 +632,13 @@ bool ApplyFallbackExtractor(const std::string &file_path, const char *raw_bytes,
 
 }  // namespace
 
-L2OfficeParser::L2OfficeParser()
-    : supported_exts_{"docx", "xlsx",  "pptx",    "pdf", "doc",     "xls",  "ppt",  "rtf",
-                      "odt",  "ods",   "odp",     "odg", "fodt",    "fods", "fodp", "xlsb",
-                      "eml",  "pages", "numbers", "key", "keynote", "wps",  "et",   "dps"},
-      last_embedded_ocr_active_time_(std::chrono::steady_clock::now()) {}
+L2OfficeParser::L2OfficeParser() : last_embedded_ocr_active_time_(std::chrono::steady_clock::now()) {
+  const auto &parser_map = GetParserTypeMap();
+  supported_exts_.reserve(parser_map.size());
+  for (const auto &kv : parser_map) {
+    supported_exts_.insert(kv.first);
+  }
+}
 
 L2OfficeParser::~L2OfficeParser() = default;
 

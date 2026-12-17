@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "common/format_categories.h"
 #include "service/index_config.h"
 #include "service/index_pipeline.h"
 #include "service/name_index.h"
@@ -810,6 +811,21 @@ TEST_F(IndexStateMachineTest, WpsPresetExtensionsDefaultEnabled) {
   EXPECT_TRUE(cfg.IsFileSupported("report.wps"));
   EXPECT_TRUE(cfg.IsFileSupported("sheet.et"));
   EXPECT_TRUE(cfg.IsFileSupported("slides.dps"));
+}
+
+TEST_F(IndexStateMachineTest, DerivativeOfficeWpsOdfExtensionsDefaultEnabled) {
+  const auto defaults = IndexConfig::GetDefaultSupportedExtensions();
+  const std::vector<std::string> derivative_exts = {
+      "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm",
+      "dot",  "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",
+  };
+  IndexConfig cfg;
+  for (const auto &ext : derivative_exts) {
+    EXPECT_TRUE(defaults.count(ext) > 0u) << "Missing default ext: " << ext;
+    EXPECT_TRUE(cfg.IsExtensionSupported(ext)) << "Config should support ext: " << ext;
+    EXPECT_TRUE(cfg.IsFileSupported("sample." + ext)) << "File check failed for ." << ext;
+    EXPECT_TRUE(common::IsOfficeDocumentExtension(ext)) << "Office doc helper missing: " << ext;
+  }
 }
 
 }  // namespace

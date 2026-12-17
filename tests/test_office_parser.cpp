@@ -1286,6 +1286,123 @@ int main(int argc, char *argv[]) {
     std::cout << "  [+] DocToText parse_embedded_files 开关独立控制验证通过\n";
   }
 
+  // Test: Derivative OOXML / OLE2 / ODF / WPS extensions support & parsing
+  {
+    const std::vector<std::string> derivative_exts = {
+        "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm",
+        "dot",  "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",
+    };
+    for (const auto &ext : derivative_exts) {
+      CHECK(parser.IsSupported(ext));
+    }
+
+    auto build_ooxml_word_variant = [](const std::string &out_path, const std::string &ext, const std::string &token) {
+      mz_zip_archive z;
+      std::memset(&z, 0, sizeof(z));
+      CHECK(mz_zip_writer_init_file(&z, out_path.c_str(), 0) == MZ_TRUE);
+      auto add_s = [&z](const char *n, const std::string &c) {
+        CHECK(mz_zip_writer_add_mem(&z, n, c.data(), c.size(), MZ_BEST_SPEED) == MZ_TRUE);
+      };
+      add_s("[Content_Types].xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+            "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+            "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+            "<Default Extension=\"" +
+                ext +
+                "\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document\"/>"
+                "<Override PartName=\"/word/document.xml\" "
+                "ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"
+                "</Types>");
+      add_s("_rels/.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            "<Relationship Id=\"rId1\" "
+            "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" "
+            "Target=\"word/document.xml\"/>"
+            "</Relationships>");
+      add_s("word/document.xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>"
+            "<w:p><w:r><w:t>" +
+                token +
+                "</w:t></w:r></w:p>"
+                "</w:body></w:document>");
+      CHECK(mz_zip_writer_finalize_archive(&z) == MZ_TRUE);
+      CHECK(mz_zip_writer_end(&z) == MZ_TRUE);
+    };
+
+    for (const char *ext_c : {"docm", "dotx", "dotm"}) {
+      const std::string ext(ext_c);
+      std::string path = test_dir;
+      path += "/variant_word.";
+      path += ext;
+      std::string token = "DerivativeWordToken_";
+      token += ext;
+      build_ooxml_word_variant(path, ext, token);
+      snowrevery::worker::ParseContext ctx;
+      ctx.file_path = path;
+      ctx.ext = ext;
+      snowrevery::worker::ExtractedDocument doc;
+      CHECK(parser.Parse(ctx, &doc));
+      CHECK(doc.utf8_text.find(token) != std::string::npos);
+    }
+
+    // Exercise Excel & PowerPoint OOXML fallback extractor branches (missing [Content_Types].xml forces fallback)
+    auto build_ooxml_fallback_zip = [](const std::string &out_path, const char *entry_name,
+                                       const std::string &xml_body) {
+      mz_zip_archive z;
+      std::memset(&z, 0, sizeof(z));
+      CHECK(mz_zip_writer_init_file(&z, out_path.c_str(), 0) == MZ_TRUE);
+      CHECK(mz_zip_writer_add_mem(&z, entry_name, xml_body.data(), xml_body.size(), MZ_BEST_SPEED) == MZ_TRUE);
+      CHECK(mz_zip_writer_finalize_archive(&z) == MZ_TRUE);
+      CHECK(mz_zip_writer_end(&z) == MZ_TRUE);
+    };
+
+    for (const char *ext_c : {"xlsm", "xltx", "xltm"}) {
+      const std::string ext(ext_c);
+      std::string path = test_dir;
+      path += "/variant_excel.";
+      path += ext;
+      std::string token = "DerivativeExcelToken_";
+      token += ext;
+      std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sst><si><t>";
+      xml += token;
+      xml += "</t></si></sst>";
+      build_ooxml_fallback_zip(path, "xl/sharedStrings.xml", xml);
+      snowrevery::worker::ParseContext ctx;
+      ctx.file_path = path;
+      ctx.ext = ext;
+      snowrevery::worker::ExtractedDocument doc;
+      CHECK(parser.Parse(ctx, &doc));
+      CHECK(doc.utf8_text.find(token) != std::string::npos);
+    }
+
+    for (const char *ext_c : {"pptm", "ppsx", "ppsm", "potx", "potm"}) {
+      const std::string ext(ext_c);
+      std::string path = test_dir;
+      path += "/variant_ppt.";
+      path += ext;
+      std::string token = "DerivativePptToken_";
+      token += ext;
+      std::string xml =
+          "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+          "<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" "
+          "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">"
+          "<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>";
+      xml += token;
+      xml += "</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>";
+      build_ooxml_fallback_zip(path, "ppt/slides/slide1.xml", xml);
+      snowrevery::worker::ParseContext ctx;
+      ctx.file_path = path;
+      ctx.ext = ext;
+      snowrevery::worker::ExtractedDocument doc;
+      CHECK(parser.Parse(ctx, &doc));
+      CHECK(doc.utf8_text.find(token) != std::string::npos);
+    }
+    std::cout << "  [+] 21 种衍生 Office/WPS/ODF 扩展名支持与 OOXML 变体解析通过\n";
+  }
+
   // Cleanup
   worker_guard.reset();
   storage->Close();
