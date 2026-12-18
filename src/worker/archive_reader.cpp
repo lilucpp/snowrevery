@@ -23,6 +23,7 @@
 #include "common/logger.h"
 #include "doctotext_c_api.h"
 #include "utf8.h"
+#include "worker/ocr/image_decoder.h"
 
 namespace snowrevery {
 namespace worker {
@@ -175,6 +176,10 @@ std::string SniffExtensionFromBuffer(const char *buf, size_t len) {
     switch (pt) {
       case DOCTOTEXT_PARSER_PDF:
         return "pdf";
+      case DOCTOTEXT_PARSER_OFD:
+        return "ofd";
+      case DOCTOTEXT_PARSER_UOF:
+        return "uof";
       case DOCTOTEXT_PARSER_DOC:
         return "doc";
       case DOCTOTEXT_PARSER_XLS:
@@ -201,8 +206,11 @@ std::string SniffExtensionFromBuffer(const char *buf, size_t len) {
         if (len >= 4 && std::memcmp(buf, "\x89PNG", 4) == 0) return "png";
         if (len >= 3 && static_cast<unsigned char>(buf[0]) == 0xFF && static_cast<unsigned char>(buf[1]) == 0xD8)
           return "jpg";
+        if (len >= 6 && std::memcmp(buf, "GIF8", 4) == 0 && (buf[4] == '7' || buf[4] == '9') && buf[5] == 'a')
+          return "gif";
         if (len >= 12 && std::memcmp(buf, "RIFF", 4) == 0 && std::memcmp(buf + 8, "WEBP", 4) == 0) return "webp";
         if (len >= 2 && std::memcmp(buf, "BM", 2) == 0) return "bmp";
+        if (len >= 40 && ocr::TryParseHeaderlessDib(reinterpret_cast<const uint8_t *>(buf), len)) return "dib";
         if (len >= 4 && (std::memcmp(buf, "II*\x00", 4) == 0 || std::memcmp(buf, "MM\x00*", 4) == 0)) return "tiff";
         return "png";
       default:

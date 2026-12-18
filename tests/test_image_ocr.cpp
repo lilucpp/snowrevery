@@ -8,6 +8,7 @@
 #include <iostream>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -191,6 +192,35 @@ void TestImageFilter() {
     std::cout << "  ProbeBufferDimensions (JPEG: " << dim.width << "x" << dim.height << "): PASS\n";
   }
 
+  // 8. Test headerless DIB ProbeBufferDimensions & StandaloneDefaults policy
+  {
+    std::vector<uint8_t> dib(40, 0);
+    dib[0] = 40;
+    dib[4] = 0x40;
+    dib[5] = 0x01;  // width = 320
+    dib[8] = 0xF0;
+    dib[9] = 0x00;  // height = 240
+    dib[12] = 1;    // planes
+    dib[14] = 32;   // bpp
+    auto require_true = [](bool cond, const char *msg) {
+      if (!cond) {
+        throw std::runtime_error(std::string("Assertion failed: ") + msg);
+      }
+    };
+    auto dim = ImageFilter::ProbeBufferDimensions(dib.data(), dib.size());
+    require_true(dim.valid && dim.width == 320 && dim.height == 240, "DIB 320x240 probe");
+
+    dib[12] = 2;  // invalid planes
+    require_true(!ImageFilter::ProbeBufferDimensions(dib.data(), dib.size()).valid, "invalid DIB planes rejected");
+
+    ImageFilter standalone(FilterOptions::StandaloneDefaults());
+    require_true(standalone.CheckDimensions(48, 48) == FilterDecision::kPass, "Standalone 48x48 allowed");
+    require_true(standalone.CheckDimensions(1080, 12000) == FilterDecision::kPass, "Standalone long strip allowed");
+    require_true(standalone.CheckDimensions(10000, 10000) == FilterDecision::kTooManyPixels,
+                 "Standalone 100MP rejected");
+  }
+  std::cout << "  Headerless DIB probe & StandaloneDefaults check: PASS\n";
+
   std::cout << ">>> Test 1 (Scientific Image Filter): SUCCESS!\n";
 }
 
@@ -220,13 +250,13 @@ void TestPPOCRv6Engine() {
   std::cout << "  Extracted Text snippet: " << res_normal.full_text.substr(0, 60) << "...\n";
   assert(res_normal.success);
   assert(!res_normal.lines.empty());
-  if (is_synthetic) {
-    assert(res_normal.full_text.find("Snowrevery") != std::string::npos ||
-           res_normal.full_text.find("Engine") != std::string::npos ||
-           res_normal.full_text.find("Language") != std::string::npos);
-  } else {
-    assert(res_normal.full_text.find("自然语言处理") != std::string::npos ||
-           res_normal.full_text.find("文档编号") != std::string::npos);
+  const bool matched_ocr_text = is_synthetic ? (res_normal.full_text.find("Snowrevery") != std::string::npos ||
+                                                res_normal.full_text.find("Engine") != std::string::npos ||
+                                                res_normal.full_text.find("Language") != std::string::npos)
+                                             : (res_normal.full_text.find("自然语言处理") != std::string::npos ||
+                                                res_normal.full_text.find("文档编号") != std::string::npos);
+  if (!matched_ocr_text) {
+    throw std::runtime_error("Expected OCR snippet not found in res_normal");
   }
 
   // High performance mode (multi-thread)
@@ -269,6 +299,33 @@ void TestPPOCRv6Engine() {
   }
   std::cout << "  Vertical text crop 90-deg rotation check: PASS\n";
 
+  // Verify XY-Cut two-column reading order (left column precedes right column)
+  {
+    cv::Mat two_col(360, 820, CV_8UC3, cv::Scalar(255, 255, 255));
+    cv::putText(two_col, "MAIN DOCUMENT HEADER", cv::Point(180, 48), cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(0, 0, 0),
+                2, cv::LINE_AA);
+    cv::putText(two_col, "Left column alpha", cv::Point(30, 120), cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(0, 0, 0), 2,
+                cv::LINE_AA);
+    cv::putText(two_col, "Left column beta", cv::Point(30, 180), cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(0, 0, 0), 2,
+                cv::LINE_AA);
+    cv::putText(two_col, "Left column gamma", cv::Point(30, 240), cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(0, 0, 0), 2,
+                cv::LINE_AA);
+    cv::putText(two_col, "Right column first", cv::Point(470, 120), cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(0, 0, 0),
+                2, cv::LINE_AA);
+    cv::putText(two_col, "Right column second", cv::Point(470, 180), cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(0, 0, 0),
+                2, cv::LINE_AA);
+    cv::putText(two_col, "Right column third", cv::Point(470, 240), cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(0, 0, 0),
+                2, cv::LINE_AA);
+    auto col_res = engine->Recognize(two_col);
+    const size_t pos_left_gamma = col_res.full_text.find("gamma");
+    const size_t pos_right_first = col_res.full_text.find("first");
+    if (!col_res.success || pos_left_gamma == std::string::npos || pos_right_first == std::string::npos ||
+        !(pos_left_gamma < pos_right_first)) {
+      throw std::runtime_error("Two-column XY-Cut check failed: " + col_res.full_text);
+    }
+  }
+  std::cout << "  Two-column XY-Cut reading order check: PASS\n";
+
   std::cout << ">>> Test 2 (PP-OCRv6 Engine): SUCCESS!\n";
 }
 
@@ -280,15 +337,17 @@ void TestL3ImageParser() {
   L3ImageParser parser(OcrMode::kNormal, snowrevery::test::FindModelsDir());
 
   // Check supported extensions
-  std::vector<std::string> exts = {"png", "jpg", "jpeg", "jfif", "bmp", "webp", "tiff", "tif", "pnm", "svg"};
+  std::vector<std::string> exts = {"png",  "jpg",  "jpeg", "jfif", "bmp", "dib",
+                                   "webp", "tiff", "tif",  "gif",  "pnm", "svg"};
   for (const auto &e : exts) {
-    bool supported = parser.IsSupported(e);
-    (void)supported;
-    assert(supported);
+    if (!parser.IsSupported(e)) {
+      throw std::runtime_error("Expected image extension supported: " + e);
+    }
   }
-  assert(!parser.IsSupported("gif"));
-  assert(!parser.IsSupported("tga"));
-  std::cout << "  Format support validated: png, jpg, jpeg, jfif, bmp, webp, tiff, tif, pnm, svg (gif/tga excluded).\n";
+  if (parser.IsSupported("tga")) {
+    throw std::runtime_error("Unexpectedly supported extension: tga");
+  }
+  std::cout << "  Format support validated: png, jpg, jpeg, jfif, bmp, dib, webp, tiff, tif, gif, pnm, svg.\n";
 
   SyntheticDataset syn;
   std::string img_dataset = snowrevery::test::FindTestDatasetDir() + "/img";
@@ -345,6 +404,157 @@ void TestL3ImageParser() {
   std::cout << "  Noise image check (" << noise_bmp << ") with min_chars=0: text='" << noise_text << "'\n";
   assert(!noise_text.empty());
 
+  // Test DIB (both BM-wrapped and headerless BITMAPINFOHEADER) via file & buffer
+  {
+    parser.set_min_effective_chars(4);
+    cv::Mat dib_img(240, 640, CV_8UC3, cv::Scalar(255, 255, 255));
+    cv::putText(dib_img, "Snowrevery DIB Format 2026", cv::Point(30, 140), cv::FONT_HERSHEY_SIMPLEX, 1.1,
+                cv::Scalar(0, 0, 0), 2);
+    std::vector<uchar> bmp_bytes;
+    auto require_true = [](bool cond, const char *msg) {
+      if (!cond) {
+        throw std::runtime_error(std::string("DIB test failed: ") + msg);
+      }
+    };
+    require_true(cv::imencode(".bmp", dib_img, bmp_bytes), "imencode .bmp");
+    require_true(bmp_bytes.size() > 54 && bmp_bytes[0] == 'B' && bmp_bytes[1] == 'M', "BMP header check");
+
+    std::string bm_dib_path = (std::filesystem::path(syn.dir) / "sample_bm.dib").string();
+    {
+      std::ofstream ofs(bm_dib_path, std::ios::binary);
+      ofs.write(reinterpret_cast<const char *>(bmp_bytes.data()), static_cast<std::streamsize>(bmp_bytes.size()));
+    }
+    std::string raw_dib_path = (std::filesystem::path(syn.dir) / "sample_headerless.dib").string();
+    {
+      std::ofstream ofs(raw_dib_path, std::ios::binary);
+      ofs.write(reinterpret_cast<const char *>(bmp_bytes.data() + 14),
+                static_cast<std::streamsize>(bmp_bytes.size() - 14));
+    }
+
+    std::string bm_text;
+    require_true(parser.Parse(bm_dib_path, "dib", &bm_text), "Parse BM .dib");
+    require_true(bm_text.find("DIB") != std::string::npos || bm_text.find("2026") != std::string::npos,
+                 "BM .dib OCR content");
+
+    std::string raw_text;
+    require_true(parser.Parse(raw_dib_path, "dib", &raw_text), "Parse headerless .dib");
+    require_true(raw_text.find("DIB") != std::string::npos || raw_text.find("2026") != std::string::npos,
+                 "Headerless .dib OCR content");
+
+    ExtractedDocument buf_doc;
+    ParseContext buf_ctx;
+    buf_ctx.file_path = "archive.zip#sample_headerless.dib";
+    buf_ctx.ext = "dib";
+    require_true(parser.ParseBuffer(reinterpret_cast<const char *>(bmp_bytes.data() + 14), bmp_bytes.size() - 14,
+                                    buf_ctx, &buf_doc),
+                 "ParseBuffer headerless .dib");
+    require_true(
+        buf_doc.utf8_text.find("DIB") != std::string::npos || buf_doc.utf8_text.find("2026") != std::string::npos,
+        "ParseBuffer headerless .dib OCR content");
+    std::cout << "  DIB (BM + headerless BITMAPINFOHEADER, file + buffer) check: PASS\n";
+  }
+
+  // Test animated multi-frame GIF89a with cross-frame deduplication
+  {
+    auto encode_lzw_frame_pixels = [](const cv::Mat &gray) -> std::vector<uint8_t> {
+      std::vector<uint8_t> bits_bytes;
+      uint32_t acc = 0;
+      int acc_bits = 0;
+      auto push_code = [&](uint32_t code) {
+        acc |= (code << acc_bits);
+        acc_bits += 3;
+        while (acc_bits >= 8) {
+          bits_bytes.push_back(static_cast<uint8_t>(acc & 0xFF));
+          acc >>= 8;
+          acc_bits -= 8;
+        }
+      };
+      const size_t total = static_cast<size_t>(gray.rows) * static_cast<size_t>(gray.cols);
+      push_code(4);
+      size_t pair_cnt = 0;
+      for (size_t idx = 0; idx < total; ++idx) {
+        const uint8_t px = gray.data[idx] < 128 ? 1 : 0;
+        push_code(px);
+        ++pair_cnt;
+        if (pair_cnt == 2 && idx + 1 < total) {
+          push_code(4);
+          pair_cnt = 0;
+        }
+      }
+      push_code(5);
+      if (acc_bits > 0) {
+        bits_bytes.push_back(static_cast<uint8_t>(acc & 0xFF));
+      }
+      return bits_bytes;
+    };
+
+    auto make_animated_gif = [&](const std::vector<cv::Mat> &grays) -> std::vector<uint8_t> {
+      std::vector<uint8_t> out;
+      const uint16_t w = static_cast<uint16_t>(grays[0].cols);
+      const uint16_t h = static_cast<uint16_t>(grays[0].rows);
+      auto push_u16 = [&](uint16_t v) {
+        out.push_back(static_cast<uint8_t>(v & 0xFF));
+        out.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+      };
+      const char *hdr = "GIF89a";
+      out.insert(out.end(), hdr, hdr + 6);
+      push_u16(w);
+      push_u16(h);
+      out.push_back(0x91);
+      out.push_back(0x00);
+      out.push_back(0x00);
+      const uint8_t gct[12] = {255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255, 255};
+      out.insert(out.end(), gct, gct + 12);
+      const uint8_t netscape[] = {0x21, 0xFF, 0x0B, 'N', 'E',  'T',  'S',  'C',  'A', 'P',
+                                  'E',  '2',  '.',  '0', 0x03, 0x01, 0x00, 0x00, 0x00};
+      out.insert(out.end(), netscape, netscape + sizeof(netscape));
+      for (const auto &g : grays) {
+        const uint8_t gce[] = {0x21, 0xF9, 0x04, 0x04, 0x14, 0x00, 0x00, 0x00};
+        out.insert(out.end(), gce, gce + sizeof(gce));
+        out.push_back(0x2C);
+        push_u16(0);
+        push_u16(0);
+        push_u16(w);
+        push_u16(h);
+        out.push_back(0x00);
+        out.push_back(0x02);
+        const auto lzw = encode_lzw_frame_pixels(g);
+        for (size_t off = 0; off < lzw.size(); off += 255) {
+          const uint8_t chunk = static_cast<uint8_t>(std::min<size_t>(255, lzw.size() - off));
+          out.push_back(chunk);
+          out.insert(out.end(), lzw.begin() + static_cast<ptrdiff_t>(off),
+                     lzw.begin() + static_cast<ptrdiff_t>(off + chunk));
+        }
+        out.push_back(0x00);
+      }
+      out.push_back(0x3B);
+      return out;
+    };
+
+    cv::Mat f0(180, 420, CV_8UC1, cv::Scalar(255));
+    cv::putText(f0, "HELLO 2025", cv::Point(30, 65), cv::FONT_HERSHEY_SIMPLEX, 1.3, cv::Scalar(0), 3, cv::LINE_AA);
+    cv::Mat f1 = f0.clone();
+    cv::Mat f2 = f0.clone();
+    cv::putText(f2, "FRAME TWO", cv::Point(30, 140), cv::FONT_HERSHEY_SIMPLEX, 1.3, cv::Scalar(0), 3, cv::LINE_AA);
+    const auto gif_bytes = make_animated_gif({f0, f1, f2});
+
+    std::string gif_path = (std::filesystem::path(syn.dir) / "animated.gif").string();
+    {
+      std::ofstream ofs(gif_path, std::ios::binary);
+      ofs.write(reinterpret_cast<const char *>(gif_bytes.data()), static_cast<std::streamsize>(gif_bytes.size()));
+    }
+    std::string gif_text;
+    if (!parser.Parse(gif_path, "gif", &gif_text)) {
+      throw std::runtime_error("Animated GIF Parse failed");
+    }
+    const size_t first_hello = gif_text.find("HELLO 2025");
+    if (first_hello == std::string::npos || gif_text.find("HELLO 2025", first_hello + 1) != std::string::npos ||
+        gif_text.find("FRAME TWO") == std::string::npos) {
+      throw std::runtime_error("Animated GIF dedup/content check failed: " + gif_text);
+    }
+    std::cout << "  Animated GIF89a keyframe & deduplication check: PASS\n";
+  }
+
   // Test OCR Engine Lazy Loading and Idle Unload / Reload
   {
     std::cout << "  Testing OCR Lazy Loading & Idle Eviction...\n";
@@ -389,8 +599,7 @@ void TestStorageFts5ImageSearch() {
   snowrevery::storage::StorageEngine storage;
   bool open_ok = storage.Open(test_db, "test_password", dict_dir);
   if (!open_ok) {
-    std::cerr << "[-] Failed to open StorageEngine: " << storage.GetLastError() << "\n";
-    std::exit(1);
+    throw std::runtime_error("Failed to open StorageEngine: " + storage.GetLastError());
   }
   std::cout << "  StorageEngine opened encrypted DB with FTS5 jieba tokenizer.\n";
 
@@ -423,8 +632,7 @@ void TestStorageFts5ImageSearch() {
     std::string extracted;
     bool ok = parser.Parse(path, ext, &extracted);
     if (!ok) {
-      std::cerr << "[-] Failed to parse " << path << "\n";
-      std::exit(1);
+      throw std::runtime_error("Failed to parse " + path);
     }
 
     int64_t cur_id = ++doc_id;
@@ -434,8 +642,7 @@ void TestStorageFts5ImageSearch() {
 
     bool idx_ok = storage.IndexDocument(cur_id, path, filename, ext, file_size, mtime, 3, extracted);
     if (!idx_ok) {
-      std::cerr << "[-] Failed to index " << filename << ": " << storage.GetLastError() << "\n";
-      std::exit(1);
+      throw std::runtime_error("Failed to index " + filename + ": " + storage.GetLastError());
     }
     std::cout << "  Indexed OCR text for: " << filename << " (" << extracted.size() << " chars)\n";
   }
@@ -444,15 +651,13 @@ void TestStorageFts5ImageSearch() {
   auto res1 = storage.Search("统一社会信用代码", 10);
   std::cout << "  Search '统一社会信用代码': found " << res1.size() << " match(es)\n";
   if (res1.empty()) {
-    std::cerr << "[-] Expected match for '统一社会信用代码'\n";
-    std::exit(1);
+    throw std::runtime_error("Expected match for '统一社会信用代码'");
   }
 
   auto res2 = storage.Search("财务报销", 10);
   std::cout << "  Search '财务报销': found " << res2.size() << " match(es)\n";
   if (res2.empty()) {
-    std::cerr << "[-] Expected match for '财务报销'\n";
-    std::exit(1);
+    throw std::runtime_error("Expected match for '财务报销'");
   }
 
   storage.Close();
@@ -461,16 +666,21 @@ void TestStorageFts5ImageSearch() {
 }
 
 int main() {
-  std::string log_file = (std::filesystem::temp_directory_path() / "test_image_ocr.log").string();
-  snowrevery::common::Logger::Init(log_file, 10 * 1024 * 1024, 1, false);
+  try {
+    std::string log_file = (std::filesystem::temp_directory_path() / "test_image_ocr.log").string();
+    snowrevery::common::Logger::Init(log_file, size_t{10} * 1024 * 1024, 1, false);
 
-  TestImageFilter();
-  TestPPOCRv6Engine();
-  TestL3ImageParser();
-  TestStorageFts5ImageSearch();
+    TestImageFilter();
+    TestPPOCRv6Engine();
+    TestL3ImageParser();
+    TestStorageFts5ImageSearch();
 
-  std::cout << "\n======================================================\n";
-  std::cout << "  ALL 4 OCR INTEGRATION TESTS PASSED SUCCESSFULLY!    \n";
-  std::cout << "======================================================\n";
-  return 0;
+    std::cout << "\n======================================================\n";
+    std::cout << "  ALL 4 OCR INTEGRATION TESTS PASSED SUCCESSFULLY!    \n";
+    std::cout << "======================================================\n";
+    return 0;
+  } catch (const std::exception &ex) {
+    std::cerr << "[-] Test failed: " << ex.what() << "\n";
+    return 1;
+  }
 }

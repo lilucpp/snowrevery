@@ -148,12 +148,12 @@ QIcon IconProvider::GetFileIcon(const QString &extension_or_filename) {
     return s_icon_cache[ext];
   }
 
-  static const QSet<QString> kWordExts = {"doc", "docx", "docm",  "dot", "dotx", "dotm", "odt",
-                                          "ott", "fodt", "pages", "rtf", "wps",  "wpt",  "eid"};
-  static const QSet<QString> kExcelExts = {"xls", "xlsx", "xlsm",    "xlt", "xltx", "xltm", "xlsb", "ods",
-                                           "ots", "fods", "numbers", "csv", "et",   "ett",  "eis"};
-  static const QSet<QString> kPptExts = {"ppt", "pptx", "pptm", "pps", "ppsx",    "ppsm", "pot", "potx", "potm",
-                                         "odp", "otp",  "fodp", "key", "keynote", "dps",  "dpt", "eip"};
+  static const QSet<QString> kWordExts = {"doc",  "docx",  "docm", "dot", "dotx", "dotm", "odt", "ott",
+                                          "fodt", "pages", "rtf",  "wps", "wpt",  "eid",  "uot", "uott"};
+  static const QSet<QString> kExcelExts = {"xls",  "xlsx",    "xlsm", "xlt", "xltx", "xltm", "xlsb", "ods", "ots",
+                                           "fods", "numbers", "csv",  "et",  "ett",  "eis",  "uos",  "uost"};
+  static const QSet<QString> kPptExts = {"ppt", "pptx", "pptm", "pps",     "ppsx", "ppsm", "pot", "potx", "potm", "odp",
+                                         "otp", "fodp", "key",  "keynote", "dps",  "dpt",  "eip", "uop",  "uopt"};
 
   QIcon icon;
   if (kWordExts.contains(ext)) {
@@ -164,6 +164,10 @@ QIcon IconProvider::GetFileIcon(const QString &extension_or_filename) {
     icon = RenderFileBadgeIcon("P", "#E65100", true);
   } else if (ext == "pdf") {
     icon = RenderFileBadgeIcon("pdf", "#D32F2F", true);
+  } else if (ext == "ofd") {
+    icon = RenderFileBadgeIcon("OFD", "#B71C1C", true);
+  } else if (ext == "uof") {
+    icon = RenderFileBadgeIcon("UOF", "#1565C0", true);
   } else if (ext == "md" || ext == "markdown") {
     icon = RenderFileBadgeIcon("md", "#0288D1", false);
   } else if (ext == "txt" || ext == "log" || ext == "ini" || ext == "conf" || ext == "cfg") {

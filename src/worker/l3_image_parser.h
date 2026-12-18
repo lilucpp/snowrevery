@@ -74,8 +74,6 @@ class L3ImageParser : public IDocumentParser {
  private:
   bool ParseInternal(const std::string &file_path, const uint8_t *raw_bytes, size_t raw_size, const std::string &ext,
                      std::string *out_utf8_text, std::string *out_error);
-  bool RecognizeSingleImage(const std::string &file_path, const cv::Mat &raw_img, std::string *out_utf8_text,
-                            std::string *out_error);
   void EnsureOcrEngineLoaded();
 
   ocr::ImageFilter filter_;

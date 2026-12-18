@@ -1289,8 +1289,9 @@ int main(int argc, char *argv[]) {
   // Test: Derivative OOXML / OLE2 / ODF / WPS extensions support & parsing
   {
     const std::vector<std::string> derivative_exts = {
-        "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm", "dot",
-        "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",  "eid",  "eis",  "eip",
+        "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm",
+        "dot",  "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",  "eid",
+        "eis",  "eip",  "ofd",  "uof",  "uot",  "uott", "uos",  "uost", "uop",  "uopt",
     };
     for (const auto &ext : derivative_exts) {
       CHECK(parser.IsSupported(ext));
@@ -1400,7 +1401,62 @@ int main(int argc, char *argv[]) {
       CHECK(parser.Parse(ctx, &doc));
       CHECK(doc.utf8_text.find(token) != std::string::npos);
     }
-    std::cout << "  [+] 21 种衍生 Office/WPS/ODF 扩展名支持与 OOXML 变体解析通过\n";
+    std::cout << "  [+] 衍生 Office/WPS/ODF/Yozo/OFD/UOF 扩展名支持与 OOXML 变体解析通过\n";
+  }
+
+  // Test: Synthetic OFD & UOF parsing via DocToText v5.1.7+ parsers
+  {
+    const std::string ofd_path = test_dir + "/sample.ofd";
+    mz_zip_archive z;
+    std::memset(&z, 0, sizeof(z));
+    CHECK(mz_zip_writer_init_file(&z, ofd_path.c_str(), 0) == MZ_TRUE);
+    auto add_s = [&z](const char *n, const std::string &c) {
+      CHECK(mz_zip_writer_add_mem(&z, n, c.data(), c.size(), MZ_BEST_SPEED) == MZ_TRUE);
+    };
+    add_s("OFD.xml",
+          "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+          "<ofd:OFD xmlns:ofd=\"http://www.ofdspec.org/2016\" DocType=\"OFD\" Version=\"1.1\">"
+          "<ofd:DocBody><ofd:DocInfo/><ofd:DocRoot>Doc_0/Document.xml</ofd:DocRoot></ofd:DocBody>"
+          "</ofd:OFD>");
+    add_s("Doc_0/Document.xml",
+          "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+          "<ofd:Document xmlns:ofd=\"http://www.ofdspec.org/2016\">"
+          "<ofd:Pages><ofd:Page ID=\"1\" BaseLoc=\"Pages/Page_0/Content.xml\"/></ofd:Pages>"
+          "</ofd:Document>");
+    add_s("Doc_0/Pages/Page_0/Content.xml",
+          "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+          "<ofd:Page xmlns:ofd=\"http://www.ofdspec.org/2016\"><ofd:Content><ofd:Layer ID=\"2\">"
+          "<ofd:TextObject ID=\"4\" Boundary=\"10 10 50 10\" Font=\"1\" Size=\"4\">"
+          "<ofd:TextCode X=\"0\" Y=\"4\">OfdToken2026</ofd:TextCode>"
+          "</ofd:TextObject></ofd:Layer></ofd:Content></ofd:Page>");
+    CHECK(mz_zip_writer_finalize_archive(&z) == MZ_TRUE);
+    CHECK(mz_zip_writer_end(&z) == MZ_TRUE);
+
+    snowrevery::worker::ParseContext ofd_ctx;
+    ofd_ctx.file_path = ofd_path;
+    ofd_ctx.ext = "ofd";
+    snowrevery::worker::ExtractedDocument ofd_doc;
+    CHECK(parser.Parse(ofd_ctx, &ofd_doc));
+    CHECK(ofd_doc.utf8_text.find("OfdToken2026") != std::string::npos);
+
+    const std::string uof_path = test_dir + "/sample.uof";
+    {
+      std::ofstream ofs(uof_path, std::ios::binary | std::ios::trunc);
+      CHECK(ofs.is_open());
+      ofs << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+             "<uof:UOF xmlns:uof=\"http://schemas.uof.org/cn/2003/uof\" "
+             "xmlns:字=\"http://schemas.uof.org/cn/2003/uof-wordproc\" "
+             "uof:language=\"cn\" uof:version=\"1.1\" uof:mimetype=\"vnd.uof.text\">"
+             "<uof:文字处理><字:主体><字:段落><字:句><字:文本串>UofToken2026</字:文本串></字:句></字:段落>"
+             "</字:主体></uof:文字处理></uof:UOF>";
+    }
+    snowrevery::worker::ParseContext uof_ctx;
+    uof_ctx.file_path = uof_path;
+    uof_ctx.ext = "uof";
+    snowrevery::worker::ExtractedDocument uof_doc;
+    CHECK(parser.Parse(uof_ctx, &uof_doc));
+    CHECK(uof_doc.utf8_text.find("UofToken2026") != std::string::npos);
+    std::cout << "  [+] 合成 OFD 与 UOF 解析验证通过\n";
   }
 
   // Cleanup

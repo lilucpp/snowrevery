@@ -98,6 +98,18 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
            {"eip", "永中演示文稿", true},
        },
        false, true},
+      {"中文办公文档标准 (UOF)",
+       "中国国家标准中文办公文档格式 (GB/T 20916 / GB/T 44720)",
+       {
+           {"uof", "UOF 统一办公文档", true},
+           {"uot", "UOF 文字文档", true},
+           {"uott", "UOF 文字模板", true},
+           {"uos", "UOF 电子表格", true},
+           {"uost", "UOF 表格模板", true},
+           {"uop", "UOF 演示文稿", true},
+           {"uopt", "UOF 演示模板", true},
+       },
+       false, true},
       {"苹果办公套件 (Apple iWork)",
        "Apple macOS/iOS 办公套件文档",
        {
@@ -116,6 +128,12 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
        "Adobe PDF 电子出版物与矢量文档",
        {
            {"pdf", "Adobe PDF 便携式文档", true},
+       },
+       false, true},
+      {"开放版式文档 (OFD)",
+       "中国国家标准开放版式电子文档 (GB/T 33190)",
+       {
+           {"ofd", "OFD 开放版式文档", true},
        },
        false, true},
       {"纯文本与日志文件",
@@ -139,10 +157,12 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
            {"png", "PNG 便携式网络图形", false},
            {"webp", "Google WebP 高效图像", false},
            {"bmp", "Windows 位图", false},
+           {"dib", "设备无关位图 (DIB)", false},
            {"tiff", "TIFF 标签图像文件", false},
            {"tif", "TIF 图像文件", false},
            {"jfif", "JPEG 文件交换格式", false},
            {"pnm", "便携式任意图文件", false},
+           {"gif", "GIF 图像文件", false},
        }},
       {"网页与样式表",
        "HTML 超文本网页与层叠样式表格式",
@@ -276,8 +296,8 @@ inline bool IsSupportedArchiveExtension(const std::string &ext) {
 }
 
 inline const std::unordered_set<std::string> &GetSupportedImageExtensions() {
-  static const std::unordered_set<std::string> kImageExts = {
-      "png", "jpg", "jpeg", "jfif", "bmp", "webp", "tiff", "tif", "svg", "pnm", "ppm", "pgm"};
+  static const std::unordered_set<std::string> kImageExts = {"png",  "jpg", "jpeg", "jfif", "bmp", "dib", "webp",
+                                                             "tiff", "tif", "gif",  "svg",  "pnm", "ppm", "pgm"};
   return kImageExts;
 }
 

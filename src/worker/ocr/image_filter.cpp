@@ -4,6 +4,7 @@
 #include "worker/ocr/image_filter.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "common/encoding_utils.h"
+#include "worker/ocr/image_decoder.h"
 
 namespace snowrevery {
 namespace worker {
@@ -23,16 +25,18 @@ FilterDecision ImageFilter::CheckDimensions(int width, int height) const {
   if (width <= 0 || height <= 0) {
     return FilterDecision::kUnreadable;
   }
-  if (width <= options_.min_side && height <= options_.min_side) {
+  if (options_.min_side > 0 && width <= options_.min_side && height <= options_.min_side) {
     return FilterDecision::kTooSmallIconOrThumbnail;
   }
   const uint64_t pixels = static_cast<uint64_t>(width) * static_cast<uint64_t>(height);
   if (options_.max_image_pixels > 0 && pixels > options_.max_image_pixels) {
     return FilterDecision::kTooManyPixels;
   }
-  const float aspect = static_cast<float>(width) / static_cast<float>(height);
-  if (aspect > options_.max_aspect_ratio || aspect < (1.0f / options_.max_aspect_ratio)) {
-    return FilterDecision::kExtremeAspectRatioStrip;
+  if (options_.max_aspect_ratio > 0.0f) {
+    const float aspect = static_cast<float>(width) / static_cast<float>(height);
+    if (aspect > options_.max_aspect_ratio || aspect < (1.0f / options_.max_aspect_ratio)) {
+      return FilterDecision::kExtremeAspectRatioStrip;
+    }
   }
   return FilterDecision::kPass;
 }
@@ -211,16 +215,31 @@ ImageDimension ImageFilter::ProbeBufferDimensions(const uint8_t *buf, size_t byt
 
   // 1. PNG: 89 50 4E 47 0D 0A 1A 0A -> IHDR width at 16..19, height at 20..23 (Big Endian)
   if (bytes >= 24 && buf[0] == 0x89 && buf[1] == 0x50 && buf[2] == 0x4E && buf[3] == 0x47) {
-    dim.width = (buf[16] << 24) | (buf[17] << 16) | (buf[18] << 8) | buf[19];
-    dim.height = (buf[20] << 24) | (buf[21] << 16) | (buf[22] << 8) | buf[23];
+    const uint32_t w_u = (static_cast<uint32_t>(buf[16]) << 24U) | (static_cast<uint32_t>(buf[17]) << 16U) |
+                         (static_cast<uint32_t>(buf[18]) << 8U) | static_cast<uint32_t>(buf[19]);
+    const uint32_t h_u = (static_cast<uint32_t>(buf[20]) << 24U) | (static_cast<uint32_t>(buf[21]) << 16U) |
+                         (static_cast<uint32_t>(buf[22]) << 8U) | static_cast<uint32_t>(buf[23]);
+    dim.width = (w_u <= static_cast<uint32_t>(INT32_MAX)) ? static_cast<int>(w_u) : 0;
+    dim.height = (h_u <= static_cast<uint32_t>(INT32_MAX)) ? static_cast<int>(h_u) : 0;
     dim.valid = (dim.width > 0 && dim.height > 0);
     return dim;
   }
 
-  // 2. BMP: 42 4D ("BM") -> width at 18..21, height at 22..25 (Little Endian)
+  // 2. BMP (and BM-wrapped DIB): 42 4D ("BM") -> width at 18..21, height at 22..25 (Little Endian)
   if (bytes >= 26 && buf[0] == 'B' && buf[1] == 'M') {
-    dim.width = buf[18] | (buf[19] << 8) | (buf[20] << 16) | (buf[21] << 24);
-    dim.height = std::abs(static_cast<int>(buf[22] | (buf[23] << 8) | (buf[24] << 16) | (buf[25] << 24)));
+    const uint32_t w_u = static_cast<uint32_t>(buf[18]) | (static_cast<uint32_t>(buf[19]) << 8U) |
+                         (static_cast<uint32_t>(buf[20]) << 16U) | (static_cast<uint32_t>(buf[21]) << 24U);
+    const uint32_t h_raw_u = static_cast<uint32_t>(buf[22]) | (static_cast<uint32_t>(buf[23]) << 8U) |
+                             (static_cast<uint32_t>(buf[24]) << 16U) | (static_cast<uint32_t>(buf[25]) << 24U);
+    dim.width = (w_u <= static_cast<uint32_t>(INT32_MAX)) ? static_cast<int>(w_u) : 0;
+    const int32_t raw_h = static_cast<int32_t>(h_raw_u);
+    dim.height = (raw_h == INT32_MIN) ? 0 : std::abs(raw_h);
+    dim.valid = (dim.width > 0 && dim.height > 0);
+    return dim;
+  }
+
+  // 2b. Headerless DIB (BITMAPINFOHEADER / V2 / V3 / V4 / V5)
+  if (TryParseHeaderlessDib(buf, bytes, &dim.width, &dim.height)) {
     dim.valid = (dim.width > 0 && dim.height > 0);
     return dim;
   }

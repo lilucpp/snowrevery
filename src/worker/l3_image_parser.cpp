@@ -16,13 +16,15 @@
 #include "common/format_categories.h"
 #include "common/logger.h"
 #include "common/system_env.h"
+#include "worker/ocr/image_decoder.h"
 #include "worker/ocr/ocr_engine_factory.h"
 
 namespace snowrevery {
 namespace worker {
 
 L3ImageParser::L3ImageParser(ocr::OcrMode mode, const std::string &models_dir)
-    : mode_(mode),
+    : filter_(ocr::FilterOptions::StandaloneDefaults()),
+      mode_(mode),
       models_dir_(models_dir),
       last_ocr_active_time_(std::chrono::steady_clock::now()) {
   // Lazy init: ocr_engine_ remains nullptr until actual image OCR is required.
@@ -104,42 +106,6 @@ bool L3ImageParser::Parse(const std::string &file_path, const std::string &ext, 
   return ParseInternal(file_path, nullptr, 0, ext, out_utf8_text, nullptr);
 }
 
-bool L3ImageParser::RecognizeSingleImage(const std::string &file_path, const cv::Mat &raw_img,
-                                         std::string *out_utf8_text, std::string *out_error) {
-  cv::Mat img = ocr::ImageFilter::NormalizeToBgr(raw_img);
-  if (img.empty()) {
-    LOG_ERROR("[L3ImageParser] Failed to decode image '{}'", file_path);
-    if (out_error) *out_error = "Failed to decode raster image";
-    return false;
-  }
-
-  auto decision = filter_.CheckDecodedImage(img);
-  if (decision != ocr::FilterDecision::kPass) {
-    LOG_INFO("[L3ImageParser] Filtered image '{}' after decoding (reason: {})", file_path, static_cast<int>(decision));
-    return true;  // Clean skip
-  }
-
-  auto ocr_res = ocr_engine_->Recognize(img);
-  if (!ocr_res.success) {
-    LOG_ERROR("[L3ImageParser] OCR recognition failed for '{}'", file_path);
-    if (out_error) *out_error = "OCR recognition failed";
-    return false;
-  }
-
-  size_t eff_chars = ocr::ImageFilter::CountEffectiveChars(ocr_res.full_text);
-  if (eff_chars < min_effective_chars_) {
-    LOG_INFO(
-        "[L3ImageParser] Filtered image '{}': insufficient text ({} effective chars < {}, {} boxes), skipping body "
-        "index",
-        file_path, eff_chars, min_effective_chars_, ocr_res.lines.size());
-    out_utf8_text->clear();
-    return true;
-  }
-
-  *out_utf8_text = ocr_res.full_text;
-  return true;
-}
-
 bool L3ImageParser::ParseInternal(const std::string &file_path, const uint8_t *raw_bytes, size_t raw_size,
                                   const std::string &ext, std::string *out_utf8_text, std::string *out_error) {
   if (!out_utf8_text) return false;
@@ -186,43 +152,30 @@ bool L3ImageParser::ParseInternal(const std::string &file_path, const uint8_t *r
   }
   last_ocr_active_time_ = std::chrono::steady_clock::now();
 
-  // 3. Multi-page TIFF handling (file path mode; memory buffer decodes via cv::imdecode below)
-  if (raw_bytes == nullptr && (lower_ext == "tiff" || lower_ext == "tif")) {
-    std::vector<cv::Mat> pages;
-    if (cv::imreadmulti(file_path, pages, cv::IMREAD_UNCHANGED) && !pages.empty()) {
-      std::string full_text;
-      for (size_t i = 0; i < pages.size(); ++i) {
-        cv::Mat bgr_page = ocr::ImageFilter::NormalizeToBgr(pages[i]);
-        if (filter_.CheckDecodedImage(bgr_page) != ocr::FilterDecision::kPass) continue;
-        auto ocr_res = ocr_engine_->Recognize(bgr_page);
-        if (ocr_res.success && !ocr_res.full_text.empty()) {
-          if (!full_text.empty()) full_text += "\n";
-          full_text += ocr_res.full_text;
-        }
-      }
-      if (min_effective_chars_ > 0 && ocr::ImageFilter::CountEffectiveChars(full_text) < min_effective_chars_) {
-        full_text.clear();
-      }
-      *out_utf8_text = full_text;
-      return true;
-    }
+  // 3. Unified raster decoding (memory buffer or file: multi-page TIFF, GIF keyframes, DIB, EXIF JPEG, etc.)
+  std::vector<cv::Mat> pages;
+  bool is_gif = false;
+  const bool decoded =
+      (raw_bytes != nullptr)
+          ? ocr::DecodeImagePagesFromBuffer(raw_bytes, raw_size, &pages, &is_gif)
+          : ocr::DecodeImagePagesFromFile(file_path, lower_ext, filter_.options().max_file_size, &pages, &is_gif);
+  if (!decoded || pages.empty()) {
+    LOG_ERROR("[L3ImageParser] Failed to decode image '{}'", file_path);
+    if (out_error) *out_error = "Failed to decode raster image";
+    return false;
   }
 
-  // 4. Raster bitmap decoding (from memory buffer or disk file)
-  cv::Mat raw_img;
-  if (raw_bytes != nullptr) {
-    if (raw_size == 0 || raw_size > static_cast<size_t>(INT_MAX)) {
-      if (out_error) *out_error = "Invalid image buffer size";
-      return false;
-    }
-    cv::Mat buf_view(1, static_cast<int>(raw_size), CV_8UC1, const_cast<uint8_t *>(raw_bytes));
-    raw_img = cv::imdecode(buf_view, cv::IMREAD_UNCHANGED);
-  } else {
-    std::string native_path = common::EncodingUtils::ToNativeAnsiPath(file_path);
-    raw_img = cv::imread(native_path, cv::IMREAD_UNCHANGED);
+  bool filtered = false;
+  if (!ocr::RecognizeDecodedPages(*ocr_engine_, filter_, pages, is_gif, min_effective_chars_, &filtered,
+                                  out_utf8_text)) {
+    LOG_ERROR("[L3ImageParser] OCR recognition failed for '{}'", file_path);
+    if (out_error) *out_error = "OCR recognition failed";
+    return false;
   }
-
-  return RecognizeSingleImage(file_path, raw_img, out_utf8_text, out_error);
+  if (filtered) {
+    LOG_INFO("[L3ImageParser] Filtered image '{}' (blank or insufficient text < {})", file_path, min_effective_chars_);
+  }
+  return true;
 }
 
 bool L3ImageParser::Parse(const ParseContext &ctx, ExtractedDocument *out_doc) {

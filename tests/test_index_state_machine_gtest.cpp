@@ -816,8 +816,9 @@ TEST_F(IndexStateMachineTest, WpsPresetExtensionsDefaultEnabled) {
 TEST_F(IndexStateMachineTest, DerivativeOfficeWpsOdfExtensionsDefaultEnabled) {
   const auto defaults = IndexConfig::GetDefaultSupportedExtensions();
   const std::vector<std::string> derivative_exts = {
-      "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm", "dot",
-      "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",  "eid",  "eis",  "eip",
+      "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm",
+      "dot",  "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",  "eid",
+      "eis",  "eip",  "ofd",  "uof",  "uot",  "uott", "uos",  "uost", "uop",  "uopt",
   };
   IndexConfig cfg;
   for (const auto &ext : derivative_exts) {

@@ -12,7 +12,7 @@ namespace snowrevery {
 namespace worker {
 namespace ocr {
 
-enum class FilterDecision {
+enum class FilterDecision : std::uint8_t {
   kPass = 0,
   kTooSmallIconOrThumbnail = 1,
   kExtremeAspectRatioStrip = 2,
@@ -39,6 +39,20 @@ struct FilterOptions {
   double min_std_dev = 8.0;                               // stddev < 8 is solid single color
   size_t min_effective_chars = kDefaultMinEffectiveChars; // Minimum informative chars to keep OCR result
   bool filter_cache_thumbnails = true;                    // Pre-filter WeAppIcon, Thumb, Emoji, etc.
+
+  static FilterOptions EmbeddedDefaults() { return FilterOptions{}; }
+
+  static FilterOptions StandaloneDefaults() {
+    FilterOptions opts;
+    opts.min_side = 0;
+    opts.max_aspect_ratio = 0.0f;
+    opts.max_file_size = 64ULL * 1024ULL * 1024ULL;
+    opts.max_image_pixels = 64ULL * 1024ULL * 1024ULL;
+    opts.min_std_dev = 3.0;
+    opts.min_effective_chars = kDefaultMinEffectiveChars;
+    opts.filter_cache_thumbnails = true;
+    return opts;
+  }
 };
 
 class ImageFilter {

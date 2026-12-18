@@ -354,6 +354,7 @@ add_library(snowrevery_worker_lib STATIC
     src/worker/l2_office_parser.cpp
     src/worker/l3_image_parser.cpp
     src/worker/parser_registry.cpp
+    src/worker/ocr/image_decoder.cpp
     src/worker/ocr/image_filter.cpp
     src/worker/ocr/ppocr_v6_engine.cpp
     src/worker/ocr/ocr_engine_factory.cpp
@@ -363,6 +364,7 @@ target_include_directories(snowrevery_worker_lib PUBLIC
     src
     schema
     third_party/miniz
+    third_party/stb
     third_party/doctotext/include
     third_party/utfcpp/source
     third_party/onnxruntime/include

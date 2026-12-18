@@ -40,8 +40,13 @@
 // cppcheck-suppress preprocessorErrorDirective
 #error "DocToText header version mismatch: Snowrevery requires DocToText >= 5.1.6 headers."
 #endif
+#if !defined(DOCTOTEXT_PARSER_OFD) || !defined(DOCTOTEXT_PARSER_UOF)
+// cppcheck-suppress preprocessorErrorDirective
+#error "DocToText headers lack DOCTOTEXT_PARSER_OFD/DOCTOTEXT_PARSER_UOF support."
+#endif
 #include "miniz.h"
 #include "utf8.h"
+#include "worker/ocr/image_decoder.h"
 #include "worker/ocr/image_filter.h"
 #include "worker/ocr/ocr_engine_factory.h"
 
@@ -122,6 +127,14 @@ const std::unordered_map<std::string, int> &GetParserTypeMap() {
       // Other structured documents
       {"rtf", DOCTOTEXT_PARSER_RTF},
       {"pdf", DOCTOTEXT_PARSER_PDF},
+      {"ofd", DOCTOTEXT_PARSER_OFD},
+      {"uof", DOCTOTEXT_PARSER_UOF},
+      {"uot", DOCTOTEXT_PARSER_UOF},
+      {"uott", DOCTOTEXT_PARSER_UOF},
+      {"uos", DOCTOTEXT_PARSER_UOF},
+      {"uost", DOCTOTEXT_PARSER_UOF},
+      {"uop", DOCTOTEXT_PARSER_UOF},
+      {"uopt", DOCTOTEXT_PARSER_UOF},
       {"xlsb", DOCTOTEXT_PARSER_XLSB},
       {"eml", DOCTOTEXT_PARSER_EML},
       {"fodt", DOCTOTEXT_PARSER_ODFXML},
@@ -673,21 +686,19 @@ std::string L2OfficeParser::RunEmbeddedImageOcr(const std::string &image_name, c
     return "";
   }
 
-  const ocr::ImageFilter filter;
+  const ocr::ImageFilter filter(ocr::FilterOptions::EmbeddedDefaults());
   // 1. Fast zero-copy header probe before decoding (< 1 microsecond, 0 memory allocation)
-  auto dim = ocr::ImageFilter::ProbeBufferDimensions(reinterpret_cast<const uint8_t *>(image_buffer), image_size);
-  if (dim.valid && filter.CheckDimensions(dim.width, dim.height) != ocr::FilterDecision::kPass) {
-    return "";  // Drop icons, bullets, extreme strips, and pixel bombs without decoding
+  if (filter.PrecheckBuffer(image_name, reinterpret_cast<const uint8_t *>(image_buffer), image_size) !=
+      ocr::FilterDecision::kPass) {
+    return "";  // Drop icons, bullets, extreme strips, cache thumbnails, and pixel bombs without decoding
   }
 
   try {
-    std::vector<uint8_t> buf(reinterpret_cast<const uint8_t *>(image_buffer),
-                             reinterpret_cast<const uint8_t *>(image_buffer) + image_size);
-    cv::Mat raw_img = cv::imdecode(buf, cv::IMREAD_UNCHANGED);
-    cv::Mat img = ocr::ImageFilter::NormalizeToBgr(raw_img);
-    if (img.empty()) return "";
-
-    if (filter.CheckDecodedImage(img) != ocr::FilterDecision::kPass) {
+    std::vector<cv::Mat> pages;
+    bool is_gif = false;
+    if (!ocr::DecodeImagePagesFromBuffer(reinterpret_cast<const uint8_t *>(image_buffer), image_size, &pages,
+                                         &is_gif) ||
+        pages.empty()) {
       return "";
     }
 
@@ -706,11 +717,19 @@ std::string L2OfficeParser::RunEmbeddedImageOcr(const std::string &image_name, c
     }
     last_embedded_ocr_active_time_ = std::chrono::steady_clock::now();
 
-    auto ocr_res = ocr_engine_->Recognize(img);
+    std::string out_text;
+    bool filtered = false;
+    bool stopped_early = false;
+    const auto should_stop = [budget]() { return budget && budget->IsExpired(); };
+    const bool ok =
+        ocr::RecognizeDecodedPages(*ocr_engine_, filter, pages, is_gif, filter.options().min_effective_chars, &filtered,
+                                   &out_text, should_stop, &stopped_early);
+    if (stopped_early && budget) {
+      ++budget->skipped_count;
+    }
     last_embedded_ocr_active_time_ = std::chrono::steady_clock::now();
-    if (ocr_res.success &&
-        ocr::ImageFilter::CountEffectiveChars(ocr_res.full_text) >= filter.options().min_effective_chars) {
-      return ocr_res.full_text;
+    if (ok && !filtered) {
+      return out_text;
     }
   } catch (const std::exception &e) {
     LOG_WARN("[OfficeParser] Embedded image OCR failed for {}: {}", image_name, e.what());
