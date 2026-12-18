@@ -211,6 +211,7 @@ std::string SniffExtensionFromBuffer(const char *buf, size_t len) {
         if (len >= 12 && std::memcmp(buf, "RIFF", 4) == 0 && std::memcmp(buf + 8, "WEBP", 4) == 0) return "webp";
         if (len >= 2 && std::memcmp(buf, "BM", 2) == 0) return "bmp";
         if (len >= 40 && ocr::TryParseHeaderlessDib(reinterpret_cast<const uint8_t *>(buf), len)) return "dib";
+        if (len >= 9 && ocr::IsFitsHeader(reinterpret_cast<const uint8_t *>(buf), len)) return "fit";
         if (len >= 4 && (std::memcmp(buf, "II*\x00", 4) == 0 || std::memcmp(buf, "MM\x00*", 4) == 0)) return "tiff";
         return "png";
       default:

@@ -4,6 +4,7 @@
 #include "worker/ocr/image_filter.h"
 
 #include <algorithm>
+#include <cctype>
 #include <climits>
 #include <cmath>
 #include <cstring>
@@ -18,6 +19,18 @@
 namespace snowrevery {
 namespace worker {
 namespace ocr {
+
+namespace {
+
+bool IsPixFilename(const std::string &path) {
+  if (path.size() < 4) return false;
+  std::string tail = path.substr(path.size() - 4);
+  std::transform(tail.begin(), tail.end(), tail.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return tail == ".pix";
+}
+
+}  // namespace
 
 ImageFilter::ImageFilter(FilterOptions options) : options_(options) {}
 
@@ -61,6 +74,18 @@ FilterDecision ImageFilter::PrecheckFile(const std::string &file_path, uint64_t 
   if (dim.valid) {
     return CheckDimensions(dim.width, dim.height);
   }
+  if (IsPixFilename(file_path)) {
+    auto f = common::EncodingUtils::OpenIfstream(file_path, std::ios::binary);
+    if (f.is_open()) {
+      uint8_t hdr[10] = {};
+      f.read(reinterpret_cast<char *>(hdr), sizeof(hdr));
+      int pw = 0;
+      int ph = 0;
+      if (TryParseAliasPixHeader(hdr, static_cast<size_t>(f.gcount()), &pw, &ph)) {
+        return CheckDimensions(pw, ph);
+      }
+    }
+  }
 
   return FilterDecision::kPass;
 }
@@ -78,6 +103,11 @@ FilterDecision ImageFilter::PrecheckBuffer(const std::string &file_path, const u
   ImageDimension dim = ProbeBufferDimensions(buf, bytes);
   if (dim.valid) {
     return CheckDimensions(dim.width, dim.height);
+  }
+  int pw = 0;
+  int ph = 0;
+  if (IsPixFilename(file_path) && TryParseAliasPixHeader(buf, bytes, &pw, &ph)) {
+    return CheckDimensions(pw, ph);
   }
   return FilterDecision::kPass;
 }
@@ -240,6 +270,15 @@ ImageDimension ImageFilter::ProbeBufferDimensions(const uint8_t *buf, size_t byt
 
   // 2b. Headerless DIB (BITMAPINFOHEADER / V2 / V3 / V4 / V5)
   if (TryParseHeaderlessDib(buf, bytes, &dim.width, &dim.height)) {
+    dim.valid = (dim.width > 0 && dim.height > 0);
+    return dim;
+  }
+
+  // 2c. FITS ("SIMPLE  =")
+  FitsHeaderInfo fits_info;
+  if (TryParseFitsHeader(buf, bytes, &fits_info)) {
+    dim.width = fits_info.width;
+    dim.height = fits_info.height;
     dim.valid = (dim.width > 0 && dim.height > 0);
     return dim;
   }

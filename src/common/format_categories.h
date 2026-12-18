@@ -163,6 +163,9 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
            {"jfif", "JPEG 文件交换格式", false},
            {"pnm", "便携式任意图文件", false},
            {"gif", "GIF 图像文件", false},
+           {"fit", "FITS 科学/天文栅格图像", false},
+           {"fits", "FITS 图像文件", false},
+           {"pix", "Alias PIX 光栅图像", false},
        }},
       {"网页与样式表",
        "HTML 超文本网页与层叠样式表格式",
@@ -296,8 +299,9 @@ inline bool IsSupportedArchiveExtension(const std::string &ext) {
 }
 
 inline const std::unordered_set<std::string> &GetSupportedImageExtensions() {
-  static const std::unordered_set<std::string> kImageExts = {"png",  "jpg", "jpeg", "jfif", "bmp", "dib", "webp",
-                                                             "tiff", "tif", "gif",  "svg",  "pnm", "ppm", "pgm"};
+  static const std::unordered_set<std::string> kImageExts = {"png",  "jpg",  "jpeg", "jfif", "bmp", "dib",
+                                                             "webp", "tiff", "tif",  "gif",  "fit", "fits",
+                                                             "pix",  "svg",  "pnm",  "ppm",  "pgm"};
   return kImageExts;
 }
 

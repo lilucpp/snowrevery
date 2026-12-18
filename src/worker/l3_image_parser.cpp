@@ -157,7 +157,7 @@ bool L3ImageParser::ParseInternal(const std::string &file_path, const uint8_t *r
   bool is_gif = false;
   const bool decoded =
       (raw_bytes != nullptr)
-          ? ocr::DecodeImagePagesFromBuffer(raw_bytes, raw_size, &pages, &is_gif)
+          ? ocr::DecodeImagePagesFromBuffer(raw_bytes, raw_size, &pages, &is_gif, lower_ext)
           : ocr::DecodeImagePagesFromFile(file_path, lower_ext, filter_.options().max_file_size, &pages, &is_gif);
   if (!decoded || pages.empty()) {
     LOG_ERROR("[L3ImageParser] Failed to decode image '{}'", file_path);

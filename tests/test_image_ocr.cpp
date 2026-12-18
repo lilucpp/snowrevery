@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -218,8 +219,30 @@ void TestImageFilter() {
     require_true(standalone.CheckDimensions(1080, 12000) == FilterDecision::kPass, "Standalone long strip allowed");
     require_true(standalone.CheckDimensions(10000, 10000) == FilterDecision::kTooManyPixels,
                  "Standalone 100MP rejected");
+
+    // 9. Test FITS & Alias PIX header dimension probing
+    std::vector<uint8_t> fits(2880, ' ');
+    auto set_card = [&](size_t idx, const std::string &text) {
+      std::memcpy(fits.data() + idx * 80, text.data(), (std::min)(size_t{80}, text.size()));
+    };
+    set_card(0, "SIMPLE  =                    T");
+    set_card(1, "BITPIX  =                    8");
+    set_card(2, "NAXIS   =                    3");
+    set_card(3, "NAXIS1  =                  826");
+    set_card(4, "NAXIS2  =                 1169");
+    set_card(5, "NAXIS3  =                    3");
+    set_card(6, "END");
+    auto fdim = ImageFilter::ProbeBufferDimensions(fits.data(), fits.size());
+    require_true(fdim.valid && fdim.width == 826 && fdim.height == 1169, "FITS 826x1169 probe");
+
+    std::vector<uint8_t> pix_tiny = {0, 16, 0, 16, 0, 0, 0, 0, 0, 24};
+    require_true(filter.PrecheckBuffer("small.pix", pix_tiny.data(), pix_tiny.size()) ==
+                     FilterDecision::kTooSmallIconOrThumbnail,
+                 "Embedded 16x16 .pix rejected");
+    require_true(standalone.PrecheckBuffer("small.pix", pix_tiny.data(), pix_tiny.size()) == FilterDecision::kPass,
+                 "Standalone 16x16 .pix allowed");
   }
-  std::cout << "  Headerless DIB probe & StandaloneDefaults check: PASS\n";
+  std::cout << "  Headerless DIB, FITS, Alias PIX & StandaloneDefaults check: PASS\n";
 
   std::cout << ">>> Test 1 (Scientific Image Filter): SUCCESS!\n";
 }
@@ -337,8 +360,8 @@ void TestL3ImageParser() {
   L3ImageParser parser(OcrMode::kNormal, snowrevery::test::FindModelsDir());
 
   // Check supported extensions
-  std::vector<std::string> exts = {"png",  "jpg",  "jpeg", "jfif", "bmp", "dib",
-                                   "webp", "tiff", "tif",  "gif",  "pnm", "svg"};
+  std::vector<std::string> exts = {"png", "jpg", "jpeg", "jfif", "bmp", "dib", "webp", "tiff",
+                                   "tif", "gif", "fit",  "fits", "pix", "pnm", "svg"};
   for (const auto &e : exts) {
     if (!parser.IsSupported(e)) {
       throw std::runtime_error("Expected image extension supported: " + e);
@@ -347,7 +370,8 @@ void TestL3ImageParser() {
   if (parser.IsSupported("tga")) {
     throw std::runtime_error("Unexpectedly supported extension: tga");
   }
-  std::cout << "  Format support validated: png, jpg, jpeg, jfif, bmp, dib, webp, tiff, tif, gif, pnm, svg.\n";
+  std::cout << "  Format support validated: png, jpg, jpeg, jfif, bmp, dib, webp, tiff, tif, gif, fit, fits, pix, pnm, "
+               "svg.\n";
 
   SyntheticDataset syn;
   std::string img_dataset = snowrevery::test::FindTestDatasetDir() + "/img";
@@ -553,6 +577,99 @@ void TestL3ImageParser() {
       throw std::runtime_error("Animated GIF dedup/content check failed: " + gif_text);
     }
     std::cout << "  Animated GIF89a keyframe & deduplication check: PASS\n";
+  }
+
+  // Test FITS (.fit) and Alias PIX (.pix) file + buffer parsing
+  {
+    cv::Mat canvas(180, 520, CV_8UC3, cv::Scalar(255, 255, 255));
+    cv::putText(canvas, "FITS PIX TEST 2026", cv::Point(30, 110), cv::FONT_HERSHEY_SIMPLEX, 1.1, cv::Scalar(0, 0, 0), 2,
+                cv::LINE_AA);
+
+    // 1. FITS (BITPIX=8, NAXIS=3, flipped bottom-up)
+    cv::Mat flipped;
+    cv::flip(canvas, flipped, 0);
+    const size_t plane_sz = static_cast<size_t>(flipped.rows) * static_cast<size_t>(flipped.cols);
+    std::vector<uint8_t> fits_bytes(2880 + plane_sz * 3, ' ');
+    auto set_card = [&](size_t idx, const std::string &text) {
+      std::memcpy(fits_bytes.data() + idx * 80, text.data(), (std::min)(size_t{80}, text.size()));
+    };
+    set_card(0, "SIMPLE  =                    T");
+    set_card(1, "BITPIX  =                    8");
+    set_card(2, "NAXIS   =                    3");
+    set_card(3, "NAXIS1  =                  520");
+    set_card(4, "NAXIS2  =                  180");
+    set_card(5, "NAXIS3  =                    3");
+    set_card(6, "END");
+    std::vector<cv::Mat> ch;
+    cv::split(flipped, ch);  // B, G, R
+    std::memcpy(fits_bytes.data() + 2880 + 0 * plane_sz, ch[2].data, plane_sz);
+    std::memcpy(fits_bytes.data() + 2880 + 1 * plane_sz, ch[1].data, plane_sz);
+    std::memcpy(fits_bytes.data() + 2880 + 2 * plane_sz, ch[0].data, plane_sz);
+
+    std::string fit_path = (std::filesystem::path(syn.dir) / "sample.fit").string();
+    {
+      std::ofstream ofs(fit_path, std::ios::binary);
+      ofs.write(reinterpret_cast<const char *>(fits_bytes.data()), static_cast<std::streamsize>(fits_bytes.size()));
+    }
+    std::string fit_text;
+    if (!parser.Parse(fit_path, "fit", &fit_text) || fit_text.find("FITS") == std::string::npos) {
+      throw std::runtime_error("FITS file Parse check failed: " + fit_text);
+    }
+    ExtractedDocument fit_buf_doc;
+    ParseContext fit_ctx;
+    fit_ctx.file_path = "archive.zip#sample.fit";
+    fit_ctx.ext = "fit";
+    if (!parser.ParseBuffer(reinterpret_cast<const char *>(fits_bytes.data()), fits_bytes.size(), fit_ctx,
+                            &fit_buf_doc) ||
+        fit_buf_doc.utf8_text.find("FITS") == std::string::npos) {
+      throw std::runtime_error("FITS ParseBuffer check failed: " + fit_buf_doc.utf8_text);
+    }
+
+    // 2. Alias PIX (24bpp RLE BGR)
+    std::vector<uint8_t> pix_bytes;
+    auto push_u16_be = [&](uint16_t v) {
+      pix_bytes.push_back(static_cast<uint8_t>((v >> 8U) & 0xFFU));
+      pix_bytes.push_back(static_cast<uint8_t>(v & 0xFFU));
+    };
+    push_u16_be(static_cast<uint16_t>(canvas.cols));
+    push_u16_be(static_cast<uint16_t>(canvas.rows));
+    push_u16_be(0);
+    push_u16_be(0);
+    push_u16_be(24);
+    const cv::Vec3b *px = canvas.ptr<cv::Vec3b>(0);
+    const size_t total = static_cast<size_t>(canvas.rows) * static_cast<size_t>(canvas.cols);
+    size_t idx = 0;
+    while (idx < total) {
+      uint8_t run = 1;
+      while (run < 255 && idx + run < total && px[idx + run] == px[idx]) {
+        ++run;
+      }
+      pix_bytes.push_back(run);
+      pix_bytes.push_back(px[idx][0]);
+      pix_bytes.push_back(px[idx][1]);
+      pix_bytes.push_back(px[idx][2]);
+      idx += run;
+    }
+
+    std::string pix_path = (std::filesystem::path(syn.dir) / "sample.pix").string();
+    {
+      std::ofstream ofs(pix_path, std::ios::binary);
+      ofs.write(reinterpret_cast<const char *>(pix_bytes.data()), static_cast<std::streamsize>(pix_bytes.size()));
+    }
+    std::string pix_text;
+    if (!parser.Parse(pix_path, "pix", &pix_text) || pix_text.find("PIX") == std::string::npos) {
+      throw std::runtime_error("Alias PIX file Parse check failed: " + pix_text);
+    }
+    ExtractedDocument pix_buf_doc;
+    ParseContext pix_ctx;
+    pix_ctx.file_path = "archive.zip#sample.pix";
+    pix_ctx.ext = "pix";
+    if (!parser.ParseBuffer(reinterpret_cast<const char *>(pix_bytes.data()), pix_bytes.size(), pix_ctx,
+                            &pix_buf_doc) ||
+        pix_buf_doc.utf8_text.find("PIX") == std::string::npos) {
+      throw std::runtime_error("Alias PIX ParseBuffer check failed: " + pix_buf_doc.utf8_text);
+    }
+    std::cout << "  FITS (.fit) & Alias PIX (.pix) file + buffer check: PASS\n";
   }
 
   // Test OCR Engine Lazy Loading and Idle Unload / Reload

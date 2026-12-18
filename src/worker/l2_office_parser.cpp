@@ -694,10 +694,19 @@ std::string L2OfficeParser::RunEmbeddedImageOcr(const std::string &image_name, c
   }
 
   try {
+    std::string hint_ext;
+    const size_t slash = image_name.find_last_of("/\\");
+    const std::string base = (slash == std::string::npos) ? image_name : image_name.substr(slash + 1);
+    const size_t dot = base.find_last_of('.');
+    if (dot != std::string::npos && dot + 1 < base.size()) {
+      hint_ext = base.substr(dot + 1);
+      std::transform(hint_ext.begin(), hint_ext.end(), hint_ext.begin(),
+                     [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    }
     std::vector<cv::Mat> pages;
     bool is_gif = false;
-    if (!ocr::DecodeImagePagesFromBuffer(reinterpret_cast<const uint8_t *>(image_buffer), image_size, &pages,
-                                         &is_gif) ||
+    if (!ocr::DecodeImagePagesFromBuffer(reinterpret_cast<const uint8_t *>(image_buffer), image_size, &pages, &is_gif,
+                                         hint_ext) ||
         pages.empty()) {
       return "";
     }

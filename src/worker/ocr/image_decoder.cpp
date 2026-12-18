@@ -4,10 +4,12 @@
 #include "worker/ocr/image_decoder.h"
 
 #include <algorithm>
+#include <charconv>
 #include <climits>
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <locale>
 #include <memory>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
@@ -41,6 +43,19 @@ uint16_t ReadU16Le(const uint8_t *p) {
 uint32_t ReadU32Le(const uint8_t *p) {
   return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8U) | (static_cast<uint32_t>(p[2]) << 16U) |
          (static_cast<uint32_t>(p[3]) << 24U);
+}
+
+uint16_t ReadU16Be(const uint8_t *p) {
+  return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8U) | static_cast<uint16_t>(p[1]));
+}
+
+uint32_t ReadU32Be(const uint8_t *p) {
+  return (static_cast<uint32_t>(p[0]) << 24U) | (static_cast<uint32_t>(p[1]) << 16U) |
+         (static_cast<uint32_t>(p[2]) << 8U) | static_cast<uint32_t>(p[3]);
+}
+
+uint64_t ReadU64Be(const uint8_t *p) {
+  return (static_cast<uint64_t>(ReadU32Be(p)) << 32U) | static_cast<uint64_t>(ReadU32Be(p + 4));
 }
 
 void WriteU32Le(uint8_t *p, uint32_t v) {
@@ -109,6 +124,227 @@ bool IsGifHeader(const uint8_t *buf, size_t size) {
   if (!buf || size < 6) return false;
   return buf[0] == 'G' && buf[1] == 'I' && buf[2] == 'F' && buf[3] == '8' && (buf[4] == '7' || buf[4] == '9') &&
          buf[5] == 'a';
+}
+
+bool IsFitsHeader(const uint8_t *buf, size_t size) {
+  return buf && size >= 9 && std::memcmp(buf, "SIMPLE  =", 9) == 0;
+}
+
+bool TryParseFitsHeader(const uint8_t *buf, size_t size, FitsHeaderInfo *out_info) {
+  if (!IsFitsHeader(buf, size) || size < 2880) return false;
+
+  auto parse_int = [](const std::string &s, int *out) -> bool {
+    if (s.empty() || !out) return false;
+    int v = 0;
+    const char *begin = s.data();
+    const char *end = begin + s.size();
+    const auto res = std::from_chars(begin, end, v);
+    if (res.ec != std::errc() || res.ptr != end) return false;
+    *out = v;
+    return true;
+  };
+  auto parse_double = [](const std::string &s, double *out) -> bool {
+    if (s.empty() || !out) return false;
+    std::istringstream iss(s);
+    iss.imbue(std::locale::classic());
+    double v = 0.0;
+    if (!(iss >> v)) return false;
+    char extra = '\0';
+    if (iss >> extra) return false;
+    if (!std::isfinite(v)) return false;
+    *out = v;
+    return true;
+  };
+
+  FitsHeaderInfo info;
+  bool simple_true = false;
+  bool found_end = false;
+  constexpr size_t kBlock = 2880;
+  const size_t max_blocks = (std::min)(size / kBlock, size_t{256});
+
+  for (size_t blk = 0; blk < max_blocks && !found_end; ++blk) {
+    const size_t base = blk * kBlock;
+    for (size_t card_idx = 0; card_idx < 36; ++card_idx) {
+      std::string card(reinterpret_cast<const char *>(buf + base + card_idx * 80), 80);
+      const std::string key = TrimAsciiSpaces(card.substr(0, 8));
+      if (key == "END") {
+        info.data_offset = (blk + 1) * kBlock;
+        found_end = true;
+        break;
+      }
+      if (card.size() < 10 || card[8] != '=' || card[9] != ' ') continue;
+      std::string val = card.substr(10);
+      if (!val.empty()) {
+        const size_t q0 = val.find('\'');
+        const size_t slash = val.find('/');
+        if (slash != std::string::npos && (q0 == std::string::npos || slash < q0)) {
+          val.resize(slash);
+        }
+      }
+      val = TrimAsciiSpaces(val);
+      if (key == "SIMPLE") {
+        simple_true = (!val.empty() && val[0] == 'T');
+      } else if (key == "BITPIX") {
+        if (!parse_int(val, &info.bitpix)) return false;
+      } else if (key == "NAXIS") {
+        if (!parse_int(val, &info.naxis)) return false;
+      } else if (key == "NAXIS1") {
+        if (!parse_int(val, &info.width)) return false;
+      } else if (key == "NAXIS2") {
+        if (!parse_int(val, &info.height)) return false;
+      } else if (key == "NAXIS3") {
+        if (!parse_int(val, &info.channels)) return false;
+      } else if (key == "BSCALE") {
+        if (!parse_double(val, &info.bscale)) return false;
+      } else if (key == "BZERO") {
+        if (!parse_double(val, &info.bzero)) return false;
+      }
+    }
+  }
+
+  if (!found_end || !simple_true) return false;
+  if (info.naxis < 2 || info.naxis > 3 || info.width <= 0 || info.height <= 0 || info.width > 32768 ||
+      info.height > 32768) {
+    return false;
+  }
+  if (info.naxis == 2) info.channels = 1;
+  if (info.channels != 1 && info.channels != 3) return false;
+  if (info.bitpix != 8 && info.bitpix != 16 && info.bitpix != 32 && info.bitpix != -32 && info.bitpix != -64) {
+    return false;
+  }
+  if (out_info) *out_info = info;
+  return true;
+}
+
+bool TryParseAliasPixHeader(const uint8_t *buf, size_t size, int *out_width, int *out_height, int *out_bpp) {
+  if (!buf || size < 10) return false;
+  const int width = static_cast<int>(ReadU16Be(buf + 0));
+  const int height = static_cast<int>(ReadU16Be(buf + 2));
+  const int bpp = static_cast<int>(ReadU16Be(buf + 8));
+  if (width <= 0 || height <= 0 || (bpp != 24 && bpp != 8)) return false;
+  const uint64_t total_pixels = static_cast<uint64_t>(width) * static_cast<uint64_t>(height);
+  if (total_pixels > 64ULL * 1024ULL * 1024ULL) return false;
+  if (out_width) *out_width = width;
+  if (out_height) *out_height = height;
+  if (out_bpp) *out_bpp = bpp;
+  return true;
+}
+
+bool DecodeFitsFromMemory(const uint8_t *buf, size_t size, cv::Mat *out_bgr) {
+  if (!out_bgr) return false;
+  FitsHeaderInfo info;
+  if (!TryParseFitsHeader(buf, size, &info)) return false;
+
+  const uint64_t plane_pixels = static_cast<uint64_t>(info.width) * static_cast<uint64_t>(info.height);
+  if (plane_pixels > 64ULL * 1024ULL * 1024ULL) return false;
+  const size_t elem_bytes = static_cast<size_t>(std::abs(info.bitpix) / 8);
+  const uint64_t needed_bytes = plane_pixels * static_cast<uint64_t>(info.channels) * static_cast<uint64_t>(elem_bytes);
+  if (info.data_offset > size || needed_bytes > size - info.data_offset) return false;
+
+  const uint8_t *data = buf + info.data_offset;
+  std::vector<cv::Mat> bgr_planes(static_cast<size_t>(info.channels));
+
+  if (info.bitpix == 8 && info.bscale == 1.0 && info.bzero == 0.0) {
+    for (int c = 0; c < info.channels; ++c) {
+      cv::Mat plane(info.height, info.width, CV_8U);
+      if (!plane.isContinuous()) return false;
+      const uint8_t *src = data + static_cast<size_t>(c) * plane_pixels;
+      std::memcpy(plane.data, src, static_cast<size_t>(plane_pixels));
+      const int dst_idx = (info.channels == 3) ? (2 - c) : 0;
+      bgr_planes[static_cast<size_t>(dst_idx)] = std::move(plane);
+    }
+  } else {
+    for (int c = 0; c < info.channels; ++c) {
+      cv::Mat fplane(info.height, info.width, CV_64F);
+      if (!fplane.isContinuous()) return false;
+      const uint8_t *src = data + static_cast<size_t>(c) * plane_pixels * elem_bytes;
+      auto *dst = reinterpret_cast<double *>(fplane.data);
+      for (uint64_t i = 0; i < plane_pixels; ++i) {
+        const uint8_t *p = src + i * elem_bytes;
+        double raw_v = 0.0;
+        if (info.bitpix == 8) {
+          raw_v = static_cast<double>(p[0]);
+        } else if (info.bitpix == 16) {
+          raw_v = static_cast<double>(static_cast<int16_t>(ReadU16Be(p)));
+        } else if (info.bitpix == 32) {
+          raw_v = static_cast<double>(static_cast<int32_t>(ReadU32Be(p)));
+        } else if (info.bitpix == -32) {
+          const uint32_t bits = ReadU32Be(p);
+          float fv = 0.0f;
+          std::memcpy(&fv, &bits, sizeof(fv));
+          raw_v = std::isfinite(fv) ? static_cast<double>(fv) : 0.0;
+        } else {
+          const uint64_t bits = ReadU64Be(p);
+          double dv = 0.0;
+          std::memcpy(&dv, &bits, sizeof(dv));
+          raw_v = std::isfinite(dv) ? dv : 0.0;
+        }
+        const double scaled = raw_v * info.bscale + info.bzero;
+        dst[i] = std::isfinite(scaled) ? scaled : 0.0;
+      }
+      cv::Mat norm_u8;
+      cv::normalize(fplane, norm_u8, 0.0, 255.0, cv::NORM_MINMAX, CV_8U);
+      const int dst_idx = (info.channels == 3) ? (2 - c) : 0;
+      bgr_planes[static_cast<size_t>(dst_idx)] = std::move(norm_u8);
+    }
+  }
+
+  cv::Mat assembled;
+  if (info.channels == 1) {
+    cv::cvtColor(bgr_planes[0], assembled, cv::COLOR_GRAY2BGR);
+  } else {
+    cv::merge(bgr_planes, assembled);
+  }
+  // FITS pixel coordinates originate at the bottom-left (Y increases upwards).
+  cv::flip(assembled, *out_bgr, 0);
+  return true;
+}
+
+bool DecodeAliasPixFromMemory(const uint8_t *buf, size_t size, cv::Mat *out_bgr) {
+  if (!out_bgr) return false;
+  int width = 0;
+  int height = 0;
+  int bpp = 0;
+  if (!TryParseAliasPixHeader(buf, size, &width, &height, &bpp)) return false;
+
+  const uint64_t total_pixels = static_cast<uint64_t>(width) * static_cast<uint64_t>(height);
+  const size_t px_bytes = (bpp == 24) ? 3U : 1U;
+  cv::Mat img(height, width, (bpp == 24) ? CV_8UC3 : CV_8UC1);
+  if (!img.isContinuous()) return false;
+
+  uint8_t *dst = img.data;
+  uint64_t written = 0;
+  size_t pos = 10;
+
+  while (pos < size && written < total_pixels) {
+    const uint8_t run = buf[pos++];
+    if (run == 0 || px_bytes > size - pos || run > total_pixels - written) {
+      return false;
+    }
+    if (px_bytes == 3) {
+      const uint8_t b = buf[pos];
+      const uint8_t g = buf[pos + 1];
+      const uint8_t r = buf[pos + 2];
+      for (uint8_t k = 0; k < run; ++k) {
+        const size_t idx = static_cast<size_t>(written + k) * 3U;
+        dst[idx + 0] = b;
+        dst[idx + 1] = g;
+        dst[idx + 2] = r;
+      }
+    } else {
+      std::memset(dst + written, buf[pos], run);
+    }
+    pos += px_bytes;
+    written += run;
+  }
+
+  if (written != total_pixels) return false;
+  if (bpp == 8) {
+    cv::cvtColor(img, *out_bgr, cv::COLOR_GRAY2BGR);
+  } else {
+    *out_bgr = std::move(img);
+  }
+  return true;
 }
 
 bool TryParseHeaderlessDib(const uint8_t *buf, size_t size, int *out_width, int *out_height,
@@ -272,7 +508,8 @@ std::vector<cv::Mat> DecodeGifKeyframesFromMemory(const uint8_t *buf, size_t siz
   return keyframes;
 }
 
-bool DecodeImagePagesFromBuffer(const uint8_t *buf, size_t size, std::vector<cv::Mat> *out_pages, bool *out_is_gif) {
+bool DecodeImagePagesFromBuffer(const uint8_t *buf, size_t size, std::vector<cv::Mat> *out_pages, bool *out_is_gif,
+                                const std::string &hint_ext) {
   if (!buf || size == 0 || size > static_cast<size_t>(INT_MAX) || !out_pages) {
     return false;
   }
@@ -283,6 +520,24 @@ bool DecodeImagePagesFromBuffer(const uint8_t *buf, size_t size, std::vector<cv:
     if (out_is_gif) *out_is_gif = true;
     *out_pages = DecodeGifKeyframesFromMemory(buf, size);
     return !out_pages->empty();
+  }
+
+  if (IsFitsHeader(buf, size)) {
+    cv::Mat fits_img;
+    if (!DecodeFitsFromMemory(buf, size, &fits_img) || fits_img.empty()) {
+      return false;
+    }
+    out_pages->push_back(std::move(fits_img));
+    return true;
+  }
+
+  if (hint_ext == "pix") {
+    cv::Mat pix_img;
+    if (!DecodeAliasPixFromMemory(buf, size, &pix_img) || pix_img.empty()) {
+      return false;
+    }
+    out_pages->push_back(std::move(pix_img));
+    return true;
   }
 
   cv::Mat buf_view(1, static_cast<int>(size), CV_8UC1, const_cast<uint8_t *>(buf));
@@ -325,12 +580,12 @@ bool DecodeImagePagesFromFile(const std::string &file_path, const std::string &l
     out_pages->clear();
   }
 
-  if (lower_ext == "gif" || lower_ext == "dib") {
+  if (lower_ext == "gif" || lower_ext == "dib" || lower_ext == "fit" || lower_ext == "fits" || lower_ext == "pix") {
     std::vector<uint8_t> bytes;
     if (!ReadFileToBuffer(file_path, max_file_size, &bytes)) {
       return false;
     }
-    return DecodeImagePagesFromBuffer(bytes.data(), bytes.size(), out_pages, out_is_gif);
+    return DecodeImagePagesFromBuffer(bytes.data(), bytes.size(), out_pages, out_is_gif, lower_ext);
   }
 
   // Fallback for raster formats on disk: preserve JPEG EXIF orientation via IMREAD_COLOR
@@ -344,10 +599,10 @@ bool DecodeImagePagesFromFile(const std::string &file_path, const std::string &l
       uint8_t hdr[40] = {};
       ifs.read(reinterpret_cast<char *>(hdr), sizeof(hdr));
       const size_t n = static_cast<size_t>(ifs.gcount());
-      if (IsGifHeader(hdr, n) || TryParseHeaderlessDib(hdr, n)) {
+      if (IsGifHeader(hdr, n) || IsFitsHeader(hdr, n) || TryParseHeaderlessDib(hdr, n)) {
         std::vector<uint8_t> bytes;
         if (ReadFileToBuffer(file_path, max_file_size, &bytes)) {
-          return DecodeImagePagesFromBuffer(bytes.data(), bytes.size(), out_pages, out_is_gif);
+          return DecodeImagePagesFromBuffer(bytes.data(), bytes.size(), out_pages, out_is_gif, lower_ext);
         }
       }
       if (IsJpegHeader(hdr, n)) {
@@ -361,7 +616,7 @@ bool DecodeImagePagesFromFile(const std::string &file_path, const std::string &l
     // Fallback to u8path memory read when ANSI path fails (e.g., Windows without 8.3 short paths on Unicode dirs).
     std::vector<uint8_t> bytes;
     if (ReadFileToBuffer(file_path, max_file_size, &bytes)) {
-      return DecodeImagePagesFromBuffer(bytes.data(), bytes.size(), out_pages, out_is_gif);
+      return DecodeImagePagesFromBuffer(bytes.data(), bytes.size(), out_pages, out_is_gif, lower_ext);
     }
     return false;
   }
