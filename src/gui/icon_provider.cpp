@@ -166,6 +166,8 @@ QIcon IconProvider::GetFileIcon(const QString &extension_or_filename) {
     icon = RenderFileBadgeIcon("pdf", "#D32F2F", true);
   } else if (ext == "ofd") {
     icon = RenderFileBadgeIcon("OFD", "#B71C1C", true);
+  } else if (ext == "xps" || ext == "oxps") {
+    icon = RenderFileBadgeIcon("XPS", "#4527A0", true);
   } else if (ext == "uof") {
     icon = RenderFileBadgeIcon("UOF", "#1565C0", true);
   } else if (ext == "md" || ext == "markdown") {

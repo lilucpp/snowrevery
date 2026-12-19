@@ -258,7 +258,14 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
               {"txz", "XZ 压缩 TAR 归档包 (.tar.xz)", false},
               {"lzma", "LZMA 压缩文件", false},
           },
-      }};
+      },
+      {"固定版式文档 (XPS / OpenXPS)",
+       "微软与 ECMA-388 开放 XML 纸张规范版式文档",
+       {
+           {"xps", "Microsoft XPS 固定版式文档", true},
+           {"oxps", "OpenXPS 开放版式文档 (ECMA-388)", true},
+       },
+       false, true}};
   // clang-format on
   return kCategories;
 }

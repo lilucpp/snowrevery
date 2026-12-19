@@ -1289,9 +1289,9 @@ int main(int argc, char *argv[]) {
   // Test: Derivative OOXML / OLE2 / ODF / WPS extensions support & parsing
   {
     const std::vector<std::string> derivative_exts = {
-        "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm",
-        "dot",  "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",  "eid",
-        "eis",  "eip",  "ofd",  "uof",  "uot",  "uott", "uos",  "uost", "uop",  "uopt",
+        "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm", "dot",
+        "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",  "eid",  "eis",  "eip",
+        "ofd",  "xps",  "oxps", "uof",  "uot",  "uott", "uos",  "uost", "uop",  "uopt",
     };
     for (const auto &ext : derivative_exts) {
       CHECK(parser.IsSupported(ext));
@@ -1456,7 +1456,106 @@ int main(int argc, char *argv[]) {
     snowrevery::worker::ExtractedDocument uof_doc;
     CHECK(parser.Parse(uof_ctx, &uof_doc));
     CHECK(uof_doc.utf8_text.find("UofToken2026") != std::string::npos);
-    std::cout << "  [+] 合成 OFD 与 UOF 解析验证通过\n";
+
+    // Synthetic XPS (UTF-16LE + ImageBrush OCR) & OpenXPS parsing via DocToText XPSParser
+    auto to_u16le_bom = [](const std::string &ascii) {
+      std::string out;
+      out.push_back(static_cast<char>(0xFF));
+      out.push_back(static_cast<char>(0xFE));
+      for (char ch : ascii) {
+        out.push_back(ch);
+        out.push_back('\0');
+      }
+      return out;
+    };
+
+    cv::Mat xps_img(180, 600, CV_8UC3, cv::Scalar(255, 255, 255));
+    cv::putText(xps_img, "XpsScanToken2026", cv::Point(28, 112), cv::FONT_HERSHEY_SIMPLEX, 1.35, cv::Scalar(0, 0, 0), 3,
+                cv::LINE_AA);
+    std::vector<uchar> xps_png;
+    CHECK(cv::imencode(".png", xps_img, xps_png));
+
+    const std::string xps_path = test_dir + "/sample.xps";
+    {
+      mz_zip_archive z;
+      std::memset(&z, 0, sizeof(z));
+      CHECK(mz_zip_writer_init_file(&z, xps_path.c_str(), 0) == MZ_TRUE);
+      auto add_s = [&z](const char *n, const std::string &c) {
+        CHECK(mz_zip_writer_add_mem(&z, n, c.data(), c.size(), MZ_BEST_SPEED) == MZ_TRUE);
+      };
+      add_s("[Content_Types].xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+            "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+            "<Default Extension=\"fdseq\" ContentType=\"application/vnd.ms-package.xps-fixeddocumentsequence+xml\"/>"
+            "<Default Extension=\"fdoc\" ContentType=\"application/vnd.ms-package.xps-fixeddocument+xml\"/>"
+            "<Default Extension=\"fpage\" ContentType=\"application/vnd.ms-package.xps-fixedpage+xml\"/>"
+            "<Default Extension=\"png\" ContentType=\"image/png\"/></Types>");
+      add_s("_rels/.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            "<Relationship Id=\"r1\" Type=\"http://schemas.microsoft.com/xps/2005/06/fixedrepresentation\" "
+            "Target=\"/FixedDocSeq.fdseq\"/></Relationships>");
+      add_s("FixedDocSeq.fdseq",
+            to_u16le_bom("<FixedDocumentSequence xmlns=\"http://schemas.microsoft.com/xps/2005/06\">"
+                         "<DocumentReference Source=\"/Documents/1/FixedDoc.fdoc\"/></FixedDocumentSequence>"));
+      add_s("Documents/1/FixedDoc.fdoc",
+            to_u16le_bom("<FixedDocument xmlns=\"http://schemas.microsoft.com/xps/2005/06\">"
+                         "<PageContent Source=\"Pages/1.fpage\"/></FixedDocument>"));
+      add_s("Documents/1/Pages/1.fpage",
+            to_u16le_bom("<FixedPage xmlns=\"http://schemas.microsoft.com/xps/2005/06\" Width=\"600\" Height=\"180\">"
+                         "<Glyphs OriginX=\"20\" OriginY=\"30\" FontRenderingEmSize=\"12\" "
+                         "UnicodeString=\"XpsTextToken2026\"/>"
+                         "<Path Data=\"M 0,0 L 600,0 L 600,180 L 0,180 Z\"><Path.Fill>"
+                         "<ImageBrush ImageSource=\"/Resources/scan.png\"/></Path.Fill></Path></FixedPage>"));
+      CHECK(mz_zip_writer_add_mem(&z, "Resources/scan.png", xps_png.data(), xps_png.size(), MZ_BEST_SPEED) == MZ_TRUE);
+      CHECK(mz_zip_writer_finalize_archive(&z) == MZ_TRUE);
+      CHECK(mz_zip_writer_end(&z) == MZ_TRUE);
+    }
+
+    const bool prev_xps_ocr = snowrevery::worker::L2OfficeParser::embedded_image_ocr();
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(true);
+    snowrevery::worker::ParseContext xps_ctx;
+    xps_ctx.file_path = xps_path;
+    xps_ctx.ext = "xps";
+    snowrevery::worker::ExtractedDocument xps_doc;
+    CHECK(parser.Parse(xps_ctx, &xps_doc));
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(prev_xps_ocr);
+    CHECK(xps_doc.utf8_text.find("XpsTextToken2026") != std::string::npos);
+    CHECK(xps_doc.utf8_text.find("XpsScanToken2026") != std::string::npos);
+
+    const std::string oxps_path = test_dir + "/sample.oxps";
+    {
+      mz_zip_archive z;
+      std::memset(&z, 0, sizeof(z));
+      CHECK(mz_zip_writer_init_file(&z, oxps_path.c_str(), 0) == MZ_TRUE);
+      auto add_s = [&z](const char *n, const std::string &c) {
+        CHECK(mz_zip_writer_add_mem(&z, n, c.data(), c.size(), MZ_BEST_SPEED) == MZ_TRUE);
+      };
+      add_s("FixedDocumentSequence.fdseq",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            "<FixedDocumentSequence xmlns=\"http://schemas.openxps.org/oxps/v1.0\">"
+            "<DocumentReference Source=\"/Documents/1/FixedDocument.fdoc\"/></FixedDocumentSequence>");
+      add_s("Documents/1/FixedDocument.fdoc",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            "<FixedDocument xmlns=\"http://schemas.openxps.org/oxps/v1.0\">"
+            "<PageContent Source=\"Pages/1.fpage\"/></FixedDocument>");
+      add_s("Documents/1/Pages/1.fpage",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            "<FixedPage xmlns=\"http://schemas.openxps.org/oxps/v1.0\" Width=\"793\" Height=\"1122\">"
+            "<Glyphs OriginX=\"40\" OriginY=\"80\" FontRenderingEmSize=\"14\" UnicodeString=\"OxpsToken2026\"/>"
+            "</FixedPage>");
+      CHECK(mz_zip_writer_finalize_archive(&z) == MZ_TRUE);
+      CHECK(mz_zip_writer_end(&z) == MZ_TRUE);
+    }
+    snowrevery::worker::ParseContext oxps_ctx;
+    oxps_ctx.file_path = oxps_path;
+    oxps_ctx.ext = "oxps";
+    snowrevery::worker::ExtractedDocument oxps_doc;
+    CHECK(parser.Parse(oxps_ctx, &oxps_doc));
+    CHECK(oxps_doc.utf8_text.find("OxpsToken2026") != std::string::npos);
+
+    std::cout << "  [+] 合成 OFD、UOF、XPS 与 OpenXPS 解析（含图片 OCR）验证通过\n";
   }
 
   // Cleanup

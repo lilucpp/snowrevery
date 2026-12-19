@@ -180,6 +180,8 @@ std::string SniffExtensionFromBuffer(const char *buf, size_t len) {
         return "ofd";
       case DOCTOTEXT_PARSER_UOF:
         return "uof";
+      case DOCTOTEXT_PARSER_XPS:
+        return "xps";
       case DOCTOTEXT_PARSER_DOC:
         return "doc";
       case DOCTOTEXT_PARSER_XLS:
