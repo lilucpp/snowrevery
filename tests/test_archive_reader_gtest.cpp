@@ -1,8 +1,9 @@
+#include <archive.h>
+#include <archive_entry.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <chrono>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -594,6 +595,371 @@ TEST_F(ArchiveReaderIntegrationTest, InspectsRealTestDatasetIfPresent) {
   }
   if (found_archives == 0) {
     GTEST_SKIP() << "No archive fixtures inside test_dataset";
+  }
+}
+
+TEST_F(ArchiveReaderIntegrationTest, SupportsAliasArchivesOptionalPackagesAndOfdInRawStream) {
+  const auto defaults = snowrevery::common::GetDefaultSupportedExtensions();
+  for (const char *opt : {"jar", "war", "ear", "a", "ar"}) {
+    EXPECT_TRUE(snowrevery::common::IsSupportedArchiveExtension(opt));
+    EXPECT_TRUE(snowrevery::common::IsOptionalArchiveExtension(opt));
+    EXPECT_EQ(defaults.count(opt), 0u) << "Optional archive should be disabled by default: " << opt;
+  }
+  for (const char *reg : {"iso", "tbz", "bz", "tlz", "lz", "tzma", "z"}) {
+    EXPECT_TRUE(snowrevery::common::IsSupportedArchiveExtension(reg));
+    EXPECT_FALSE(snowrevery::common::IsOptionalArchiveExtension(reg));
+  }
+
+  const std::string py = R"PY(
+import bz2, io, lzma, os, tarfile, zipfile
+
+root = r""")PY" + root_.string() +
+                         R"PY("""
+
+def make_tar_bytes(arcname, content):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tf:
+        info = tarfile.TarInfo(name=arcname)
+        info.size = len(content)
+        tf.addfile(info, io.BytesIO(content))
+    return buf.getvalue()
+
+def write_file(name, data):
+    with open(os.path.join(root, name), "wb") as f:
+        f.write(data)
+
+# 1. Alias tar archives: .tbz, .tar.bz, .tzma
+write_file("alias.tbz", bz2.compress(make_tar_bytes("tbz_doc.txt", b"TbzAliasToken2026")))
+write_file("alias.tar.bz", bz2.compress(make_tar_bytes("tarbz_doc.txt", b"TarBzAliasToken2026")))
+write_file("alias.tzma", lzma.compress(make_tar_bytes("tzma_doc.txt", b"TzmaAliasToken2026"), format=lzma.FORMAT_ALONE))
+
+# 2. Unix ar archives (.ar and .a)
+def make_ar(arcname, payload):
+    hdr_name = (arcname[:15] + "/").encode("ascii").ljust(16, b" ")
+    hdr = hdr_name + b"0           0     0     100644  " + f"{len(payload):<10d}".encode("ascii") + b"`\n"
+    out = b"!<arch>\n" + hdr + payload
+    if len(payload) % 2 == 1:
+        out += b"\n"
+    return out
+
+write_file("libsample.a", make_ar("a_doc.txt", b"ArLibToken2026"))
+write_file("pkg.ar", make_ar("ar_doc.txt", b"ArPkgToken2026"))
+
+# 3. Java archives (.jar, .war, .ear) nested inside outer bundle.zip
+def make_zip_bytes(arcname, payload):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(arcname, payload)
+    return buf.getvalue()
+
+with zipfile.ZipFile(os.path.join(root, "outer_bundle.zip"), "w", zipfile.ZIP_DEFLATED) as zf:
+    zf.writestr("app.jar", make_zip_bytes("jar_note.txt", b"JarOptionalToken2026"))
+    zf.writestr("web.war", make_zip_bytes("war_note.txt", b"WarOptionalToken2026"))
+    zf.writestr("ent.ear", make_zip_bytes("ear_note.txt", b"EarOptionalToken2026"))
+    zf.writestr("inner.a", make_ar("nested_a.txt", b"NestedArLibToken2026"))
+    zf.writestr("inner.tbz", bz2.compress(make_tar_bytes("nested_tbz.txt", b"NestedTbzToken2026")))
+)PY";
+  ASSERT_EQ(RunPythonScript(py), "");
+
+  snowrevery::worker::ArchiveReader reader;
+
+  // Verify alias containers (.tbz, .tar.bz, .tzma) work out-of-the-box
+  {
+    snowrevery::worker::ArchiveExtractOptions opts;
+    opts.enabled_exts = {"txt"};
+    const std::vector<std::pair<std::string, std::string>> alias_cases = {
+        {"alias.tbz", "TbzAliasToken2026"},
+        {"alias.tar.bz", "TarBzAliasToken2026"},
+        {"alias.tzma", "TzmaAliasToken2026"},
+    };
+    for (const auto &c : alias_cases) {
+      std::string combined;
+      std::string err;
+      EXPECT_TRUE(reader.Extract((root_ / c.first).string(), opts,
+                                 [&](const snowrevery::worker::ArchiveItem &item) {
+                                   if (item.event == snowrevery::worker::ArchiveItemEvent::kData && item.raw_data) {
+                                     combined.append(item.raw_data, item.raw_size);
+                                   }
+                                   return true;
+                                 },
+                                 &err))
+          << c.first << ": " << err;
+      EXPECT_NE(combined.find(c.second), std::string::npos) << c.first;
+    }
+  }
+
+  // Verify optional gating: outer_bundle.zip skips .jar/.war/.ear/.a when disabled, unpacks when enabled
+  {
+    snowrevery::worker::ArchiveExtractOptions opts_disabled;
+    opts_disabled.enabled_exts = {"txt"};
+    std::string body_disabled;
+    ASSERT_TRUE(reader.Extract((root_ / "outer_bundle.zip").string(), opts_disabled,
+                               [&](const snowrevery::worker::ArchiveItem &item) {
+                                 if (item.event == snowrevery::worker::ArchiveItemEvent::kData && item.raw_data) {
+                                   body_disabled.append(item.raw_data, item.raw_size);
+                                 }
+                                 return true;
+                               }));
+    EXPECT_NE(body_disabled.find("NestedTbzToken2026"), std::string::npos);
+    EXPECT_EQ(body_disabled.find("JarOptionalToken2026"), std::string::npos);
+    EXPECT_EQ(body_disabled.find("WarOptionalToken2026"), std::string::npos);
+    EXPECT_EQ(body_disabled.find("EarOptionalToken2026"), std::string::npos);
+    EXPECT_EQ(body_disabled.find("NestedArLibToken2026"), std::string::npos);
+
+    snowrevery::worker::ArchiveExtractOptions opts_enabled;
+    opts_enabled.enabled_exts = {"txt", "jar", "war", "ear", "a", "ar"};
+    std::string body_enabled;
+    ASSERT_TRUE(reader.Extract((root_ / "outer_bundle.zip").string(), opts_enabled,
+                               [&](const snowrevery::worker::ArchiveItem &item) {
+                                 if (item.event == snowrevery::worker::ArchiveItemEvent::kData && item.raw_data) {
+                                   body_enabled.append(item.raw_data, item.raw_size);
+                                 }
+                                 return true;
+                               }));
+    EXPECT_NE(body_enabled.find("NestedTbzToken2026"), std::string::npos);
+    EXPECT_NE(body_enabled.find("JarOptionalToken2026"), std::string::npos);
+    EXPECT_NE(body_enabled.find("WarOptionalToken2026"), std::string::npos);
+    EXPECT_NE(body_enabled.find("EarOptionalToken2026"), std::string::npos);
+    EXPECT_NE(body_enabled.find("NestedArLibToken2026"), std::string::npos);
+  }
+
+  // Verify top-level .a and .ar extract cleanly when enabled
+  for (const auto &c : std::vector<std::pair<std::string, std::string>>{{"libsample.a", "ArLibToken2026"},
+                                                                        {"pkg.ar", "ArPkgToken2026"}}) {
+    snowrevery::worker::ArchiveExtractOptions opts;
+    opts.enabled_exts = {"txt", "a", "ar"};
+    std::string body;
+    ASSERT_TRUE(reader.Extract((root_ / c.first).string(), opts, [&](const snowrevery::worker::ArchiveItem &item) {
+      if (item.event == snowrevery::worker::ArchiveItemEvent::kData && item.raw_data) {
+        body.append(item.raw_data, item.raw_size);
+      }
+      return true;
+    }));
+    EXPECT_NE(body.find(c.second), std::string::npos) << c.first;
+  }
+
+  // Build a completely self-contained multi-layer archive matrix via libarchive (no external private fixtures):
+  // synthetic_matrix.tar.gz -> mid.7z -> inner.zip -> base.tar -> 25 regular + 5 optional formats + boundary cases
+  {
+    enum class MemFmt { kTar, kZip, k7z, kIso, kAr, kRaw };
+    enum class MemFlt { kNone, kGzip, kBzip2, kXz, kLzma, kLzip, kCompress };
+
+    auto build_mem = [](MemFmt fmt, MemFlt flt, const std::vector<std::pair<std::string, std::string>> &entries) {
+      struct archive *a = archive_write_new();
+      EXPECT_NE(a, nullptr);
+      switch (flt) {
+        case MemFlt::kNone:
+          EXPECT_EQ(archive_write_add_filter_none(a), ARCHIVE_OK);
+          break;
+        case MemFlt::kGzip:
+          EXPECT_EQ(archive_write_add_filter_gzip(a), ARCHIVE_OK);
+          break;
+        case MemFlt::kBzip2:
+          EXPECT_EQ(archive_write_add_filter_bzip2(a), ARCHIVE_OK);
+          break;
+        case MemFlt::kXz:
+          EXPECT_EQ(archive_write_add_filter_xz(a), ARCHIVE_OK);
+          break;
+        case MemFlt::kLzma:
+          EXPECT_EQ(archive_write_add_filter_lzma(a), ARCHIVE_OK);
+          break;
+        case MemFlt::kLzip:
+          EXPECT_EQ(archive_write_add_filter_lzip(a), ARCHIVE_OK);
+          break;
+        case MemFlt::kCompress:
+          EXPECT_EQ(archive_write_add_filter_compress(a), ARCHIVE_OK);
+          break;
+      }
+      switch (fmt) {
+        case MemFmt::kTar:
+          EXPECT_EQ(archive_write_set_format_pax_restricted(a), ARCHIVE_OK);
+          break;
+        case MemFmt::kZip:
+          EXPECT_EQ(archive_write_set_format_zip(a), ARCHIVE_OK);
+          break;
+        case MemFmt::k7z:
+          EXPECT_EQ(archive_write_set_format_7zip(a), ARCHIVE_OK);
+          break;
+        case MemFmt::kIso:
+          EXPECT_EQ(archive_write_set_format_iso9660(a), ARCHIVE_OK);
+          break;
+        case MemFmt::kAr:
+          EXPECT_EQ(archive_write_set_format_ar_svr4(a), ARCHIVE_OK);
+          break;
+        case MemFmt::kRaw:
+          EXPECT_EQ(archive_write_set_format_raw(a), ARCHIVE_OK);
+          break;
+      }
+
+      std::vector<char> buf(1024u * 1024u);
+      size_t used = 0;
+      EXPECT_EQ(archive_write_open_memory(a, buf.data(), buf.size(), &used), ARCHIVE_OK);
+      for (const auto &kv : entries) {
+        struct archive_entry *e = archive_entry_new();
+        archive_entry_set_pathname(e, kv.first.c_str());
+        archive_entry_set_size(e, static_cast<la_int64_t>(kv.second.size()));
+        archive_entry_set_filetype(e, AE_IFREG);
+        archive_entry_set_perm(e, 0644);
+        EXPECT_EQ(archive_write_header(a, e), ARCHIVE_OK);
+        if (!kv.second.empty()) {
+          EXPECT_EQ(archive_write_data(a, kv.second.data(), kv.second.size()),
+                    static_cast<la_ssize_t>(kv.second.size()));
+        }
+        archive_entry_free(e);
+      }
+      EXPECT_EQ(archive_write_close(a), ARCHIVE_OK);
+      EXPECT_EQ(archive_write_free(a), ARCHIVE_OK);
+      return std::string(buf.data(), used);
+    };
+
+    std::vector<std::pair<std::string, std::string>> base_entries;
+    std::vector<std::string> expected_regular_tokens;
+    std::vector<std::string> expected_optional_tokens;
+
+    auto add_reg = [&](const std::string &name, MemFmt fmt, MemFlt flt) {
+      const std::string token = "MatrixToken_" + name + "_End";
+      if (fmt == MemFmt::kTar && flt == MemFlt::kNone && name == "empty.tar") {
+        base_entries.emplace_back(name, build_mem(fmt, flt, {}));
+        return;
+      }
+      base_entries.emplace_back(name, build_mem(fmt, flt, {{"leaf_" + name + ".txt", token}}));
+      expected_regular_tokens.push_back(token);
+    };
+
+    add_reg("t.zip", MemFmt::kZip, MemFlt::kNone);
+    add_reg("t.tar", MemFmt::kTar, MemFlt::kNone);
+    add_reg("t.7z", MemFmt::k7z, MemFlt::kNone);
+    {
+      const std::string tok = "MatrixToken_t.tar.7z_End";
+      const std::string inner_tar = build_mem(MemFmt::kTar, MemFlt::kNone, {{"leaf_tar7z.txt", tok}});
+      base_entries.emplace_back("t.tar.7z", build_mem(MemFmt::k7z, MemFlt::kNone, {{"inner.tar", inner_tar}}));
+      expected_regular_tokens.push_back(tok);
+    }
+    add_reg("t.gz", MemFmt::kRaw, MemFlt::kGzip);
+    add_reg("t.tgz", MemFmt::kTar, MemFlt::kGzip);
+    add_reg("t.tar.gz", MemFmt::kTar, MemFlt::kGzip);
+    add_reg("t.bz2", MemFmt::kRaw, MemFlt::kBzip2);
+    add_reg("t.tbz2", MemFmt::kTar, MemFlt::kBzip2);
+    add_reg("t.tar.bz2", MemFmt::kTar, MemFlt::kBzip2);
+    add_reg("t.bz", MemFmt::kRaw, MemFlt::kBzip2);
+    add_reg("t.tbz", MemFmt::kTar, MemFlt::kBzip2);
+    add_reg("t.tar.bz", MemFmt::kTar, MemFlt::kBzip2);
+    add_reg("t.xz", MemFmt::kRaw, MemFlt::kXz);
+    add_reg("t.txz", MemFmt::kTar, MemFlt::kXz);
+    add_reg("t.tar.xz", MemFmt::kTar, MemFlt::kXz);
+    add_reg("t.lzma", MemFmt::kRaw, MemFlt::kLzma);
+    add_reg("t.tar.lzma", MemFmt::kTar, MemFlt::kLzma);
+    add_reg("t.tzma", MemFmt::kTar, MemFlt::kLzma);
+    add_reg("t.lz", MemFmt::kRaw, MemFlt::kLzip);
+    add_reg("t.tar.lz", MemFmt::kTar, MemFlt::kLzip);
+    add_reg("t.tlz", MemFmt::kTar, MemFlt::kLzip);
+    add_reg("t.Z", MemFmt::kRaw, MemFlt::kCompress);
+    add_reg("t.tar.Z", MemFmt::kTar, MemFlt::kCompress);
+    add_reg("UPPER.TBZ", MemFmt::kTar, MemFlt::kBzip2);
+    add_reg("t.iso", MemFmt::kIso, MemFlt::kNone);
+    add_reg("empty.tar", MemFmt::kTar, MemFlt::kNone);
+
+    // Raw .gz holding invalid .Z magic header (max-bits 0x00) -> must NOT recurse or crash
+    const std::string bad_z_payload("\x1F\x9D\x00\x50\x01\x02", 6);
+    base_entries.emplace_back("bad_z_magic.gz", build_mem(MemFmt::kRaw, MemFlt::kGzip, {{"data", bad_z_payload}}));
+
+    // Optional package & Unix ar formats
+    for (const auto &opt : std::vector<std::pair<std::string, MemFmt>>{{"t.jar", MemFmt::kZip},
+                                                                       {"t.war", MemFmt::kZip},
+                                                                       {"t.ear", MemFmt::kZip},
+                                                                       {"t.a", MemFmt::kAr},
+                                                                       {"t.ar", MemFmt::kAr}}) {
+      const std::string tok = "OptionalToken_" + opt.first + "_End";
+      base_entries.emplace_back(opt.first, build_mem(opt.second, MemFlt::kNone, {{"opt_" + opt.first + ".txt", tok}}));
+      expected_optional_tokens.push_back(tok);
+    }
+
+    const std::string base_tar = build_mem(MemFmt::kTar, MemFlt::kNone, base_entries);
+    const std::string inner_zip = build_mem(MemFmt::kZip, MemFlt::kNone, {{"base.tar", base_tar}});
+    const std::string mid_7z = build_mem(MemFmt::k7z, MemFlt::kNone, {{"inner.zip", inner_zip}});
+    const std::string outer_tgz = build_mem(MemFmt::kTar, MemFlt::kGzip, {{"mid.7z", mid_7z}});
+    const std::filesystem::path matrix_path = root_ / "synthetic_matrix.tar.gz";
+    WriteBinaryFile(matrix_path, outer_tgz);
+
+    // 1. Default regular archive scan: extracts all 25 regular archive variants, skips all 5 optional formats
+    snowrevery::worker::ArchiveExtractOptions opts_reg;
+    opts_reg.enabled_exts = {"txt"};
+    std::string reg_body;
+    ASSERT_TRUE(reader.Extract(matrix_path.string(), opts_reg, [&](const snowrevery::worker::ArchiveItem &item) {
+      if (item.event == snowrevery::worker::ArchiveItemEvent::kData && item.raw_data) {
+        reg_body.append(item.raw_data, item.raw_size);
+      }
+      return true;
+    }));
+    for (const auto &tok : expected_regular_tokens) {
+      EXPECT_NE(reg_body.find(tok), std::string::npos) << "Missing regular token: " << tok;
+    }
+    for (const auto &tok : expected_optional_tokens) {
+      EXPECT_EQ(reg_body.find(tok), std::string::npos) << "Optional token leaked while disabled: " << tok;
+    }
+
+    // 2. With optional archive formats enabled: extracts all 25 regular + 5 optional = 30 payloads
+    snowrevery::worker::ArchiveExtractOptions opts_all;
+    opts_all.enabled_exts = {"txt", "jar", "war", "ear", "a", "ar"};
+    std::string all_body;
+    ASSERT_TRUE(reader.Extract(matrix_path.string(), opts_all, [&](const snowrevery::worker::ArchiveItem &item) {
+      if (item.event == snowrevery::worker::ArchiveItemEvent::kData && item.raw_data) {
+        all_body.append(item.raw_data, item.raw_size);
+      }
+      return true;
+    }));
+    for (const auto &tok : expected_regular_tokens) {
+      EXPECT_NE(all_body.find(tok), std::string::npos) << "Missing regular token (all): " << tok;
+    }
+    for (const auto &tok : expected_optional_tokens) {
+      EXPECT_NE(all_body.find(tok), std::string::npos) << "Missing optional token (all): " << tok;
+    }
+  }
+
+  // Verify default max_depth == 10 allows 10-layer nesting and stops before 12th layer
+  {
+    snowrevery::worker::ArchiveExtractOptions default_opts;
+    EXPECT_EQ(default_opts.max_depth, 10);
+    default_opts.enabled_exts = {"txt"};
+
+    const std::string py_depth = R"PY(
+import io, os, zipfile
+
+root = r""")PY" + root_.string() +
+                                 R"PY("""
+
+def wrap_zip(inner_name, inner_bytes, extra_txt_name=None, extra_txt_body=None):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(inner_name, inner_bytes)
+        if extra_txt_name:
+            zf.writestr(extra_txt_name, extra_txt_body)
+    return buf.getvalue()
+
+# Build 12 nested zip layers (layer1.zip -> ... -> layer12.zip):
+# layer12.txt sits inside layer 12 (depth 11, exceeds max_depth=10); layer10.txt sits inside layer 10 (depth 9).
+data = wrap_zip("layer12.txt", b"TooDeepLayer12Token")
+for lv in range(11, 0, -1):
+    if lv == 10:
+        data = wrap_zip(f"layer{lv+1}.zip", data, "layer10.txt", b"Layer10ReachableToken")
+    else:
+        data = wrap_zip(f"layer{lv+1}.zip", data)
+
+with open(os.path.join(root, "nested_12layers.zip"), "wb") as f:
+    f.write(data)
+)PY";
+    ASSERT_EQ(RunPythonScript(py_depth), "");
+
+    std::string collected;
+    ASSERT_TRUE(reader.Extract((root_ / "nested_12layers.zip").string(), default_opts,
+                               [&](const snowrevery::worker::ArchiveItem &item) {
+                                 if (item.event == snowrevery::worker::ArchiveItemEvent::kData && item.raw_data) {
+                                   collected.append(item.raw_data, item.raw_size);
+                                 }
+                                 return true;
+                               }));
+    EXPECT_NE(collected.find("Layer10ReachableToken"), std::string::npos);
+    EXPECT_EQ(collected.find("TooDeepLayer12Token"), std::string::npos);
   }
 }
 

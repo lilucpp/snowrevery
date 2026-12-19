@@ -37,7 +37,7 @@ struct ArchiveExtractOptions {
   std::unordered_set<std::string> enabled_exts;  // Enabled non-archive formats
   uint64_t max_entry_bytes = 50ULL * 1024ULL * 1024ULL;
   size_t max_nested_archive_bytes = 256ULL * 1024ULL * 1024ULL;
-  int max_depth = 6;
+  int max_depth = 10;
   size_t max_entries = 100000;
 };
 

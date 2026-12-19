@@ -184,7 +184,7 @@ ArchiveExtractTask BuildExtractTask(const ArchiveRunnerContext &ctx, const std::
   extract_task.max_entry_bytes = ctx.config->max_file_size();
   extract_task.idle_heartbeat_timeout_ms = ctx.worker_guard->timeout_ms();
   for (const auto &supported_ext : ctx.config->GetSupportedExtensions()) {
-    if (!common::IsSupportedArchiveExtension(supported_ext)) {
+    if (!common::IsSupportedArchiveExtension(supported_ext) || common::IsOptionalArchiveExtension(supported_ext)) {
       extract_task.enabled_exts.push_back(supported_ext);
     }
   }

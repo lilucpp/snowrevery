@@ -50,12 +50,15 @@ std::string ExtractExtLower(const std::string &name) {
   return ToLowerAscii(base.substr(dot + 1));
 }
 
-bool IsContainerOrArchiveExt(const std::string &ext) {
-  return common::IsSupportedArchiveExtension(ext) || ext == "iso";
+bool IsContainerOrArchiveExt(const std::string &ext, const std::unordered_set<std::string> &enabled_exts) {
+  if (common::IsOptionalArchiveExtension(ext)) {
+    return enabled_exts.find(ext) != enabled_exts.end();
+  }
+  return common::IsSupportedArchiveExtension(ext);
 }
 
 bool IsSingleStreamCompressionExt(const std::string &ext) {
-  return ext == "gz" || ext == "bz2" || ext == "xz" || ext == "lzma";
+  return ext == "gz" || ext == "bz2" || ext == "bz" || ext == "xz" || ext == "lzma" || ext == "lz" || ext == "z";
 }
 
 bool HasMagic(const unsigned char *buf, size_t len, const unsigned char *sig, size_t sig_len) {
@@ -71,6 +74,7 @@ bool IsArchiveMagicBytes(const unsigned char *buf, size_t len, std::string *out_
   static constexpr unsigned char kGzSig[] = {0x1F, 0x8B, 0x08};
   static constexpr unsigned char kBz2Sig[] = {0x42, 0x5A, 0x68};
   static constexpr unsigned char kXzSig[] = {0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00};
+  static constexpr unsigned char kLzipSig[] = {0x4C, 0x5A, 0x49, 0x50};
 
   if (HasMagic(buf, len, kRar5Sig, sizeof(kRar5Sig)) || HasMagic(buf, len, kRar4Sig, sizeof(kRar4Sig))) {
     if (out_ext) *out_ext = "rar";
@@ -84,6 +88,10 @@ bool IsArchiveMagicBytes(const unsigned char *buf, size_t len, std::string *out_
     if (out_ext) *out_ext = "gz";
     return true;
   }
+  if (len >= 3 && buf[0] == 0x1F && buf[1] == 0x9D && (buf[2] & 0x1Fu) >= 9u && (buf[2] & 0x1Fu) <= 16u) {
+    if (out_ext) *out_ext = "z";
+    return true;
+  }
   if (HasMagic(buf, len, kBz2Sig, sizeof(kBz2Sig))) {
     if (out_ext) *out_ext = "bz2";
     return true;
@@ -92,16 +100,21 @@ bool IsArchiveMagicBytes(const unsigned char *buf, size_t len, std::string *out_
     if (out_ext) *out_ext = "xz";
     return true;
   }
+  if (len >= 5 && HasMagic(buf, len, kLzipSig, sizeof(kLzipSig))) {
+    if (out_ext) *out_ext = "lz";
+    return true;
+  }
   // POSIX tar ustar magic at offset 257
   if (len >= 263 && std::memcmp(buf + 257, "ustar", 5) == 0) {
     if (out_ext) *out_ext = "tar";
     return true;
   }
-  // Note: OOXML/ODF also start with PK\x03\x04; only treat as nested zip if not obviously OOXML/ODF
+  // Note: OOXML/ODF/OFD/UOF/XPS also start with PK\x03\x04; only treat as nested zip if not a document package
   if (HasMagic(buf, len, kZipSig, sizeof(kZipSig)) || HasMagic(buf, len, kZipEmptySig, sizeof(kZipEmptySig))) {
     doctotext_parser_type pt = DOCTOTEXT_PARSER_AUTO;
     if (doctotext_parser_type_by_file_content_from_buffer(reinterpret_cast<const char *>(buf), len, &pt) == 1 &&
-        (pt == DOCTOTEXT_PARSER_ODF_OOXML || pt == DOCTOTEXT_PARSER_IWORK)) {
+        (pt == DOCTOTEXT_PARSER_ODF_OOXML || pt == DOCTOTEXT_PARSER_IWORK || pt == DOCTOTEXT_PARSER_OFD ||
+         pt == DOCTOTEXT_PARSER_UOF || pt == DOCTOTEXT_PARSER_XPS)) {
       return false;
     }
     if (out_ext) *out_ext = "zip";
@@ -454,7 +467,8 @@ bool WalkContainer(const std::string &virtual_path, const std::string &container
     const uint64_t entry_size = (raw_entry_size > 0) ? static_cast<uint64_t>(raw_entry_size) : 0;
     const int64_t entry_mtime = archive_entry_mtime(entry);
 
-    bool is_nested_arch = !ext.empty() && IsContainerOrArchiveExt(ext) && (depth < state.options.max_depth);
+    bool is_nested_arch =
+        !ext.empty() && IsContainerOrArchiveExt(ext, state.options.enabled_exts) && (depth < state.options.max_depth);
     const bool is_enabled_doc =
         !ext.empty() && state.options.enabled_exts.find(ext) != state.options.enabled_exts.end() && !is_nested_arch;
 

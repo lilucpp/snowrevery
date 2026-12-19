@@ -250,13 +250,20 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
               {"tar", "Tape Archive 归档包", false},
               {"rar", "WinRAR 压缩包 (支持 RAR4/RAR5)", false},
               {"7z", "7-Zip 压缩包", false},
+              {"iso", "ISO 9660 光盘镜像文件", false},
               {"gz", "Gzip 压缩文件", false},
               {"tgz", "Gzip 压缩 TAR 归档包 (.tar.gz)", false},
               {"bz2", "Bzip2 压缩文件", false},
               {"tbz2", "Bzip2 压缩 TAR 归档包 (.tar.bz2)", false},
+              {"bz", "Bzip2 压缩文件 (.bz / .tar.bz)", false},
+              {"tbz", "Bzip2 压缩 TAR 归档包 (.tbz)", false},
               {"xz", "XZ 压缩文件", false},
               {"txz", "XZ 压缩 TAR 归档包 (.tar.xz)", false},
               {"lzma", "LZMA 压缩文件", false},
+              {"tzma", "LZMA 压缩 TAR 归档包 (.tzma)", false},
+              {"lz", "Lzip 压缩文件 (.lz / .tar.lz)", false},
+              {"tlz", "Lzip 压缩 TAR 归档包 (.tlz)", false},
+              {"z", "UNIX Compress 压缩文件 (.Z / .tar.Z)", false},
           },
       },
       {"固定版式文档 (XPS / OpenXPS)",
@@ -271,7 +278,17 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
        {
            {"cebx", "方正 Apabi CEBX 固定版式文档", true},
        },
-       false, true}};
+       false, true},
+      {"开发与软件包归档 (Java / Unix AR)",
+       "可选拆包检索的 Java 部署包 (.jar/.war/.ear) 与 Unix 静态库归档 (.a/.ar)",
+       {
+           {"jar", "Java JAR 归档包", false},
+           {"war", "Java Web WAR 部署包", false},
+           {"ear", "Java Enterprise EAR 部署包", false},
+           {"a", "Unix 静态库归档 (.a)", false},
+           {"ar", "Unix AR 归档包 (.ar)", false},
+       },
+       false, false}};
   // clang-format on
   return kCategories;
 }
@@ -299,9 +316,21 @@ inline std::string NormalizeExtensionLower(const std::string &ext) {
   return lower;
 }
 
+inline const std::unordered_set<std::string> &GetOptionalArchiveExtensions() {
+  static const std::unordered_set<std::string> kOptionalArchiveExts = {"jar", "war", "ear", "a", "ar"};
+  return kOptionalArchiveExts;
+}
+
+inline bool IsOptionalArchiveExtension(const std::string &ext) {
+  const std::string lower = NormalizeExtensionLower(ext);
+  const auto &exts = GetOptionalArchiveExtensions();
+  return exts.find(lower) != exts.end();
+}
+
 inline const std::unordered_set<std::string> &GetSupportedArchiveExtensions() {
   static const std::unordered_set<std::string> kArchiveExts = {
-      "zip", "tar", "rar", "7z", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "lzma"};
+      "zip", "tar",  "rar",  "7z", "iso", "gz", "tgz", "bz2", "tbz2", "tbz", "bz", "xz",
+      "txz", "lzma", "tzma", "lz", "tlz", "z",  "jar", "war", "ear",  "a",   "ar"};
   return kArchiveExts;
 }
 
