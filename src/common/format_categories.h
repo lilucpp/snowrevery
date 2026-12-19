@@ -265,6 +265,12 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
            {"xps", "Microsoft XPS 固定版式文档", true},
            {"oxps", "OpenXPS 开放版式文档 (ECMA-388)", true},
        },
+       false, true},
+      {"方正版式文档 (CEBX)",
+       "北大方正 Apabi CEBX 固定版式电子文档",
+       {
+           {"cebx", "方正 Apabi CEBX 固定版式文档", true},
+       },
        false, true}};
   // clang-format on
   return kCategories;

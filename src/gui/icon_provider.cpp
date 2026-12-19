@@ -168,6 +168,8 @@ QIcon IconProvider::GetFileIcon(const QString &extension_or_filename) {
     icon = RenderFileBadgeIcon("OFD", "#B71C1C", true);
   } else if (ext == "xps" || ext == "oxps") {
     icon = RenderFileBadgeIcon("XPS", "#4527A0", true);
+  } else if (ext == "cebx") {
+    icon = RenderFileBadgeIcon("CEB", "#AD1457", true);
   } else if (ext == "uof") {
     icon = RenderFileBadgeIcon("UOF", "#1565C0", true);
   } else if (ext == "md" || ext == "markdown") {

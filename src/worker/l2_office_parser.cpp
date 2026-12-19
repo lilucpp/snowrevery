@@ -41,10 +41,10 @@
 #error "DocToText header version mismatch: Snowrevery requires DocToText >= 5.1.6 headers."
 #endif
 #if !defined(DOCTOTEXT_PARSER_OFD) || !defined(DOCTOTEXT_PARSER_UOF) || !defined(DOCTOTEXT_PARSER_XPS) || \
-    !defined(DOCTOTEXT_PARSER_OFFICEXML)
+    !defined(DOCTOTEXT_PARSER_CEBX) || !defined(DOCTOTEXT_PARSER_OFFICEXML)
 // cppcheck-suppress preprocessorErrorDirective
 #error \
-    "DocToText headers lack DOCTOTEXT_PARSER_OFD/DOCTOTEXT_PARSER_UOF/DOCTOTEXT_PARSER_XPS/DOCTOTEXT_PARSER_OFFICEXML support."
+    "DocToText headers lack DOCTOTEXT_PARSER_OFD/DOCTOTEXT_PARSER_UOF/DOCTOTEXT_PARSER_XPS/DOCTOTEXT_PARSER_CEBX/DOCTOTEXT_PARSER_OFFICEXML support."
 #endif
 #include "miniz.h"
 #include "utf8.h"
@@ -133,6 +133,7 @@ const std::unordered_map<std::string, int> &GetParserTypeMap() {
       {"ofd", DOCTOTEXT_PARSER_OFD},
       {"xps", DOCTOTEXT_PARSER_XPS},
       {"oxps", DOCTOTEXT_PARSER_XPS},
+      {"cebx", DOCTOTEXT_PARSER_CEBX},
       {"uof", DOCTOTEXT_PARSER_UOF},
       {"uot", DOCTOTEXT_PARSER_UOF},
       {"uott", DOCTOTEXT_PARSER_UOF},

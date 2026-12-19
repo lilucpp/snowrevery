@@ -1291,7 +1291,7 @@ int main(int argc, char *argv[]) {
     const std::vector<std::string> derivative_exts = {
         "docm", "dotx", "dotm", "xlsm", "xltx", "xltm", "pptm", "ppsx", "ppsm", "potx", "potm", "dot",
         "xlt",  "pot",  "pps",  "ott",  "ots",  "otp",  "wpt",  "ett",  "dpt",  "eid",  "eis",  "eip",
-        "ofd",  "xps",  "oxps", "uof",  "uot",  "uott", "uos",  "uost", "uop",  "uopt",
+        "ofd",  "xps",  "oxps", "cebx", "uof",  "uot",  "uott", "uos",  "uost", "uop",  "uopt",
     };
     for (const auto &ext : derivative_exts) {
       CHECK(parser.IsSupported(ext));
@@ -1623,7 +1623,147 @@ int main(int argc, char *argv[]) {
     CHECK(parser.Parse(plain_xml_ctx, &plain_xml_doc));
     CHECK(plain_xml_doc.utf8_text.find("PlainXmlToken2026") != std::string::npos);
 
-    std::cout << "  [+] 合成 OFD、UOF、XPS、OpenXPS 与 OfficeXML（含图片 OCR）解析验证通过\n";
+    // Verify Founder Apabi CEBX (.cebx) text + embedded image OCR + encryption detection
+    struct CebxItem {
+      std::string path;
+      std::string payload;
+      bool encrypted_ecs;
+    };
+    auto build_raw_cebx = [](const std::vector<CebxItem> &items) {
+      auto push_u32 = [](std::string &buf, uint32_t v) {
+        buf.push_back(static_cast<char>(v & 0xFFu));
+        buf.push_back(static_cast<char>((v >> 8u) & 0xFFu));
+        buf.push_back(static_cast<char>((v >> 16u) & 0xFFu));
+        buf.push_back(static_cast<char>((v >> 24u) & 0xFFu));
+      };
+      std::string out = "@XDA";
+      out.append(10, '\0');
+      out.push_back(1);
+      out.push_back(0);
+      push_u32(out, 1u);
+      out.push_back(0);
+      out.push_back(4);
+      push_u32(out, 26u);
+
+      std::string nt_raw;
+      push_u32(nt_raw, static_cast<uint32_t>(items.size()));
+      for (size_t i = 0; i < items.size(); ++i) {
+        push_u32(nt_raw, static_cast<uint32_t>(i + 1u));
+        nt_raw.append(12, '\0');
+        nt_raw += items[i].path;
+        nt_raw.push_back('\0');
+      }
+
+      std::string bs_data = "C.BS";
+      std::string il_raw;
+      for (size_t i = 0; i < items.size(); ++i) {
+        const uint32_t item_off = static_cast<uint32_t>(bs_data.size());
+        il_raw.push_back(0x01);  // New
+        push_u32(il_raw, item_off);
+        push_u32(il_raw, static_cast<uint32_t>(i + 1u));
+        il_raw.append(12, '\0');
+
+        bs_data.push_back(0);  // CheckSum
+        push_u32(bs_data, static_cast<uint32_t>(items[i].payload.size()));
+        if (items[i].encrypted_ecs) bs_data.push_back(static_cast<char>(0x80u));
+        bs_data.push_back(static_cast<char>(0xFFu));
+        bs_data += items[i].payload;
+      }
+      il_raw.push_back(0x0F);  // End
+      push_u32(il_raw, 0u);
+      il_raw.append(16, '\0');
+
+      const uint32_t entry_off = static_cast<uint32_t>(out.size());
+      const uint32_t entry_len = static_cast<uint32_t>(37u + nt_raw.size() + il_raw.size());
+      out += "C.En";
+      push_u32(out, entry_len);
+      push_u32(out, entry_off + entry_len);
+      push_u32(out, 0u);
+      out.push_back(0x00);  // Uncompressed NT + IL
+      out.append(16, '\0');
+      push_u32(out, static_cast<uint32_t>(nt_raw.size()));
+      out += nt_raw;
+      out += il_raw;
+      out += bs_data;
+      return out;
+    };
+
+    cv::Mat cebx_img(180, 620, CV_8UC3, cv::Scalar(255, 255, 255));
+    cv::putText(cebx_img, "CebxScanToken2026", cv::Point(28, 112), cv::FONT_HERSHEY_SIMPLEX, 1.35, cv::Scalar(0, 0, 0),
+                3, cv::LINE_AA);
+    std::vector<uchar> cebx_png;
+    CHECK(cv::imencode(".png", cebx_img, cebx_png));
+    const std::string cebx_png_str(reinterpret_cast<const char *>(cebx_png.data()), cebx_png.size());
+
+    const std::string cebx_path = test_dir + "/sample.cebx";
+    {
+      const std::string raw = build_raw_cebx({
+          {"/__main.xml",
+           "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+           "<__main Version=\"1.2\" PhysicalModel=\"XDA\" SubsetType=\"CEBX_Full\">"
+           "<DocBody><DocInfo><Title>CebxMetaTitleLeak</Title></DocInfo>"
+           "<DocRoot>/Doc_1/Document.xml</DocRoot></DocBody></__main>",
+           false},
+          {"/Doc_1/Document.xml",
+           "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+           "<Document><Pages><PageSet Count=\"1\"><Page ID=\"2\" BaseLoc=\"Page_1/Content.xml\"/></PageSet></Pages>"
+           "<StructureRoot>StructureRoot.xml</StructureRoot></Document>",
+           false},
+          {"/Doc_1/StructureRoot.xml",
+           "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+           "<StructureRoot><Story Name=\"S1\"><Section Name=\"Sec1\">"
+           "<Paragraph Name=\"P1\"><Fragment PageID=\"2\"><Piece><ReferenceBlockList>[5]</ReferenceBlockList></Piece>"
+           "</Fragment></Paragraph></Section></Story></StructureRoot>",
+           false},
+          {"/Doc_1/Page_1/Content.xml",
+           "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+           "<Page><PageRes>PageRes_1.xml</PageRes><Content><Layer>"
+           "<PageBlock ID=\"5\"><PageObject ID=\"4\" BaseRef=\"7\"/></PageBlock>"
+           "</Layer></Content></Page>",
+           false},
+          {"/Doc_1/Page_1/PageRes_1.xml",
+           "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+           "<Res BaseLoc=\"Res\"><Texts>"
+           "<Text ID=\"7\"><TextCode x=\"10\" y=\"20\">CebxToken2026</TextCode></Text>"
+           "</Texts><Images><Image ID=\"10\"><Data><ImageFile>scan.png</ImageFile></Data></Image></Images></Res>",
+           false},
+          {"/Doc_1/Page_1/Res/scan.png", cebx_png_str, false},
+      });
+      std::ofstream ofs(cebx_path, std::ios::binary | std::ios::trunc);
+      CHECK(ofs.is_open());
+      ofs.write(raw.data(), static_cast<std::streamsize>(raw.size()));
+      ofs.close();
+    }
+    const bool prev_cebx_ocr = snowrevery::worker::L2OfficeParser::embedded_image_ocr();
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(true);
+    snowrevery::worker::ParseContext cebx_ctx;
+    cebx_ctx.file_path = cebx_path;
+    cebx_ctx.ext = "cebx";
+    snowrevery::worker::ExtractedDocument cebx_doc;
+    CHECK(parser.Parse(cebx_ctx, &cebx_doc));
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(prev_cebx_ocr);
+    CHECK(cebx_doc.utf8_text.find("CebxToken2026") != std::string::npos);
+    CHECK(cebx_doc.utf8_text.find("CebxScanToken2026") != std::string::npos);
+    CHECK(cebx_doc.utf8_text.find("CebxMetaTitleLeak") == std::string::npos);
+
+    const std::string cebx_enc_path = test_dir + "/sample_enc.cebx";
+    {
+      const std::string raw = build_raw_cebx({
+          {"/__main.xml", "cipherbytes", true},
+      });
+      std::ofstream ofs(cebx_enc_path, std::ios::binary | std::ios::trunc);
+      CHECK(ofs.is_open());
+      ofs.write(raw.data(), static_cast<std::streamsize>(raw.size()));
+      ofs.close();
+    }
+    snowrevery::worker::ParseContext cebx_enc_ctx;
+    cebx_enc_ctx.file_path = cebx_enc_path;
+    cebx_enc_ctx.ext = "cebx";
+    snowrevery::worker::ExtractedDocument cebx_enc_doc;
+    CHECK(!parser.Parse(cebx_enc_ctx, &cebx_enc_doc));
+    CHECK(cebx_enc_doc.outcome == snowrevery::worker::ParseOutcome::kEncrypted);
+
+    std::cout << "  [+] 合成 OFD、UOF、XPS、OpenXPS、CEBX 与 OfficeXML（含图片 OCR 与加密检测）解析验证通过\n";
   }
 
   // Cleanup

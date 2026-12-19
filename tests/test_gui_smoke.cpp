@@ -200,6 +200,7 @@ int main(int argc, char *argv[]) {
     CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(13, "default") == "Web Pages & Stylesheets");
     CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(18, "default") ==
           "XML Paper Specification (XPS / OpenXPS)");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(19, "default") == "Founder Apabi CEBX Documents");
     for (size_t i = 0; i < snowrevery::common::GetPresetCategories().size(); ++i) {
       CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(i, "") != QString("cat_name_%1").arg(i));
       CHECK(snowrevery::gui::I18n::Instance().GetCategoryDesc(i, "") != QString("cat_desc_%1").arg(i));
@@ -228,6 +229,8 @@ int main(int argc, char *argv[]) {
           "Microsoft XML Paper Specification Document");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("oxps", "default") ==
           "OpenXPS Fixed-layout Document (ECMA-388)");
+    CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("cebx", "default") ==
+          "Founder Apabi CEBX Fixed-layout Document");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("wps", "default") == "WPS Office Writer Document");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("pdf", "default") == "Adobe PDF Portable Document");
     CHECK(snowrevery::gui::I18n::Instance().GetFormatDesc("cpp", "default") == "C++ Source Code");
@@ -292,6 +295,7 @@ int main(int argc, char *argv[]) {
     CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(9, "default") == "开放版式文档 (OFD)");
     CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(13, "default") == "网页与样式表");
     CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(18, "default") == "固定版式文档 (XPS / OpenXPS)");
+    CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(19, "default") == "方正版式文档 (CEBX)");
     for (size_t i = 0; i < snowrevery::common::GetPresetCategories().size(); ++i) {
       CHECK(snowrevery::gui::I18n::Instance().GetCategoryName(i, "") != QString("cat_name_%1").arg(i));
       CHECK(snowrevery::gui::I18n::Instance().GetCategoryDesc(i, "") != QString("cat_desc_%1").arg(i));
