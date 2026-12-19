@@ -21,6 +21,8 @@
 #include "subprocess.h"
 #include "tests/test_helper.h"
 #include "worker/archive_reader.h"
+#include "worker/l2_office_parser.h"
+#include "worker/parser_registry.h"
 
 namespace {
 
@@ -961,6 +963,129 @@ with open(os.path.join(root, "nested_12layers.zip"), "wb") as f:
     EXPECT_NE(collected.find("Layer10ReachableToken"), std::string::npos);
     EXPECT_EQ(collected.find("TooDeepLayer12Token"), std::string::npos);
   }
+}
+
+TEST_F(ArchiveReaderIntegrationTest, ExtractFromBufferAndOfficeEmbeddedBz2) {
+  enum class BufFmt { kZip, kRaw };
+  enum class BufFlt { kNone, kBzip2 };
+
+  auto build_mem = [](BufFmt fmt, BufFlt flt, const std::vector<std::pair<std::string, std::string>> &entries) {
+    struct archive *a = archive_write_new();
+    EXPECT_NE(a, nullptr);
+    if (flt == BufFlt::kBzip2) {
+      EXPECT_EQ(archive_write_add_filter_bzip2(a), ARCHIVE_OK);
+    }
+    if (fmt == BufFmt::kZip) {
+      EXPECT_EQ(archive_write_set_format_zip(a), ARCHIVE_OK);
+    } else {
+      EXPECT_EQ(archive_write_set_format_raw(a), ARCHIVE_OK);
+    }
+    std::vector<char> buf(512U * 1024U);
+    size_t used = 0;
+    EXPECT_EQ(archive_write_open_memory(a, buf.data(), buf.size(), &used), ARCHIVE_OK);
+    for (const auto &kv : entries) {
+      struct archive_entry *e = archive_entry_new();
+      archive_entry_set_pathname(e, kv.first.c_str());
+      archive_entry_set_size(e, static_cast<la_int64_t>(kv.second.size()));
+      archive_entry_set_filetype(e, AE_IFREG);
+      archive_entry_set_perm(e, 0644);
+      EXPECT_EQ(archive_write_header(a, e), ARCHIVE_OK);
+      if (!kv.second.empty()) {
+        EXPECT_EQ(archive_write_data(a, kv.second.data(), kv.second.size()), static_cast<la_ssize_t>(kv.second.size()));
+      }
+      archive_entry_free(e);
+    }
+    EXPECT_EQ(archive_write_close(a), ARCHIVE_OK);
+    EXPECT_EQ(archive_write_free(a), ARCHIVE_OK);
+    return std::string(buf.data(), used);
+  };
+
+  snowrevery::worker::ArchiveReader reader;
+  snowrevery::worker::ArchiveExtractOptions opts;
+  opts.enabled_exts = {"txt", "docx"};
+
+  // 1. Invalid argument guard
+  std::string err_msg;
+  EXPECT_FALSE(reader.ExtractFromBuffer(
+      nullptr, 0, "empty", "", opts, [](const snowrevery::worker::ArchiveItem &) { return true; }, &err_msg));
+  EXPECT_FALSE(err_msg.empty());
+
+  // 2. Unnamed raw .bz2 buffer with empty container_ext & extensionless virtual_path -> sniffed as bz2 automatically
+  const std::string bz2_txt = build_mem(BufFmt::kRaw, BufFlt::kBzip2, {{"payload", "UnnamedBz2StreamToken2026"}});
+  std::string sniffed_collected;
+  std::string bz2_err;
+  ASSERT_TRUE(reader.ExtractFromBuffer(
+      bz2_txt.data(), bz2_txt.size(), "ole_stream", "", opts,
+      [&](const snowrevery::worker::ArchiveItem &item) {
+        if (item.event == snowrevery::worker::ArchiveItemEvent::kData && item.raw_data) {
+          sniffed_collected.append(item.raw_data, item.raw_size);
+        }
+        return true;
+      },
+      &bz2_err))
+      << bz2_err;
+  EXPECT_NE(sniffed_collected.find("UnnamedBz2StreamToken2026"), std::string::npos);
+
+  // 3. Optional .jar gating inside a container applies equally to ExtractFromBuffer
+  const std::string jar_inner = build_mem(BufFmt::kZip, BufFlt::kNone, {{"app.txt", "JarHiddenToken2026"}});
+  const std::string jar_wrapper = build_mem(BufFmt::kZip, BufFlt::kNone, {{"plugin.jar", jar_inner}});
+  std::string jar_disabled;
+  ASSERT_TRUE(reader.ExtractFromBuffer(jar_wrapper.data(), jar_wrapper.size(), "wrapper.zip", "zip", opts,
+                                       [&](const snowrevery::worker::ArchiveItem &item) {
+                                         if (item.event == snowrevery::worker::ArchiveItemEvent::kData &&
+                                             item.raw_data) {
+                                           jar_disabled.append(item.raw_data, item.raw_size);
+                                         }
+                                         return true;
+                                       }));
+  EXPECT_EQ(jar_disabled.find("JarHiddenToken2026"), std::string::npos);
+
+  auto opts_with_jar = opts;
+  opts_with_jar.enabled_exts.insert("jar");
+  std::string jar_enabled;
+  ASSERT_TRUE(reader.ExtractFromBuffer(jar_wrapper.data(), jar_wrapper.size(), "wrapper.zip", "zip", opts_with_jar,
+                                       [&](const snowrevery::worker::ArchiveItem &item) {
+                                         if (item.event == snowrevery::worker::ArchiveItemEvent::kData &&
+                                             item.raw_data) {
+                                           jar_enabled.append(item.raw_data, item.raw_size);
+                                         }
+                                         return true;
+                                       }));
+  EXPECT_NE(jar_enabled.find("JarHiddenToken2026"), std::string::npos);
+
+  // 4. End-to-end ParserRegistry::ParseDocument on DOCX embedding .bz2(inner.docx) + .zip(inner.txt)
+  const std::string inner_docx = build_mem(
+      BufFmt::kZip, BufFlt::kNone,
+      {{"[Content_Types].xml",
+        R"(<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>)"},
+       {"word/document.xml",
+        R"(<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>NestedBz2InnerDocxToken2026</w:t></w:r></w:p></w:body></w:document>)"}});
+  const std::string inner_bz2 = build_mem(BufFmt::kRaw, BufFlt::kBzip2, {{"data", inner_docx}});
+  const std::string outer_docx = build_mem(
+      BufFmt::kZip, BufFlt::kNone,
+      {{"[Content_Types].xml",
+        R"(<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>)"},
+       {"word/document.xml",
+        R"(<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>OuterBz2DocxHost2026</w:t></w:r></w:p></w:body></w:document>)"},
+       {"word/embeddings/embed1.bz2", inner_bz2}});
+  const std::filesystem::path docx_path = root_ / "outer_with_bz2.docx";
+  WriteBinaryFile(docx_path, outer_docx);
+
+  const bool prev_embed = snowrevery::worker::L2OfficeParser::parse_embedded_files();
+  snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(true);
+  auto registry = snowrevery::worker::ParserRegistry::CreateDefaultRegistry();
+  ASSERT_NE(registry, nullptr);
+  snowrevery::worker::ParseContext ctx;
+  ctx.file_path = docx_path.string();
+  ctx.ext = "docx";
+  ctx.file_size = outer_docx.size();
+  ctx.timeout_ms = 15000;
+  snowrevery::worker::ExtractedDocument out_doc;
+  EXPECT_TRUE(registry->ParseDocument(ctx, &out_doc));
+  snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(prev_embed);
+  EXPECT_EQ(out_doc.outcome, snowrevery::worker::ParseOutcome::kOk);
+  EXPECT_NE(out_doc.utf8_text.find("OuterBz2DocxHost2026"), std::string::npos);
+  EXPECT_NE(out_doc.utf8_text.find("NestedBz2InnerDocxToken2026"), std::string::npos);
 }
 
 }  // namespace

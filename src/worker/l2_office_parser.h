@@ -108,14 +108,19 @@ class L2OfficeParser : public IDocumentParser {
   struct EmbeddedOcrBudget;
 
   bool ParseInternal(const std::string &file_path, const char *raw_bytes, size_t raw_size, uint64_t file_size,
-                     const std::string &ext, uint32_t timeout_ms, ExtractedDocument *out_doc);
+                     const std::string &ext, uint32_t timeout_ms, ExtractedDocument *out_doc,
+                     EmbeddedOcrBudget *shared_budget = nullptr);
   std::string RunEmbeddedImageOcr(const std::string &image_name, const char *image_buffer, size_t image_size,
                                   EmbeddedOcrBudget *budget);
+  std::string RunEmbeddedArchiveExtract(const std::string &archive_name, const char *archive_buffer,
+                                        size_t archive_size, EmbeddedOcrBudget *budget);
   void ExtractWithDocToText(const std::string &file_path, const char *raw_bytes, size_t raw_size,
                             const std::string &lower_ext, uint32_t timeout_ms, std::string *out_utf8_text,
-                            int *out_dt_status, std::string *out_dt_error, EmbeddedOcrBudget *out_budget);
+                            int *out_dt_status, std::string *out_dt_error, EmbeddedOcrBudget *budget);
   static const char *DocToTextImageParserCallbackC(const char *image_name, const char *image_buffer,
                                                    size_t image_size, void *user_data);
+  static const char *DocToTextArchiveParserCallbackC(const char *archive_name, const char *archive_buffer,
+                                                     size_t archive_size, void *user_data);
 
   std::unordered_set<std::string> supported_exts_;
   mutable std::mutex ocr_mutex_;

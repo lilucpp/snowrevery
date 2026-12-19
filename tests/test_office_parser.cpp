@@ -25,6 +25,7 @@
 #include "storage/storage_engine.h"
 #include "tests/test_helper.h"
 #include "worker/l2_office_parser.h"
+#include "worker/parser_registry.h"
 
 #define CHECK(expr)                                                                               \
   do {                                                                                            \
@@ -1764,6 +1765,105 @@ int main(int argc, char *argv[]) {
     CHECK(cebx_enc_doc.outcome == snowrevery::worker::ParseOutcome::kEncrypted);
 
     std::cout << "  [+] 合成 OFD、UOF、XPS、OpenXPS、CEBX 与 OfficeXML（含图片 OCR 与加密检测）解析验证通过\n";
+  }
+
+  // Test: Embedded archive callback extraction (DOCX -> ZIP -> DOCX -> ZIP + TXT + PNG OCR & toggle switch)
+  {
+    auto build_zip_mem = [](const std::vector<std::pair<std::string, std::string>> &entries) {
+      mz_zip_archive z;
+      std::memset(&z, 0, sizeof(z));
+      CHECK(mz_zip_writer_init_heap(&z, 0, 0));
+      for (const auto &kv : entries) {
+        CHECK(mz_zip_writer_add_mem(&z, kv.first.c_str(), kv.second.data(), kv.second.size(), MZ_DEFAULT_COMPRESSION));
+      }
+      void *buf = nullptr;
+      size_t sz = 0;
+      CHECK(mz_zip_writer_finalize_heap_archive(&z, &buf, &sz));
+      std::string out(static_cast<const char *>(buf), sz);
+      mz_zip_writer_end(&z);
+      mz_free(buf);
+      return out;
+    };
+
+    cv::Mat arch_img(180, 620, CV_8UC3, cv::Scalar(255, 255, 255));
+    cv::putText(arch_img, "ArchiveOcr2026", cv::Point(28, 112), cv::FONT_HERSHEY_SIMPLEX, 1.35, cv::Scalar(0, 0, 0), 3,
+                cv::LINE_AA);
+    std::vector<uchar> arch_png;
+    CHECK(cv::imencode(".png", arch_img, arch_png));
+    const std::string arch_png_str(arch_png.begin(), arch_png.end());
+
+    const std::string deep_zip = build_zip_mem({
+        {"deep_secret.txt", "DeepArchiveReentryToken2026"},
+    });
+    const std::string middle_docx = build_zip_mem({
+        {"[Content_Types].xml",
+         R"(<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>)"},
+        {"word/document.xml",
+         R"(<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>MiddleArchiveDocxToken2026</w:t></w:r></w:p></w:body></w:document>)"},
+        {"word/embeddings/deep_arch.zip", deep_zip},
+    });
+    const std::string outer_zip = build_zip_mem({
+        {"note.txt", "ArchiveTxtPayload2026"},
+        {"middle.docx", middle_docx},
+        {"scan.png", arch_png_str},
+    });
+    const std::string outer_docx = build_zip_mem({
+        {"[Content_Types].xml",
+         R"(<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>)"},
+        {"word/document.xml",
+         R"(<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>OuterDocxArchiveHost2026</w:t></w:r></w:p></w:body></w:document>)"},
+        {"word/embeddings/embed1.zip", outer_zip},
+    });
+
+    const std::string arch_docx_path = test_dir + "/outer_embedded_archive.docx";
+    {
+      std::ofstream ofs(arch_docx_path, std::ios::binary | std::ios::trunc);
+      CHECK(ofs.is_open());
+      ofs.write(outer_docx.data(), static_cast<std::streamsize>(outer_docx.size()));
+      ofs.close();
+    }
+
+    const bool prev_embed = snowrevery::worker::L2OfficeParser::parse_embedded_files();
+    const bool prev_ocr = snowrevery::worker::L2OfficeParser::embedded_image_ocr();
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(true);
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(true);
+
+    auto registry = snowrevery::worker::ParserRegistry::CreateDefaultRegistry();
+    CHECK(registry != nullptr);
+    snowrevery::worker::ParseContext arch_ctx;
+    arch_ctx.file_path = arch_docx_path;
+    arch_ctx.ext = "docx";
+    arch_ctx.file_size = outer_docx.size();
+    arch_ctx.timeout_ms = 20000;
+    snowrevery::worker::ExtractedDocument arch_doc;
+    CHECK(registry->ParseDocument(arch_ctx, &arch_doc));
+    CHECK(arch_doc.utf8_text.find("OuterDocxArchiveHost2026") != std::string::npos);
+    CHECK(arch_doc.utf8_text.find("ArchiveTxtPayload2026") != std::string::npos);
+    CHECK(arch_doc.utf8_text.find("MiddleArchiveDocxToken2026") != std::string::npos);
+    CHECK(arch_doc.utf8_text.find("DeepArchiveReentryToken2026") != std::string::npos);
+    CHECK(arch_doc.utf8_text.find("ArchiveOcr2026") != std::string::npos);
+
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(false);
+    snowrevery::worker::ExtractedDocument off_doc;
+    CHECK(registry->ParseDocument(arch_ctx, &off_doc));
+    CHECK(off_doc.utf8_text.find("OuterDocxArchiveHost2026") != std::string::npos);
+    CHECK(off_doc.utf8_text.find("ArchiveTxtPayload2026") == std::string::npos);
+    CHECK(off_doc.utf8_text.find("MiddleArchiveDocxToken2026") == std::string::npos);
+
+    // Timeout during archive extraction with OCR disabled must NOT misreport ParseOutcome::kPartialOcr
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(true);
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(false);
+    snowrevery::worker::ParseContext budget_arch_ctx = arch_ctx;
+    budget_arch_ctx.timeout_ms = 1;
+    snowrevery::worker::ExtractedDocument budget_arch_doc;
+    CHECK(registry->ParseDocument(budget_arch_ctx, &budget_arch_doc));
+    CHECK(budget_arch_doc.outcome == snowrevery::worker::ParseOutcome::kOk);
+    CHECK(budget_arch_doc.error_message.find("OCR budget") == std::string::npos);
+
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(prev_embed);
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(prev_ocr);
+
+    std::cout << "  [+] 文档内嵌压缩包回调与多级可重入解析验证通过\n";
   }
 
   // Cleanup

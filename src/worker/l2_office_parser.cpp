@@ -46,8 +46,10 @@
 #error \
     "DocToText headers lack DOCTOTEXT_PARSER_OFD/DOCTOTEXT_PARSER_UOF/DOCTOTEXT_PARSER_XPS/DOCTOTEXT_PARSER_CEBX/DOCTOTEXT_PARSER_OFFICEXML support."
 #endif
+#include "common/format_categories.h"
 #include "miniz.h"
 #include "utf8.h"
+#include "worker/archive_reader.h"
 #include "worker/l1_text_parser.h"
 #include "worker/ocr/image_decoder.h"
 #include "worker/ocr/image_filter.h"
@@ -678,6 +680,9 @@ struct L2OfficeParser::EmbeddedOcrBudget {
   size_t processed_count = 0;
   size_t skipped_count = 0;
   bool hit_limit = false;
+  int archive_depth = 0;
+  size_t archive_text_bytes = 0;
+  bool archive_limit_hit = false;
 
   bool IsExpired() {
     if (hit_limit) {
@@ -689,7 +694,93 @@ struct L2OfficeParser::EmbeddedOcrBudget {
     }
     return false;
   }
+
+  bool IsArchiveExpired() {
+    if (archive_limit_hit) {
+      return true;
+    }
+    if (std::chrono::steady_clock::now() >= deadline) {
+      archive_limit_hit = true;
+      return true;
+    }
+    return false;
+  }
 };
+
+namespace {
+
+const std::unordered_set<std::string> &GetEmbeddedArchiveExts(bool include_images) {
+  auto build_exts = [](bool with_images) {
+    std::unordered_set<std::string> exts;
+    for (const auto &cat : common::GetPresetCategories()) {
+      if (cat.disabled) continue;
+      for (const auto &fmt : cat.formats) {
+        if (fmt.disabled) continue;
+        if (common::IsSupportedArchiveExtension(fmt.ext) || common::IsOptionalArchiveExtension(fmt.ext)) {
+          continue;
+        }
+        if (!with_images && common::IsSupportedImageExtension(fmt.ext)) {
+          continue;
+        }
+        exts.insert(fmt.ext);
+      }
+    }
+    return exts;
+  };
+  static const std::unordered_set<std::string> kExtsWithImages = build_exts(true);
+  static const std::unordered_set<std::string> kExtsNoImages = build_exts(false);
+  return include_images ? kExtsWithImages : kExtsNoImages;
+}
+
+struct ArchiveDepthGuard {
+  explicit ArchiveDepthGuard(int *d) : depth(d) {
+    if (depth) ++(*depth);
+  }
+  ~ArchiveDepthGuard() {
+    if (depth) --(*depth);
+  }
+  ArchiveDepthGuard(const ArchiveDepthGuard &) = delete;
+  ArchiveDepthGuard &operator=(const ArchiveDepthGuard &) = delete;
+  int *depth = nullptr;
+};
+
+void TrimIncompleteUtf8Tail(std::string *text) {
+  if (!text || text->empty()) return;
+  constexpr unsigned char kUtf8LeadMask = 0x80U;
+  constexpr unsigned char kUtf8ContMask = 0xC0U;
+  constexpr unsigned char kUtf8TwoMask = 0xE0U;
+  constexpr unsigned char kUtf8ThreeMask = 0xF0U;
+  constexpr unsigned char kUtf8FourMask = 0xF8U;
+  constexpr size_t kUtf8LenTwo = 2;
+  constexpr size_t kUtf8LenThree = 3;
+  constexpr size_t kUtf8LenFour = 4;
+
+  const size_t max_scan = std::min(text->size(), kUtf8LenFour);
+  for (size_t offset = 1; offset <= max_scan; ++offset) {
+    const size_t idx = text->size() - offset;
+    const auto byte = static_cast<unsigned char>((*text)[idx]);
+    if ((byte & kUtf8LeadMask) == 0U) {
+      return;
+    }
+    if ((byte & kUtf8ContMask) == kUtf8ContMask) {
+      size_t expected_len = 1;
+      if ((byte & kUtf8TwoMask) == kUtf8ContMask) {
+        expected_len = kUtf8LenTwo;
+      } else if ((byte & kUtf8ThreeMask) == kUtf8TwoMask) {
+        expected_len = kUtf8LenThree;
+      } else if ((byte & kUtf8FourMask) == kUtf8ThreeMask) {
+        expected_len = kUtf8LenFour;
+      }
+      if (offset < expected_len) {
+        text->resize(idx);
+      }
+      return;
+    }
+  }
+  text->resize(text->size() - std::min(text->size(), kUtf8LenThree));
+}
+
+}  // namespace
 
 std::string L2OfficeParser::RunEmbeddedImageOcr(const std::string &image_name, const char *image_buffer,
                                                 size_t image_size, EmbeddedOcrBudget *budget) {
@@ -776,19 +867,151 @@ const char *L2OfficeParser::DocToTextImageParserCallbackC(const char *image_name
   return tls_ocr_result.empty() ? nullptr : tls_ocr_result.c_str();
 }
 
+std::string L2OfficeParser::RunEmbeddedArchiveExtract(const std::string &archive_name, const char *archive_buffer,
+                                                      size_t archive_size, EmbeddedOcrBudget *budget) {
+  constexpr int kMaxEmbeddedArchiveDepth = 4;
+  constexpr size_t kMaxEmbeddedArchiveBytes = 64ULL * 1024ULL * 1024ULL;
+  constexpr size_t kMaxEmbeddedArchiveTextBytes = 16ULL * 1024ULL * 1024ULL;
+  constexpr size_t kMaxEmbeddedArchiveEntries = 1000;
+
+  if (!archive_buffer || archive_size == 0 || archive_size > kMaxEmbeddedArchiveBytes) {
+    return "";
+  }
+  if (budget &&
+      (budget->hit_limit || budget->IsArchiveExpired() || budget->archive_depth >= kMaxEmbeddedArchiveDepth)) {
+    return "";
+  }
+
+  ArchiveDepthGuard depth_guard(budget ? &budget->archive_depth : nullptr);
+  const bool ocr_enabled = s_embedded_image_ocr.load(std::memory_order_relaxed);
+  ArchiveExtractOptions opts;
+  opts.enabled_exts = GetEmbeddedArchiveExts(ocr_enabled);
+  opts.max_depth = kMaxEmbeddedArchiveDepth;
+  opts.max_entries = kMaxEmbeddedArchiveEntries;
+  opts.max_entry_bytes = 50ULL * 1024ULL * 1024ULL;
+  opts.max_nested_archive_bytes = kMaxEmbeddedArchiveBytes;
+
+  std::string collected;
+  try {
+    std::unique_ptr<L1TextParser> l1_parser;
+    const ArchiveReader reader;
+    std::string archive_err;
+    auto item_cb = [&](const ArchiveItem &item) -> bool {
+      if (budget && (budget->hit_limit || budget->IsArchiveExpired())) {
+        return false;
+      }
+      if (item.event != ArchiveItemEvent::kData || !item.raw_data || item.raw_size == 0) {
+        return true;
+      }
+
+      const std::string item_ext = common::NormalizeExtensionLower(item.ext);
+      std::string entry_text;
+      if (IsSupported(item_ext)) {
+        uint32_t sub_timeout_ms = 5000;
+        if (budget) {
+          if (budget->IsArchiveExpired()) {
+            return false;
+          }
+          const auto now = std::chrono::steady_clock::now();
+          const auto rem_ms = std::chrono::duration_cast<std::chrono::milliseconds>(budget->deadline - now).count();
+          sub_timeout_ms = static_cast<uint32_t>(std::clamp<int64_t>(rem_ms, 100, 60000));
+        }
+        ExtractedDocument sub_doc;
+        // Bypass ParserRegistry::mutex_ by invoking L2OfficeParser::ParseInternal directly.
+        ParseInternal(item.virtual_path, item.raw_data, item.raw_size, item.raw_size, item_ext, sub_timeout_ms,
+                      &sub_doc, budget);
+        entry_text = std::move(sub_doc.utf8_text);
+      } else if (common::IsSupportedImageExtension(item_ext)) {
+        if (ocr_enabled) {
+          entry_text = RunEmbeddedImageOcr(item.virtual_path, item.raw_data, item.raw_size, budget);
+        }
+      } else if (!item_ext.empty()) {
+        if (!l1_parser) {
+          l1_parser = std::make_unique<L1TextParser>();
+        }
+        ParseContext l1_ctx;
+        l1_ctx.file_path = item.virtual_path;
+        l1_ctx.ext = item_ext;
+        l1_ctx.file_size = item.raw_size;
+        if (l1_parser->CanHandle(l1_ctx)) {
+          l1_parser->Parse(item.raw_data, item.raw_size, item_ext, &entry_text);
+        }
+      }
+
+      if (!entry_text.empty()) {
+        const size_t used_bytes = budget ? budget->archive_text_bytes : collected.size();
+        if (used_bytes >= kMaxEmbeddedArchiveTextBytes) {
+          if (budget) budget->archive_limit_hit = true;
+          return false;
+        }
+        const size_t remaining_bytes = kMaxEmbeddedArchiveTextBytes - used_bytes;
+        if (entry_text.size() > remaining_bytes) {
+          entry_text.resize(remaining_bytes);
+          TrimIncompleteUtf8Tail(&entry_text);
+          if (budget) budget->archive_limit_hit = true;
+        }
+        if (!entry_text.empty()) {
+          if (!collected.empty() && collected.back() != '\n') {
+            collected.push_back('\n');
+          }
+          collected += entry_text;
+          if (budget) {
+            budget->archive_text_bytes += entry_text.size();
+          }
+        }
+        if (budget && budget->archive_limit_hit) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    reader.ExtractFromBuffer(archive_buffer, archive_size, archive_name, "", opts, item_cb, &archive_err);
+    if (!archive_err.empty()) {
+      LOG_DEBUG("[OfficeParser] Embedded archive '{}' note: {}", archive_name, archive_err);
+    }
+  } catch (const std::exception &e) {
+    LOG_WARN("[OfficeParser] Embedded archive extract failed for {}: {}", archive_name, e.what());
+  } catch (...) {
+    LOG_WARN("[OfficeParser] Embedded archive extract failed for {} with unknown exception", archive_name);
+  }
+  return collected;
+}
+
+const char *L2OfficeParser::DocToTextArchiveParserCallbackC(const char *archive_name, const char *archive_buffer,
+                                                            size_t archive_size, void *user_data) {
+  if (!user_data) return nullptr;
+  auto *budget = static_cast<EmbeddedOcrBudget *>(user_data);
+  if (!budget->parser) return nullptr;
+  if (budget->hit_limit || budget->IsArchiveExpired()) {
+    return nullptr;
+  }
+  std::string extracted =
+      budget->parser->RunEmbeddedArchiveExtract(archive_name ? archive_name : "", archive_buffer, archive_size, budget);
+  if (extracted.empty()) {
+    return nullptr;
+  }
+  static thread_local std::string tls_archive_result;
+  tls_archive_result = std::move(extracted);
+  return tls_archive_result.c_str();
+}
+
 void L2OfficeParser::ExtractWithDocToText(const std::string &file_path, const char *raw_bytes, size_t raw_size,
                                           const std::string &lower_ext, uint32_t timeout_ms, std::string *out_utf8_text,
-                                          int *out_dt_status, std::string *out_dt_error,
-                                          EmbeddedOcrBudget *out_budget) {
+                                          int *out_dt_status, std::string *out_dt_error, EmbeddedOcrBudget *budget) {
   if (out_dt_status) *out_dt_status = DOCTOTEXT_STATUS_OK;
   if (out_dt_error) out_dt_error->clear();
   const uint32_t effective_timeout_ms = timeout_ms > 0 ? timeout_ms : 60000;
   const uint32_t ocr_budget_ms =
       static_cast<uint32_t>(std::max<uint64_t>(1, (static_cast<uint64_t>(effective_timeout_ms) * 3) / 4));
-  EmbeddedOcrBudget local_budget;
-  local_budget.parser = this;
-  local_budget.budget_ms = ocr_budget_ms;
-  local_budget.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ocr_budget_ms);
+  EmbeddedOcrBudget fallback_budget;
+  EmbeddedOcrBudget *active_budget = budget ? budget : &fallback_budget;
+  const bool is_root_budget = (active_budget->parser == nullptr);
+  if (is_root_budget) {
+    active_budget->parser = this;
+    active_budget->budget_ms = ocr_budget_ms;
+    active_budget->deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ocr_budget_ms);
+  }
 
   TempFileCleaner temp_cleaner;
   bool enable_logging = false;
@@ -828,9 +1051,15 @@ void L2OfficeParser::ExtractWithDocToText(const std::string &file_path, const ch
     doctotext_extractor_params_set_parse_document_images(params.get(), parse_doc_images ? 1 : 0);
     if (parse_doc_images) {
       doctotext_extractor_params_set_image_parser_callback(params.get(), &L2OfficeParser::DocToTextImageParserCallbackC,
-                                                           &local_budget);
+                                                           active_budget);
     } else {
       doctotext_extractor_params_set_image_parser_callback(params.get(), nullptr, nullptr);
+    }
+    if (parse_embedded) {
+      doctotext_extractor_params_set_archive_parser_callback(
+          params.get(), &L2OfficeParser::DocToTextArchiveParserCallbackC, active_budget);
+    } else {
+      doctotext_extractor_params_set_archive_parser_callback(params.get(), nullptr, nullptr);
     }
 
     DocToTextException *raw_exc = nullptr;
@@ -887,11 +1116,16 @@ void L2OfficeParser::ExtractWithDocToText(const std::string &file_path, const ch
         g_dt_file_stream->flush();
       }
     }
-    if (local_budget.hit_limit) {
+    if (is_root_budget && active_budget->hit_limit) {
       LOG_WARN(
           "[OfficeParser] Embedded OCR 3/4 budget reached ({} ms) for '{}': processed {} images, skipped {} remaining "
           "images (document text preserved).",
-          local_budget.budget_ms, file_path, local_budget.processed_count, local_budget.skipped_count);
+          active_budget->budget_ms, file_path, active_budget->processed_count, active_budget->skipped_count);
+    }
+    if (is_root_budget && active_budget->archive_limit_hit) {
+      LOG_WARN(
+          "[OfficeParser] Embedded archive extraction budget/cap reached ({} ms) for '{}' (extracted {} text bytes).",
+          active_budget->budget_ms, file_path, active_budget->archive_text_bytes);
     }
   } catch (const std::exception &e) {
     LOG_WARN("[OfficeParser] ExtractDocToText failed for {}: {}", file_path, e.what());
@@ -903,9 +1137,6 @@ void L2OfficeParser::ExtractWithDocToText(const std::string &file_path, const ch
     if (out_dt_status) *out_dt_status = DOCTOTEXT_STATUS_ERROR;
     if (out_dt_error && out_dt_error->empty()) *out_dt_error = "DocToText unknown internal exception";
     // Graceful fallback to secondary extractors
-  }
-  if (out_budget) {
-    *out_budget = local_budget;
   }
 }
 
@@ -981,7 +1212,7 @@ bool L2OfficeParser::embedded_image_ocr() {
 
 bool L2OfficeParser::ParseInternal(const std::string &file_path, const char *raw_bytes, size_t raw_size,
                                    uint64_t file_size, const std::string &ext, uint32_t timeout_ms,
-                                   ExtractedDocument *out_doc) {
+                                   ExtractedDocument *out_doc, EmbeddedOcrBudget *shared_budget) {
   if (!out_doc) return false;
   out_doc->utf8_text.clear();
   out_doc->is_scanned_pdf = false;
@@ -993,9 +1224,11 @@ bool L2OfficeParser::ParseInternal(const std::string &file_path, const char *raw
   // 1. Primary: Use DocToText (lithiumFlower/doctotext) for comprehensive multi-format extraction
   int dt_status = DOCTOTEXT_STATUS_OK;
   std::string dt_error;
-  EmbeddedOcrBudget ocr_budget;
+  EmbeddedOcrBudget local_budget;
+  EmbeddedOcrBudget *active_budget = shared_budget ? shared_budget : &local_budget;
   ExtractWithDocToText(file_path, raw_bytes, raw_size, lower, timeout_ms, &out_doc->utf8_text, &dt_status, &dt_error,
-                       &ocr_budget);
+                       active_budget);
+  const EmbeddedOcrBudget &ocr_budget = *active_budget;
 
   // Never fall back to raw stream/ZIP scanners on encrypted documents (avoids scanned-PDF false positives).
   if (dt_status == DOCTOTEXT_STATUS_ENCRYPTED) {

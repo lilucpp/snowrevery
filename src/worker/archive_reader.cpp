@@ -75,6 +75,7 @@ bool IsArchiveMagicBytes(const unsigned char *buf, size_t len, std::string *out_
   static constexpr unsigned char kBz2Sig[] = {0x42, 0x5A, 0x68};
   static constexpr unsigned char kXzSig[] = {0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00};
   static constexpr unsigned char kLzipSig[] = {0x4C, 0x5A, 0x49, 0x50};
+  static constexpr unsigned char kArSig[] = {'!', '<', 'a', 'r', 'c', 'h', '>', '\n'};
 
   if (HasMagic(buf, len, kRar5Sig, sizeof(kRar5Sig)) || HasMagic(buf, len, kRar4Sig, sizeof(kRar4Sig))) {
     if (out_ext) *out_ext = "rar";
@@ -107,6 +108,15 @@ bool IsArchiveMagicBytes(const unsigned char *buf, size_t len, std::string *out_
   // POSIX tar ustar magic at offset 257
   if (len >= 263 && std::memcmp(buf + 257, "ustar", 5) == 0) {
     if (out_ext) *out_ext = "tar";
+    return true;
+  }
+  if (HasMagic(buf, len, kArSig, sizeof(kArSig))) {
+    if (out_ext) *out_ext = "ar";
+    return true;
+  }
+  // ISO 9660 primary volume descriptor ("CD001" at offset 32769)
+  if (len >= 32774 && std::memcmp(buf + 32769, "CD001", 5) == 0) {
+    if (out_ext) *out_ext = "iso";
     return true;
   }
   // Note: OOXML/ODF/OFD/UOF/XPS also start with PK\x03\x04; only treat as nested zip if not a document package
@@ -627,6 +637,34 @@ bool ArchiveReader::Extract(const std::string &archive_path, const ArchiveExtrac
   WalkState state{options, cb};
   const std::string ext = ExtractExtLower(archive_path);
   return WalkContainer(archive_path, ext, archive_path, nullptr, 0, 0, state, out_error);
+}
+
+bool ArchiveReader::ExtractFromBuffer(const char *buffer, size_t size, const std::string &virtual_path,
+                                      const std::string &container_ext, const ArchiveExtractOptions &options,
+                                      const ArchiveItemCallback &cb, std::string *out_error) const {
+  if (!buffer || size == 0 || !cb) {
+    if (out_error) *out_error = "Invalid arguments to ArchiveReader::ExtractFromBuffer";
+    return false;
+  }
+#ifndef _WIN32
+  ScopedThreadUtf8Locale utf8_locale_guard;
+#endif
+  const std::string effective_vpath = virtual_path.empty() ? "embedded_archive" : virtual_path;
+  std::string ext = ToLowerAscii(container_ext);
+  if (!ext.empty() && ext[0] == '.') {
+    ext.erase(ext.begin());
+  }
+  if (ext.empty()) {
+    ext = ExtractExtLower(effective_vpath);
+  }
+  if (ext.empty() || (!common::IsSupportedArchiveExtension(ext) && !common::IsOptionalArchiveExtension(ext))) {
+    std::string sniffed_ext;
+    if (IsArchiveMagicBytes(reinterpret_cast<const unsigned char *>(buffer), size, &sniffed_ext)) {
+      ext = std::move(sniffed_ext);
+    }
+  }
+  WalkState state{options, cb};
+  return WalkContainer(effective_vpath, ext, "", buffer, size, 0, state, out_error);
 }
 
 }  // namespace worker

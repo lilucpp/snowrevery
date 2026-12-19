@@ -57,6 +57,13 @@ class ArchiveReader {
 
   bool Extract(const std::string &archive_path, const ArchiveExtractOptions &options, const ArchiveItemCallback &cb,
                std::string *out_error = nullptr) const;
+
+  /**
+   * @brief Traverses an in-memory archive or single-stream compressed buffer without temp files.
+   */
+  bool ExtractFromBuffer(const char *buffer, size_t size, const std::string &virtual_path,
+                         const std::string &container_ext, const ArchiveExtractOptions &options,
+                         const ArchiveItemCallback &cb, std::string *out_error = nullptr) const;
 };
 
 }  // namespace worker
