@@ -40,12 +40,15 @@
 // cppcheck-suppress preprocessorErrorDirective
 #error "DocToText header version mismatch: Snowrevery requires DocToText >= 5.1.6 headers."
 #endif
-#if !defined(DOCTOTEXT_PARSER_OFD) || !defined(DOCTOTEXT_PARSER_UOF) || !defined(DOCTOTEXT_PARSER_XPS)
+#if !defined(DOCTOTEXT_PARSER_OFD) || !defined(DOCTOTEXT_PARSER_UOF) || !defined(DOCTOTEXT_PARSER_XPS) || \
+    !defined(DOCTOTEXT_PARSER_OFFICEXML)
 // cppcheck-suppress preprocessorErrorDirective
-#error "DocToText headers lack DOCTOTEXT_PARSER_OFD/DOCTOTEXT_PARSER_UOF/DOCTOTEXT_PARSER_XPS support."
+#error \
+    "DocToText headers lack DOCTOTEXT_PARSER_OFD/DOCTOTEXT_PARSER_UOF/DOCTOTEXT_PARSER_XPS/DOCTOTEXT_PARSER_OFFICEXML support."
 #endif
 #include "miniz.h"
 #include "utf8.h"
+#include "worker/l1_text_parser.h"
 #include "worker/ocr/image_decoder.h"
 #include "worker/ocr/image_filter.h"
 #include "worker/ocr/ocr_engine_factory.h"
@@ -142,6 +145,7 @@ const std::unordered_map<std::string, int> &GetParserTypeMap() {
       {"fodt", DOCTOTEXT_PARSER_ODFXML},
       {"fods", DOCTOTEXT_PARSER_ODFXML},
       {"fodp", DOCTOTEXT_PARSER_ODFXML},
+      {"xml", DOCTOTEXT_PARSER_AUTO},
       {"pages", DOCTOTEXT_PARSER_IWORK},
       {"numbers", DOCTOTEXT_PARSER_IWORK},
       {"key", DOCTOTEXT_PARSER_IWORK},
@@ -630,6 +634,9 @@ bool ApplyFallbackExtractor(const std::string &file_path, const char *raw_bytes,
       }
     } else if (lower_ext == "pdf") {
       ok = ExtractPdfFromBytes(std::string_view(raw_bytes, raw_size), raw_size, out_utf8_text, is_scanned_pdf);
+    } else if (lower_ext == "xml") {
+      L1TextParser l1;
+      ok = l1.Parse(raw_bytes, raw_size, lower_ext, out_utf8_text);
     }
   } else {
     if (IsWordOoxmlExt(lower_ext)) {
@@ -640,6 +647,9 @@ bool ApplyFallbackExtractor(const std::string &file_path, const char *raw_bytes,
       ok = L2OfficeParser::ParsePptx(file_path, out_utf8_text);
     } else if (lower_ext == "pdf") {
       ok = L2OfficeParser::ParsePdf(file_path, out_utf8_text, is_scanned_pdf);
+    } else if (lower_ext == "xml") {
+      L1TextParser l1;
+      ok = l1.ParseFile(file_path, lower_ext, out_utf8_text);
     }
   }
   if (!ok) {
@@ -996,9 +1006,14 @@ bool L2OfficeParser::ParseInternal(const std::string &file_path, const char *raw
     return false;
   }
 
-  // 2. Secondary / Fallback: Only run structured OOXML/PDF fallback when DocToText reported an error.
+  // 2. Secondary / Fallback: Only run structured OOXML/PDF fallback (or L1 text fallback for plain .xml) when DocToText
+  // reported an error.
   if (dt_status != DOCTOTEXT_STATUS_OK && !HasMeaningfulText(out_doc->utf8_text)) {
-    ApplyFallbackExtractor(file_path, raw_bytes, raw_size, lower, &out_doc->utf8_text, &out_doc->is_scanned_pdf);
+    const bool fb_ok =
+        ApplyFallbackExtractor(file_path, raw_bytes, raw_size, lower, &out_doc->utf8_text, &out_doc->is_scanned_pdf);
+    if (fb_ok && lower == "xml") {
+      dt_status = DOCTOTEXT_STATUS_OK;
+    }
   }
 
   // 3. Sanitize UTF-8 output before counting Unicode codepoints

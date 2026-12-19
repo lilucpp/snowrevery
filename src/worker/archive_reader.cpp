@@ -197,6 +197,7 @@ std::string SniffExtensionFromBuffer(const char *buf, size_t len) {
       case DOCTOTEXT_PARSER_HTML:
         return "html";
       case DOCTOTEXT_PARSER_ODFXML:
+      case DOCTOTEXT_PARSER_OFFICEXML:
         return "xml";
       case DOCTOTEXT_PARSER_ODF_OOXML:
         return "docx";

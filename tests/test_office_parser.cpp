@@ -1555,7 +1555,75 @@ int main(int argc, char *argv[]) {
     CHECK(parser.Parse(oxps_ctx, &oxps_doc));
     CHECK(oxps_doc.utf8_text.find("OxpsToken2026") != std::string::npos);
 
-    std::cout << "  [+] 合成 OFD、UOF、XPS 与 OpenXPS 解析（含图片 OCR）验证通过\n";
+    // Verify Word 2003 WordML (.xml) + OCR, and plain non-Office .xml L1 fallback
+    auto encode_b64 = [](const std::vector<uchar> &bytes) {
+      static constexpr const char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+      std::string out;
+      out.reserve(((bytes.size() + 2) / 3) * 4);
+      size_t i = 0;
+      while (i < bytes.size()) {
+        const uint32_t b0 = bytes[i++];
+        const bool has_b1 = (i < bytes.size());
+        const uint32_t b1 = has_b1 ? bytes[i++] : 0;
+        const bool has_b2 = (i < bytes.size());
+        const uint32_t b2 = has_b2 ? bytes[i++] : 0;
+        const uint32_t triple = (b0 << 16u) | (b1 << 8u) | b2;
+        out.push_back(kB64[(triple >> 18u) & 0x3Fu]);
+        out.push_back(kB64[(triple >> 12u) & 0x3Fu]);
+        out.push_back(has_b1 ? kB64[(triple >> 6u) & 0x3Fu] : '=');
+        out.push_back(has_b2 ? kB64[triple & 0x3Fu] : '=');
+      }
+      return out;
+    };
+    cv::Mat wml_img(180, 620, CV_8UC3, cv::Scalar(255, 255, 255));
+    cv::putText(wml_img, "WordScanToken2026", cv::Point(28, 112), cv::FONT_HERSHEY_SIMPLEX, 1.35, cv::Scalar(0, 0, 0),
+                3, cv::LINE_AA);
+    std::vector<uchar> wml_png;
+    CHECK(cv::imencode(".png", wml_img, wml_png));
+
+    const std::string wml_path = test_dir + "/sample_word2003.xml";
+    {
+      const std::string png_b64 = encode_b64(wml_png);
+      std::ofstream ofs(wml_path, std::ios::binary | std::ios::trunc);
+      CHECK(ofs.is_open());
+      ofs << "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+          << "<?mso-application progid=\"Word.Document\"?>\n"
+          << "<w:wordDocument xmlns:w=\"http://schemas.microsoft.com/office/word/2003/wordml\" "
+          << "xmlns:wx=\"http://schemas.microsoft.com/office/word/2003/auxHint\" "
+          << "xmlns:v=\"urn:schemas-microsoft-com:vml\" " << "xmlns:o=\"urn:schemas-microsoft-com:office:office\">"
+          << "<o:DocumentProperties><o:Author>WmlMetaAuthorLeak</o:Author></o:DocumentProperties>"
+          << "<w:body><wx:sect><w:p><w:r><w:t>WordMlBodyToken2026</w:t></w:r></w:p>"
+          << "<w:p><w:r><w:pict><w:binData w:name=\"wordml://02000001.png\">" << png_b64 << "</w:binData>"
+          << "<v:imagedata src=\"wordml://02000001.png\"/></w:pict></w:r></w:p></wx:sect></w:body></w:wordDocument>";
+      ofs.close();
+    }
+    const bool prev_xml_ocr = snowrevery::worker::L2OfficeParser::embedded_image_ocr();
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(true);
+    snowrevery::worker::ParseContext wml_ctx;
+    wml_ctx.file_path = wml_path;
+    wml_ctx.ext = "xml";
+    snowrevery::worker::ExtractedDocument wml_doc;
+    CHECK(parser.Parse(wml_ctx, &wml_doc));
+    snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(prev_xml_ocr);
+    CHECK(wml_doc.utf8_text.find("WordMlBodyToken2026") != std::string::npos);
+    CHECK(wml_doc.utf8_text.find("WordScanToken2026") != std::string::npos);
+    CHECK(wml_doc.utf8_text.find("WmlMetaAuthorLeak") == std::string::npos);
+
+    const std::string plain_xml_path = test_dir + "/plain_config.xml";
+    {
+      std::ofstream ofs(plain_xml_path, std::ios::binary | std::ios::trunc);
+      CHECK(ofs.is_open());
+      ofs << "<?xml version=\"1.0\" encoding=\"UTF-8\"?><config><token>PlainXmlToken2026</token></config>";
+      ofs.close();
+    }
+    snowrevery::worker::ParseContext plain_xml_ctx;
+    plain_xml_ctx.file_path = plain_xml_path;
+    plain_xml_ctx.ext = "xml";
+    snowrevery::worker::ExtractedDocument plain_xml_doc;
+    CHECK(parser.Parse(plain_xml_ctx, &plain_xml_doc));
+    CHECK(plain_xml_doc.utf8_text.find("PlainXmlToken2026") != std::string::npos);
+
+    std::cout << "  [+] 合成 OFD、UOF、XPS、OpenXPS 与 OfficeXML（含图片 OCR）解析验证通过\n";
   }
 
   // Cleanup
