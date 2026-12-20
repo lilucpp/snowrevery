@@ -60,6 +60,7 @@ struct OcrConfig {
   float det_db_thresh = 0.3f;
   float det_box_thresh = 0.6f;
   float unclip_ratio = 1.5f;
+  bool auto_rotate = true;
 };
 
 }  // namespace ocr

@@ -49,9 +49,24 @@ class PPOCRv6Engine : public IOcrEngine {
   std::mutex mutex_;
   bool initialized_ = false;
 
+  struct PreDecodedBox {
+    bool valid = false;
+    std::string text;
+    float conf = 0.0f;
+  };
+
   void ApplySessionThreads(Ort::SessionOptions &opts, OcrMode mode);
   std::vector<OcrBox> DetectTextBoxes(const cv::Mat &norm_bgr, const Ort::RunOptions &shrink_run_opts,
                                       double *out_det_ms);
+  bool RecognizeSingleBox(const cv::Mat &norm_bgr, const OcrBox &box, bool rotate_180_extra,
+                          const Ort::RunOptions &run_opts, std::string *out_text, float *out_conf);
+  bool ApplyOrientationAndDeskew(cv::Mat &norm_bgr, const Ort::RunOptions &shrink_run_opts,
+                                 const Ort::RunOptions &default_run_opts, std::vector<OcrBox> &boxes,
+                                 double &total_det_ms, double &rec_probe_ms);
+  bool ProbeAndFixUpsideDown180(cv::Mat &norm_bgr, const Ort::RunOptions &shrink_run_opts,
+                                const Ort::RunOptions &default_run_opts, std::vector<OcrBox> &boxes,
+                                std::vector<size_t> &box_row_ids, std::vector<PreDecodedBox> &cached,
+                                double &total_det_ms, double &rec_probe_ms);
 };
 
 }  // namespace ocr

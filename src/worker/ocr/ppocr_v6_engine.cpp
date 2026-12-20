@@ -434,6 +434,34 @@ cv::Mat RotateArbitraryWhite(const cv::Mat &src, double ccw_deg) {
   return dst;
 }
 
+cv::Mat Rotate90Step(const cv::Mat &src, int cw_deg) {
+  if (src.empty()) return src.clone();
+  const int d = ((cw_deg % 360) + 360) % 360;
+  cv::Mat out;
+  if (d == 0) return src.clone();
+  if (d == 90)
+    cv::rotate(src, out, cv::ROTATE_90_CLOCKWISE);
+  else if (d == 180)
+    cv::rotate(src, out, cv::ROTATE_180);
+  else if (d == 270)
+    cv::rotate(src, out, cv::ROTATE_90_COUNTERCLOCKWISE);
+  return out;
+}
+
+std::vector<size_t> TopLongestBoxIndices(const std::vector<OcrBox> &boxes, size_t max_k) {
+  std::vector<size_t> by_len(boxes.size());
+  std::iota(by_len.begin(), by_len.end(), 0);
+  std::sort(by_len.begin(), by_len.end(), [&](size_t a, size_t b) {
+    const BoxAabb ba = ComputeBoxAabb(boxes[a]);
+    const BoxAabb bb = ComputeBoxAabb(boxes[b]);
+    return (std::max)(ba.width(), ba.height()) > (std::max)(bb.width(), bb.height());
+  });
+  if (by_len.size() > max_k) {
+    by_len.resize(max_k);
+  }
+  return by_len;
+}
+
 std::vector<cv::Rect> DetectWiredTableCells(const cv::Mat &bgr) {
   std::vector<cv::Rect> cells;
   if (bgr.empty() || bgr.cols < 120 || bgr.rows < 80) return cells;
@@ -1243,6 +1271,173 @@ std::vector<OcrBox> PPOCRv6Engine::DetectTextBoxes(const cv::Mat &norm_bgr, cons
   return boxes;
 }
 
+bool PPOCRv6Engine::RecognizeSingleBox(const cv::Mat &norm_bgr, const OcrBox &box, bool rotate_180_extra,
+                                       const Ort::RunOptions &run_opts, std::string *out_text, float *out_conf) {
+  cv::Mat crop = GetRotateCrop(norm_bgr, box.points);
+  if (crop.empty()) return false;
+  if (static_cast<float>(crop.rows) > static_cast<float>(crop.cols) * 1.5f) {
+    cv::rotate(crop, crop, cv::ROTATE_90_CLOCKWISE);
+  }
+  if (rotate_180_extra) {
+    cv::rotate(crop, crop, cv::ROTATE_180);
+  }
+
+  constexpr int kTargetH = 48;
+  const int target_w = (std::max)(
+      320,
+      static_cast<int>(static_cast<float>(crop.cols) * (static_cast<float>(kTargetH) / static_cast<float>(crop.rows))));
+  auto rec_in = RecPreprocess(crop, kTargetH, target_w);
+  if (rec_in.empty()) return false;
+  const int cur_w = static_cast<int>(rec_in.size()) / (3 * kTargetH);
+  if (cur_w <= 0) return false;
+  std::vector<int64_t> rec_shape = {1, 3, kTargetH, cur_w};
+
+  Ort::Value rec_tensor =
+      Ort::Value::CreateTensor<float>(*mem_info_, rec_in.data(), rec_in.size(), rec_shape.data(), rec_shape.size());
+
+  const char *in_names[] = {"x"};
+  const char *out_names[] = {"fetch_name_0"};
+  auto r_out = rec_session_->Run(run_opts, in_names, &rec_tensor, 1, out_names, 1);
+  if (r_out.empty()) return false;
+  auto type_info = r_out[0].GetTensorTypeAndShapeInfo();
+  auto shape = type_info.GetShape();
+  if (shape.size() < 3 || shape[1] <= 0 || shape[2] <= 0) return false;
+
+  const int T = static_cast<int>(shape[1]);
+  const int C = static_cast<int>(shape[2]);
+  if (type_info.GetElementCount() < static_cast<size_t>(T) * static_cast<size_t>(C)) return false;
+  const float *logits = r_out[0].GetTensorData<float>();
+
+  float conf = 0.0f;
+  std::string text = CtcDecode(logits, T, C, dict_, &conf);
+  if (out_text) *out_text = std::move(text);
+  if (out_conf) *out_conf = conf;
+  return true;
+}
+
+bool PPOCRv6Engine::ApplyOrientationAndDeskew(cv::Mat &norm_bgr, const Ort::RunOptions &shrink_run_opts,
+                                              const Ort::RunOptions &default_run_opts, std::vector<OcrBox> &boxes,
+                                              double &total_det_ms, double &rec_probe_ms) {
+  bool transformed = false;
+  auto run_det = [&]() {
+    double det_step_ms = 0.0;
+    boxes = DetectTextBoxes(norm_bgr, shrink_run_opts, &det_step_ms);
+    total_det_ms += det_step_ms;
+    boxes.erase(std::remove_if(boxes.begin(), boxes.end(), [](const OcrBox &b) { return b.points.size() < 4; }),
+                boxes.end());
+  };
+
+  // Correct 90/270-degree rotated pages when a majority of detected boxes are vertical.
+  if (config_.auto_rotate && !boxes.empty()) {
+    size_t vert_boxes = 0;
+    for (const auto &b : boxes) {
+      const BoxAabb aabb = ComputeBoxAabb(b);
+      if (aabb.height() > aabb.width() * 1.5f) {
+        ++vert_boxes;
+      }
+    }
+    if (vert_boxes * 2 > boxes.size()) {
+      const auto samples = TopLongestBoxIndices(boxes, 3);
+      double sum0 = 0.0;
+      double sum180 = 0.0;
+      size_t probed0 = 0;
+      size_t probed180 = 0;
+      const auto tp0 = std::chrono::high_resolution_clock::now();
+      for (size_t idx : samples) {
+        std::string t;
+        float c = 0.0f;
+        if (RecognizeSingleBox(norm_bgr, boxes[idx], false, default_run_opts, &t, &c)) {
+          ++probed0;
+          if (!t.empty()) sum0 += c;
+        }
+        if (RecognizeSingleBox(norm_bgr, boxes[idx], true, default_run_opts, &t, &c)) {
+          ++probed180;
+          if (!t.empty()) sum180 += c;
+        }
+      }
+      rec_probe_ms +=
+          std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - tp0).count();
+      const float c0 = probed0 ? static_cast<float>(sum0 / static_cast<double>(probed0)) : 0.0f;
+      const float c180 = probed180 ? static_cast<float>(sum180 / static_cast<double>(probed180)) : 0.0f;
+      norm_bgr = Rotate90Step(norm_bgr, (c180 > c0) ? 270 : 90);
+      run_det();
+      transformed = true;
+    }
+  }
+
+  // Deskew rotated documents (2..65 deg) when at least 2 elongated text lines agree on skew.
+  if (boxes.size() >= 2) {
+    const double skew = EstimateSkewDeg(boxes);
+    if (std::abs(skew) >= 2.0 && std::abs(skew) < 65.0) {
+      norm_bgr = RotateArbitraryWhite(norm_bgr, skew);
+      run_det();
+      transformed = true;
+    }
+  }
+  return transformed;
+}
+
+bool PPOCRv6Engine::ProbeAndFixUpsideDown180(cv::Mat &norm_bgr, const Ort::RunOptions &shrink_run_opts,
+                                             const Ort::RunOptions &default_run_opts, std::vector<OcrBox> &boxes,
+                                             std::vector<size_t> &box_row_ids, std::vector<PreDecodedBox> &cached,
+                                             double &total_det_ms, double &rec_probe_ms) {
+  if (!config_.auto_rotate || boxes.empty()) {
+    return false;
+  }
+
+  const auto samples = TopLongestBoxIndices(boxes, 3);
+  double sum0 = 0.0;
+  size_t cnt0 = 0;
+  size_t probed0 = 0;
+  const auto tp0 = std::chrono::high_resolution_clock::now();
+  for (size_t idx : samples) {
+    std::string t;
+    float c = 0.0f;
+    if (RecognizeSingleBox(norm_bgr, boxes[idx], false, default_run_opts, &t, &c)) {
+      cached[idx] = {true, t, c};
+      ++probed0;
+      if (!t.empty()) {
+        sum0 += c;
+        ++cnt0;
+      }
+    }
+  }
+  const float avg0 = probed0 ? static_cast<float>(sum0 / static_cast<double>(probed0)) : 0.0f;
+  bool flipped = false;
+  if (cnt0 == 0 || avg0 < 0.75f) {
+    double sum180 = 0.0;
+    size_t probed180 = 0;
+    for (size_t idx : samples) {
+      std::string t;
+      float c = 0.0f;
+      if (RecognizeSingleBox(norm_bgr, boxes[idx], true, default_run_opts, &t, &c)) {
+        ++probed180;
+        if (!t.empty()) {
+          sum180 += c;
+        }
+      }
+    }
+    const float avg180 = probed180 ? static_cast<float>(sum180 / static_cast<double>(probed180)) : 0.0f;
+    if (avg180 > avg0 + 0.05f) {
+      flipped = true;
+    }
+  }
+  rec_probe_ms += std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - tp0).count();
+
+  if (flipped) {
+    norm_bgr = Rotate90Step(norm_bgr, 180);
+    double det_step_ms = 0.0;
+    boxes = DetectTextBoxes(norm_bgr, shrink_run_opts, &det_step_ms);
+    total_det_ms += det_step_ms;
+    boxes.erase(std::remove_if(boxes.begin(), boxes.end(), [](const OcrBox &b) { return b.points.size() < 4; }),
+                boxes.end());
+    box_row_ids = SortBoxesReadingOrder(boxes);
+    cached.assign(boxes.size(), PreDecodedBox{});
+    return true;
+  }
+  return false;
+}
+
 OcrResult PPOCRv6Engine::Recognize(const cv::Mat &bgr_image) {
   std::lock_guard<std::mutex> lock(mutex_);
   OcrResult result;
@@ -1289,32 +1484,20 @@ OcrResult PPOCRv6Engine::Recognize(const cv::Mat &bgr_image) {
       }
     }
 
-    auto detect_clean = [&](double *det_ms_accum) {
-      double step_ms = 0.0;
-      std::vector<OcrBox> out = DetectTextBoxes(norm_bgr, shrink_run_opts, &step_ms);
-      if (det_ms_accum) *det_ms_accum += step_ms;
-      out.erase(std::remove_if(out.begin(), out.end(), [](const OcrBox &b) { return b.points.size() < 4; }), out.end());
-      return out;
-    };
+    std::vector<OcrBox> boxes = DetectTextBoxes(norm_bgr, shrink_run_opts, &result.det_ms);
+    boxes.erase(std::remove_if(boxes.begin(), boxes.end(), [](const OcrBox &b) { return b.points.size() < 4; }),
+                boxes.end());
 
-    std::vector<OcrBox> boxes = detect_clean(&result.det_ms);
-
-    // Deskew rotated documents (2..65 deg) when at least 2 elongated text lines agree on skew.
-    if (boxes.size() >= 2) {
-      const double skew = EstimateSkewDeg(boxes);
-      if (std::abs(skew) >= 2.0 && std::abs(skew) < 65.0) {
-        norm_bgr = RotateArbitraryWhite(norm_bgr, skew);
-        boxes = detect_clean(&result.det_ms);
-        pre_table_cells.clear();
-        has_pre_table_cells = false;
-      }
-    }
+    double rec_probe_ms = 0.0;
+    const bool transformed_orient =
+        ApplyOrientationAndDeskew(norm_bgr, shrink_run_opts, default_run_opts, boxes, result.det_ms, rec_probe_ms);
 
     std::vector<size_t> box_row_ids = SortBoxesReadingOrder(boxes);
 
     if (boxes.empty()) {
       result.success = true;
-      result.total_ms = result.det_ms;
+      result.rec_ms = rec_probe_ms;
+      result.total_ms = result.det_ms + result.rec_ms;
       return result;
     }
 
@@ -1326,14 +1509,29 @@ OcrResult PPOCRv6Engine::Recognize(const cv::Mat &bgr_image) {
       float h = std::sqrt(hx * hx + hy * hy);
       if (w * h < 200.0f || (std::max)(w, h) < 16.0f) {
         result.success = true;
-        result.total_ms = result.det_ms;
+        result.rec_ms = rec_probe_ms;
+        result.total_ms = result.det_ms + result.rec_ms;
         return result;
       }
     }
 
+    std::vector<PreDecodedBox> cached(boxes.size());
+    const bool transformed_flip = ProbeAndFixUpsideDown180(norm_bgr, shrink_run_opts, default_run_opts, boxes,
+                                                           box_row_ids, cached, result.det_ms, rec_probe_ms);
+    if (transformed_orient || transformed_flip) {
+      pre_table_cells.clear();
+      has_pre_table_cells = false;
+    }
+
+    size_t last_uncached_bi = SIZE_MAX;
+    for (size_t i = boxes.size(); i > 0; --i) {
+      if (!cached[i - 1].valid) {
+        last_uncached_bi = i - 1;
+        break;
+      }
+    }
+
     // Recognition pipeline
-    const char *in_names[] = {"x"};
-    const char *out_names[] = {"fetch_name_0"};
     const bool has_multiple_rows = !box_row_ids.empty() && box_row_ids.back() > box_row_ids.front();
     auto tr0 = std::chrono::high_resolution_clock::now();
     size_t last_emitted_row = SIZE_MAX;
@@ -1343,38 +1541,35 @@ OcrResult PPOCRv6Engine::Recognize(const cv::Mat &bgr_image) {
 
     for (size_t bi = 0; bi < boxes.size(); ++bi) {
       const auto &b = boxes[bi];
-      cv::Mat crop = GetRotateCrop(norm_bgr, b.points);
-      if (crop.empty()) continue;
-      if (static_cast<float>(crop.rows) > static_cast<float>(crop.cols) * 1.5f) {
-        cv::rotate(crop, crop, cv::ROTATE_90_CLOCKWISE);
+      std::string text;
+      float conf = 0.0f;
+      const bool is_last_uncached = (bi == last_uncached_bi);
+      if (bi < cached.size() && cached[bi].valid) {
+        text = std::move(cached[bi].text);
+        conf = cached[bi].conf;
+      } else if (!RecognizeSingleBox(norm_bgr, b, false, is_last_uncached ? shrink_run_opts : default_run_opts, &text,
+                                     &conf)) {
+        continue;
       }
 
-      int target_h = 48;
-      int target_w = (std::max)(320, static_cast<int>(static_cast<float>(crop.cols) *
-                                                      (static_cast<float>(target_h) / static_cast<float>(crop.rows))));
-      auto rec_in = RecPreprocess(crop, target_h, target_w);
-      if (rec_in.empty()) continue;
-      int cur_w = static_cast<int>(rec_in.size()) / (3 * target_h);
-      if (cur_w <= 0) continue;
-      std::vector<int64_t> rec_shape = {1, 3, target_h, cur_w};
-
-      Ort::Value rec_tensor =
-          Ort::Value::CreateTensor<float>(*mem_info_, rec_in.data(), rec_in.size(), rec_shape.data(), rec_shape.size());
-
-      const bool is_last_box = (bi + 1 == boxes.size());
-      auto r_out = rec_session_->Run(is_last_box ? shrink_run_opts : default_run_opts, in_names, &rec_tensor, 1,
-                                     out_names, 1);
-      if (r_out.empty()) continue;
-      auto type_info = r_out[0].GetTensorTypeAndShapeInfo();
-      auto shape = type_info.GetShape();
-      if (shape.size() < 3 || shape[1] <= 0 || shape[2] <= 0) continue;
-      int T = static_cast<int>(shape[1]);
-      int C = static_cast<int>(shape[2]);
-      if (type_info.GetElementCount() < static_cast<size_t>(T) * static_cast<size_t>(C)) continue;
-      const float *logits = r_out[0].GetTensorData<float>();
-
-      float conf = 0.0f;
-      std::string text = CtcDecode(logits, T, C, dict_, &conf);
+      constexpr float kAutoRotateBoxRetryThresh = 0.72f;
+      constexpr float kVerticalBoxRetryThresh = 0.65f;
+      constexpr float kMinRetryConfMargin = 0.08f;
+      const BoxAabb cur_aabb = ComputeBoxAabb(b);
+      const bool is_vertical_box = cur_aabb.height() > cur_aabb.width() * 1.5f;
+      const float retry_thresh =
+          config_.auto_rotate ? kAutoRotateBoxRetryThresh : (is_vertical_box ? kVerticalBoxRetryThresh : -1.0f);
+      if (conf < retry_thresh) {
+        const bool release_retry_arena = (last_uncached_bi == SIZE_MAX || bi >= last_uncached_bi);
+        std::string alt_text;
+        float alt_conf = 0.0f;
+        if (RecognizeSingleBox(norm_bgr, b, true, release_retry_arena ? shrink_run_opts : default_run_opts, &alt_text,
+                               &alt_conf) &&
+            !alt_text.empty() && alt_conf > conf + kMinRetryConfMargin) {
+          text = std::move(alt_text);
+          conf = alt_conf;
+        }
+      }
       if (!text.empty()) {
         if (conf < 0.35f && ImageFilter::CountEffectiveChars(text) <= 2) {
           continue;
@@ -1426,7 +1621,7 @@ OcrResult PPOCRv6Engine::Recognize(const cv::Mat &bgr_image) {
     }
 
     auto tr1 = std::chrono::high_resolution_clock::now();
-    result.rec_ms = std::chrono::duration<double, std::milli>(tr1 - tr0).count();
+    result.rec_ms = rec_probe_ms + std::chrono::duration<double, std::milli>(tr1 - tr0).count();
     result.total_ms = result.det_ms + result.rec_ms;
     result.success = true;
     return result;

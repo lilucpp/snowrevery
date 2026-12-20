@@ -349,6 +349,61 @@ void TestPPOCRv6Engine() {
   }
   std::cout << "  Two-column XY-Cut reading order check: PASS\n";
 
+  // Verify 360-degree orientation detection (90 / 180 / 270 deg) + mixed-180 retry + opt-out
+  {
+    std::string img_path = snowrevery::test::FindTestDatasetDir() + "/img/doc_standard_013.png";
+    cv::Mat src = cv::imread(img_path);
+    if (src.empty()) {
+      throw std::runtime_error("Failed to read doc_standard_013.png for orientation tests");
+    }
+    for (int deg : {cv::ROTATE_180, cv::ROTATE_90_CLOCKWISE, cv::ROTATE_90_COUNTERCLOCKWISE}) {
+      cv::Mat rimg;
+      cv::rotate(src, rimg, deg);
+      auto rres = engine->Recognize(rimg);
+      if (!rres.success || rres.full_text.find("文档编号") == std::string::npos) {
+        throw std::runtime_error("360-deg auto_rotate check failed for cv::RotateCode=" + std::to_string(deg) + ": " +
+                                 rres.full_text);
+      }
+    }
+
+    // Per-box low-confidence 180-deg retry for mixed-orientation boxes
+    cv::Mat mixed_180(280, 520, CV_8UC3, cv::Scalar(255, 255, 255));
+    cv::putText(mixed_180, "TOP HEADER", cv::Point(40, 55), cv::FONT_HERSHEY_SIMPLEX, 0.9, cv::Scalar(0, 0, 0), 2,
+                cv::LINE_AA);
+    cv::Mat mid_box(64, 340, CV_8UC3, cv::Scalar(255, 255, 255));
+    cv::putText(mid_box, "UPSIDE LINE", cv::Point(30, 44), cv::FONT_HERSHEY_SIMPLEX, 0.9, cv::Scalar(0, 0, 0), 2,
+                cv::LINE_AA);
+    cv::rotate(mid_box, mid_box, cv::ROTATE_180);
+    mid_box.copyTo(mixed_180(cv::Rect(40, 95, mid_box.cols, mid_box.rows)));
+    cv::putText(mixed_180, "BOTTOM FOOTER", cv::Point(40, 225), cv::FONT_HERSHEY_SIMPLEX, 0.9, cv::Scalar(0, 0, 0), 2,
+                cv::LINE_AA);
+    auto mres = engine->Recognize(mixed_180);
+    if (!mres.success || mres.full_text.find("TOP HEADER") == std::string::npos ||
+        mres.full_text.find("UPSIDE LINE") == std::string::npos ||
+        mres.full_text.find("BOTTOM FOOTER") == std::string::npos) {
+      throw std::runtime_error("Mixed-180 orientation check failed: " + mres.full_text);
+    }
+
+    // Explicit opt-out (auto_rotate = false) preserves raw 180-deg behavior
+    OcrConfig no_rot_cfg;
+    std::string models_dir = snowrevery::test::FindModelsDir();
+    no_rot_cfg.det_model_path = models_dir + "/PP-OCRv6_tiny_det_onnx/inference.onnx";
+    no_rot_cfg.rec_model_path = models_dir + "/PP-OCRv6_tiny_rec_onnx/inference.onnx";
+    no_rot_cfg.dict_path = models_dir + "/PP-OCRv6_tiny_rec_onnx/chars.txt";
+    no_rot_cfg.auto_rotate = false;
+    PPOCRv6Engine no_rot_eng;
+    if (!no_rot_eng.Initialize(no_rot_cfg)) {
+      throw std::runtime_error("Failed to initialize no-auto-rotate PPOCRv6Engine");
+    }
+    cv::Mat r180;
+    cv::rotate(src, r180, cv::ROTATE_180);
+    auto nres = no_rot_eng.Recognize(r180);
+    if (!nres.success || nres.full_text.find("文档编号") != std::string::npos) {
+      throw std::runtime_error("Expected 180-deg opt-out NOT to recognize upright text");
+    }
+  }
+  std::cout << "  360-deg orientation & mixed-180 auto-correction check: PASS\n";
+
   std::cout << ">>> Test 2 (PP-OCRv6 Engine): SUCCESS!\n";
 }
 

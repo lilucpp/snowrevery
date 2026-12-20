@@ -53,7 +53,7 @@ struct ConfigChangeSummary {
 
 class IndexConfig {
  public:
-  static constexpr uint64_t kDefaultMaxFileSize = 50 * 1024 * 1024;  // 50MB
+  static constexpr uint64_t kDefaultMaxFileSize = 64ULL * 1024ULL * 1024ULL;  // 64MB
   static constexpr uint32_t kDefaultDebounceMs = 300;                // 300ms
   static constexpr size_t kDefaultWorkerCount = 2;                   // 2 workers default
   static constexpr const char *kDefaultLogLevel = "info";
