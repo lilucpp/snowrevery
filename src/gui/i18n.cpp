@@ -968,6 +968,8 @@ void I18n::InitDictionary() {
       {"fmt_desc_pdf", "Adobe PDF Portable Document"},
       {"fmt_desc_html", "HTML HyperText Markup Language"},
       {"fmt_desc_htm", "HTM Web Page File"},
+      {"fmt_desc_mhtml", "MHTML Web Archive Document"},
+      {"fmt_desc_mht", "MHT Web Archive Document"},
       {"fmt_desc_css", "Cascading Style Sheet (CSS)"},
       {"fmt_desc_rtf", "Rich Text Format Document"},
       {"fmt_desc_eml", "RFC 822 Email Message & Attachment"},

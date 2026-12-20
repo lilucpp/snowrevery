@@ -116,7 +116,6 @@ fi
 cp -d "${DT_LIB}"/libdoctotext*.so* "${STAGE_DIR}/lib/"
 cp -d "${DT_LIB}"/libwv2*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
 cp -d "${DT_LIB}"/libhtmlcxx*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
-cp -d "${DT_LIB}"/libmimetic*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
 cp -d "${DT_LIB}"/libcharsetdetect*.so* "${STAGE_DIR}/lib/" 2>/dev/null || true
 
 # 收集 ONNX Runtime 运行库 (按平台严格定位目录，禁止回退)

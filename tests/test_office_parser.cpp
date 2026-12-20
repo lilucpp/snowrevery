@@ -1767,23 +1767,24 @@ int main(int argc, char *argv[]) {
     std::cout << "  [+] 合成 OFD、UOF、XPS、OpenXPS、CEBX 与 OfficeXML（含图片 OCR 与加密检测）解析验证通过\n";
   }
 
+  auto build_zip_mem = [](const std::vector<std::pair<std::string, std::string>> &entries) {
+    mz_zip_archive z;
+    std::memset(&z, 0, sizeof(z));
+    CHECK(mz_zip_writer_init_heap(&z, 0, 0));
+    for (const auto &kv : entries) {
+      CHECK(mz_zip_writer_add_mem(&z, kv.first.c_str(), kv.second.data(), kv.second.size(), MZ_DEFAULT_COMPRESSION));
+    }
+    void *buf = nullptr;
+    size_t sz = 0;
+    CHECK(mz_zip_writer_finalize_heap_archive(&z, &buf, &sz));
+    std::string out(static_cast<const char *>(buf), sz);
+    mz_zip_writer_end(&z);
+    mz_free(buf);
+    return out;
+  };
+
   // Test: Embedded archive callback extraction (DOCX -> ZIP -> DOCX -> ZIP + TXT + PNG OCR & toggle switch)
   {
-    auto build_zip_mem = [](const std::vector<std::pair<std::string, std::string>> &entries) {
-      mz_zip_archive z;
-      std::memset(&z, 0, sizeof(z));
-      CHECK(mz_zip_writer_init_heap(&z, 0, 0));
-      for (const auto &kv : entries) {
-        CHECK(mz_zip_writer_add_mem(&z, kv.first.c_str(), kv.second.data(), kv.second.size(), MZ_DEFAULT_COMPRESSION));
-      }
-      void *buf = nullptr;
-      size_t sz = 0;
-      CHECK(mz_zip_writer_finalize_heap_archive(&z, &buf, &sz));
-      std::string out(static_cast<const char *>(buf), sz);
-      mz_zip_writer_end(&z);
-      mz_free(buf);
-      return out;
-    };
 
     cv::Mat arch_img(180, 620, CV_8UC3, cv::Scalar(255, 255, 255));
     cv::putText(arch_img, "ArchiveOcr2026", cv::Point(28, 112), cv::FONT_HERSHEY_SIMPLEX, 1.35, cv::Scalar(0, 0, 0), 3,
@@ -1864,6 +1865,168 @@ int main(int argc, char *argv[]) {
     snowrevery::worker::L2OfficeParser::SetEmbeddedImageOcr(prev_ocr);
 
     std::cout << "  [+] 文档内嵌压缩包回调与多级可重入解析验证通过\n";
+  }
+
+  // -------------------------------------------------------------
+  // Test: Word HTML (*.files/oledata.mso) & MHTML Support
+  // -------------------------------------------------------------
+  std::cout << "\n[Step MSO] 测试 Word 导出 HTM (*.files/oledata.mso) 与 MHTML 解析...\n";
+  {
+    auto zlib_compress = [](const std::string &raw) -> std::string {
+      mz_ulong zlen = mz_compressBound(static_cast<mz_ulong>(raw.size()));
+      std::vector<unsigned char> src(raw.begin(), raw.end());
+      std::vector<unsigned char> dst(zlen, 0U);
+      CHECK(mz_compress2(dst.data(), &zlen, src.data(), static_cast<mz_ulong>(src.size()), MZ_DEFAULT_COMPRESSION) ==
+            MZ_OK);
+      return std::string(dst.begin(), dst.begin() + static_cast<std::ptrdiff_t>(zlen));
+    };
+    auto b64_encode = [](const std::string &in) -> std::string {
+      static const char kTbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+      std::string out;
+      out.reserve(((in.size() + 2) / 3) * 4);
+      for (size_t i = 0; i < in.size(); i += 3) {
+        const unsigned int b0 = static_cast<unsigned char>(in[i]);
+        const unsigned int b1 = (i + 1 < in.size()) ? static_cast<unsigned char>(in[i + 1]) : 0U;
+        const unsigned int b2 = (i + 2 < in.size()) ? static_cast<unsigned char>(in[i + 2]) : 0U;
+        const unsigned int triple = (b0 << 16U) | (b1 << 8U) | b2;
+        out.push_back(kTbl[(triple >> 18U) & 0x3FU]);
+        out.push_back(kTbl[(triple >> 12U) & 0x3FU]);
+        out.push_back((i + 1 < in.size()) ? kTbl[(triple >> 6U) & 0x3FU] : '=');
+        out.push_back((i + 2 < in.size()) ? kTbl[triple & 0x3FU] : '=');
+      }
+      return out;
+    };
+
+    const std::string inner_docx = build_zip_mem({
+        {"[Content_Types].xml",
+         R"(<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>)"},
+        {"word/document.xml",
+         R"(<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>CompanionMsoPayload2026</w:t></w:r></w:p></w:body></w:document>)"},
+    });
+    std::string active_mso = "ActiveMime";
+    active_mso.append(2, '\0');
+    active_mso.append("\x01\xf0", 2);
+    active_mso.append(4, '\0');
+    active_mso.push_back(static_cast<char>(inner_docx.size() & 0xFF));
+    active_mso.push_back(static_cast<char>((inner_docx.size() >> 8) & 0xFF));
+    active_mso.push_back(static_cast<char>((inner_docx.size() >> 16) & 0xFF));
+    active_mso.push_back(static_cast<char>((inner_docx.size() >> 24) & 0xFF));
+    active_mso += zlib_compress(inner_docx);
+
+    const std::string secret_docx = build_zip_mem({
+        {"[Content_Types].xml",
+         R"(<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>)"},
+        {"word/document.xml",
+         R"(<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>SecretEscapeMso</w:t></w:r></w:p></w:body></w:document>)"},
+    });
+    std::string secret_mso = "ActiveMime";
+    secret_mso.append(8, '\0');
+    secret_mso += zlib_compress(secret_docx);
+
+    const std::string sub_dir = test_dir + "/web_mso_case";
+    const std::string files_dir = sub_dir + "/page.files";
+    std::filesystem::create_directories(files_dir);
+    const std::string htm_path = sub_dir + "/page.htm";
+    const std::string htm_buf =
+        "<html><head><meta http-equiv=Content-Type content=\"text/html; charset=utf-8\">"
+        "<link rel=OLE-Object-Data href=\"page.files/oledata.mso\">"
+        "<link rel=OLE-Object-Data href=\"../escape.mso\">"
+        "</head><body><p>HtmlBodyToken&nbsp;2026</p></body></html>";
+    {
+      std::ofstream ofs(htm_path, std::ios::binary | std::ios::trunc);
+      CHECK(ofs.is_open());
+      ofs.write(htm_buf.data(), static_cast<std::streamsize>(htm_buf.size()));
+    }
+    {
+      std::ofstream ofs(files_dir + "/oledata.mso", std::ios::binary | std::ios::trunc);
+      CHECK(ofs.is_open());
+      ofs.write(active_mso.data(), static_cast<std::streamsize>(active_mso.size()));
+    }
+    {
+      std::ofstream ofs(test_dir + "/escape.mso", std::ios::binary | std::ios::trunc);
+      CHECK(ofs.is_open());
+      ofs.write(secret_mso.data(), static_cast<std::streamsize>(secret_mso.size()));
+    }
+
+    const bool prev_embed = snowrevery::worker::L2OfficeParser::parse_embedded_files();
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(true);
+    auto registry = snowrevery::worker::ParserRegistry::CreateDefaultRegistry();
+    CHECK(registry != nullptr);
+
+    snowrevery::worker::ParseContext htm_ctx;
+    htm_ctx.file_path = htm_path;
+    htm_ctx.ext = "htm";
+    htm_ctx.file_size = htm_buf.size();
+    htm_ctx.timeout_ms = 20000;
+    snowrevery::worker::ExtractedDocument htm_doc;
+    CHECK(registry->ParseBufferDocument(htm_buf.data(), htm_buf.size(), htm_ctx, &htm_doc));
+    CHECK(htm_doc.utf8_text.find("HtmlBodyToken") != std::string::npos);
+    CHECK(htm_doc.utf8_text.find("2026") != std::string::npos);
+    CHECK(htm_doc.utf8_text.find("&nbsp;") == std::string::npos);
+    CHECK(htm_doc.utf8_text.find("CompanionMsoPayload2026") != std::string::npos);
+    CHECK(htm_doc.utf8_text.find("SecretEscapeMso") == std::string::npos);
+
+    const std::string mhtml_buf =
+        "MIME-Version: 1.0\r\n"
+        "Content-Type: multipart/related; boundary=\"----=_MHTML_BOUNDARY\"\r\n\r\n"
+        "------=_MHTML_BOUNDARY\r\n"
+        "Content-Location: file:///C:/page.htm\r\n"
+        "Content-Type: text/html; charset=\"utf-8\"\r\n\r\n"
+        "<html><body><p>MhtmlMainToken&nbsp;2026</p></body></html>\r\n"
+        "------=_MHTML_BOUNDARY\r\n"
+        "Content-Location: file:///C:/page.files/oledata.mso\r\n"
+        "Content-Transfer-Encoding: base64\r\n"
+        "Content-Type: application/x-mso\r\n\r\n" +
+        b64_encode(active_mso) + "\r\n------=_MHTML_BOUNDARY--\r\n";
+
+    snowrevery::worker::ParseContext mhtml_ctx;
+    mhtml_ctx.file_path = test_dir + "/sample.mhtml";
+    mhtml_ctx.ext = "mhtml";
+    mhtml_ctx.file_size = mhtml_buf.size();
+    mhtml_ctx.timeout_ms = 20000;
+    snowrevery::worker::ExtractedDocument mhtml_doc;
+    CHECK(registry->ParseBufferDocument(mhtml_buf.data(), mhtml_buf.size(), mhtml_ctx, &mhtml_doc));
+    CHECK(mhtml_doc.utf8_text.find("MhtmlMainToken") != std::string::npos);
+    CHECK(mhtml_doc.utf8_text.find("&nbsp;") == std::string::npos);
+    CHECK(mhtml_doc.utf8_text.find("CompanionMsoPayload2026") != std::string::npos);
+
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(false);
+    snowrevery::worker::ExtractedDocument htm_off;
+    CHECK(registry->ParseBufferDocument(htm_buf.data(), htm_buf.size(), htm_ctx, &htm_off));
+    CHECK(htm_off.utf8_text.find("HtmlBodyToken") != std::string::npos);
+    CHECK(htm_off.utf8_text.find("CompanionMsoPayload2026") == std::string::npos);
+
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(true);
+
+    // Virtual archive path must NOT probe local disk companion files even if page.files exists at that path
+    snowrevery::worker::ParseContext virtual_htm_ctx;
+    virtual_htm_ctx.file_path = test_dir + "/nonexistent.zip/sub/page.htm";
+    virtual_htm_ctx.ext = "htm";
+    virtual_htm_ctx.file_size = htm_buf.size();
+    virtual_htm_ctx.timeout_ms = 20000;
+    const std::string decoy_dir = test_dir + "/nonexistent.zip/sub/page.files";
+    std::filesystem::create_directories(decoy_dir);
+    {
+      std::ofstream ofs(decoy_dir + "/oledata.mso", std::ios::binary | std::ios::trunc);
+      CHECK(ofs.is_open());
+      ofs.write(active_mso.data(), static_cast<std::streamsize>(active_mso.size()));
+    }
+    snowrevery::worker::ExtractedDocument virtual_htm_doc;
+    CHECK(registry->ParseBufferDocument(htm_buf.data(), htm_buf.size(), virtual_htm_ctx, &virtual_htm_doc));
+    CHECK(virtual_htm_doc.utf8_text.find("HtmlBodyToken") != std::string::npos);
+    CHECK(virtual_htm_doc.utf8_text.find("CompanionMsoPayload2026") == std::string::npos);
+
+    // Disguised MHTML saved with .htm extension still routes to EMLParser and extracts .mso
+    snowrevery::worker::ParseContext disguised_ctx = mhtml_ctx;
+    disguised_ctx.file_path = test_dir + "/disguised.htm";
+    disguised_ctx.ext = "htm";
+    snowrevery::worker::ExtractedDocument disguised_doc;
+    CHECK(registry->ParseBufferDocument(mhtml_buf.data(), mhtml_buf.size(), disguised_ctx, &disguised_doc));
+    CHECK(disguised_doc.utf8_text.find("MhtmlMainToken") != std::string::npos);
+    CHECK(disguised_doc.utf8_text.find("CompanionMsoPayload2026") != std::string::npos);
+
+    snowrevery::worker::L2OfficeParser::SetParseEmbeddedFiles(prev_embed);
+    std::cout << "  [+] Word 导出 HTM (*.files/oledata.mso) 与 MHTML 解析及安全边界验证通过\n";
   }
 
   // Cleanup

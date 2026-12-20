@@ -172,6 +172,8 @@ inline const std::vector<CategoryDef> &GetPresetCategories() {
        {
            {"html", "HTML 超文本标记语言", true},
            {"htm", "HTM 网页文件", true},
+           {"mhtml", "MHTML 单一文件网页归档", true},
+           {"mht", "MHT 单一文件网页归档", true},
            {"css", "层叠样式表 (CSS)", false},
        }},
       {"XML 标记语言家族",

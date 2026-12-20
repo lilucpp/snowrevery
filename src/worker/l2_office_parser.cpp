@@ -145,6 +145,10 @@ const std::unordered_map<std::string, int> &GetParserTypeMap() {
       {"uopt", DOCTOTEXT_PARSER_UOF},
       {"xlsb", DOCTOTEXT_PARSER_XLSB},
       {"eml", DOCTOTEXT_PARSER_EML},
+      {"mhtml", DOCTOTEXT_PARSER_EML},
+      {"mht", DOCTOTEXT_PARSER_EML},
+      {"htm", DOCTOTEXT_PARSER_HTML},
+      {"html", DOCTOTEXT_PARSER_HTML},
       {"fodt", DOCTOTEXT_PARSER_ODFXML},
       {"fods", DOCTOTEXT_PARSER_ODFXML},
       {"fodp", DOCTOTEXT_PARSER_ODFXML},
@@ -637,7 +641,7 @@ bool ApplyFallbackExtractor(const std::string &file_path, const char *raw_bytes,
       }
     } else if (lower_ext == "pdf") {
       ok = ExtractPdfFromBytes(std::string_view(raw_bytes, raw_size), raw_size, out_utf8_text, is_scanned_pdf);
-    } else if (lower_ext == "xml") {
+    } else if (lower_ext == "xml" || lower_ext == "htm" || lower_ext == "html") {
       L1TextParser l1;
       ok = l1.Parse(raw_bytes, raw_size, lower_ext, out_utf8_text);
     }
@@ -650,7 +654,7 @@ bool ApplyFallbackExtractor(const std::string &file_path, const char *raw_bytes,
       ok = L2OfficeParser::ParsePptx(file_path, out_utf8_text);
     } else if (lower_ext == "pdf") {
       ok = L2OfficeParser::ParsePdf(file_path, out_utf8_text, is_scanned_pdf);
-    } else if (lower_ext == "xml") {
+    } else if (lower_ext == "xml" || lower_ext == "htm" || lower_ext == "html") {
       L1TextParser l1;
       ok = l1.ParseFile(file_path, lower_ext, out_utf8_text);
     }
@@ -1062,6 +1066,14 @@ void L2OfficeParser::ExtractWithDocToText(const std::string &file_path, const ch
       doctotext_extractor_params_set_archive_parser_callback(params.get(), nullptr, nullptr);
     }
 
+    if (raw_bytes != nullptr && !file_path.empty() && (lower_ext == "htm" || lower_ext == "html")) {
+      std::error_code ec;
+      if (std::filesystem::is_regular_file(common::EncodingUtils::PathFromUtf8(file_path), ec)) {
+        const std::string native_hint = common::EncodingUtils::ToNativeAnsiPath(file_path);
+        doctotext_extractor_params_set_source_path_hint(params.get(), native_hint.c_str());
+      }
+    }
+
     DocToTextException *raw_exc = nullptr;
     doctotext_status dt_status = DOCTOTEXT_STATUS_OK;
     DocToTextExtractedData *raw_data = nullptr;
@@ -1245,7 +1257,7 @@ bool L2OfficeParser::ParseInternal(const std::string &file_path, const char *raw
   if (dt_status != DOCTOTEXT_STATUS_OK && !HasMeaningfulText(out_doc->utf8_text)) {
     const bool fb_ok =
         ApplyFallbackExtractor(file_path, raw_bytes, raw_size, lower, &out_doc->utf8_text, &out_doc->is_scanned_pdf);
-    if (fb_ok && lower == "xml") {
+    if (fb_ok && (lower == "xml" || lower == "htm" || lower == "html")) {
       dt_status = DOCTOTEXT_STATUS_OK;
     }
   }
