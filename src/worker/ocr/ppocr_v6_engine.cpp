@@ -883,7 +883,7 @@ bool PPOCRv6Engine::Initialize(const OcrConfig &config) {
 
     // Load dictionary
     dict_.clear();
-    std::ifstream ifs = common::EncodingUtils::OpenIfstream(config_.dict_path);
+    auto ifs = common::EncodingUtils::OpenIfstream(config_.dict_path);
     if (!ifs.is_open()) {
       LOG_ERROR("[PPOCRv6] Failed to open dictionary file: '{}'", config_.dict_path);
       return false;

@@ -351,18 +351,32 @@ void TestPPOCRv6Engine() {
 
   // Verify 360-degree orientation detection (90 / 180 / 270 deg) + mixed-180 retry + opt-out
   {
-    std::string img_path = snowrevery::test::FindTestDatasetDir() + "/img/doc_standard_013.png";
-    cv::Mat src = cv::imread(img_path);
+    // Deterministic synthetic target (runs in both CI and local environments)
+    cv::Mat src = cv::imread(syn.doc_png_path);
     if (src.empty()) {
-      throw std::runtime_error("Failed to read doc_standard_013.png for orientation tests");
+      throw std::runtime_error("Failed to read synthetic image for orientation tests: " + syn.doc_png_path);
     }
     for (int deg : {cv::ROTATE_180, cv::ROTATE_90_CLOCKWISE, cv::ROTATE_90_COUNTERCLOCKWISE}) {
       cv::Mat rimg;
       cv::rotate(src, rimg, deg);
       auto rres = engine->Recognize(rimg);
-      if (!rres.success || rres.full_text.find("文档编号") == std::string::npos) {
+      if (!rres.success || rres.full_text.find("Processing") == std::string::npos) {
         throw std::runtime_error("360-deg auto_rotate check failed for cv::RotateCode=" + std::to_string(deg) + ": " +
                                  rres.full_text);
+      }
+    }
+
+    // Optional real Chinese document 180-deg check when external test_dataset is available
+    const std::string real_img_path = img_dataset + "/doc_standard_013.png";
+    if (std::filesystem::exists(real_img_path)) {
+      cv::Mat real_src = cv::imread(real_img_path);
+      if (!real_src.empty()) {
+        cv::Mat real_180;
+        cv::rotate(real_src, real_180, cv::ROTATE_180);
+        auto real_res = engine->Recognize(real_180);
+        if (!real_res.success || real_res.full_text.find("文档编号") == std::string::npos) {
+          throw std::runtime_error("Real doc 180-deg auto_rotate check failed: " + real_res.full_text);
+        }
       }
     }
 
@@ -398,7 +412,7 @@ void TestPPOCRv6Engine() {
     cv::Mat r180;
     cv::rotate(src, r180, cv::ROTATE_180);
     auto nres = no_rot_eng.Recognize(r180);
-    if (!nres.success || nres.full_text.find("文档编号") != std::string::npos) {
+    if (!nres.success || nres.full_text.find("Processing") != std::string::npos) {
       throw std::runtime_error("Expected 180-deg opt-out NOT to recognize upright text");
     }
   }

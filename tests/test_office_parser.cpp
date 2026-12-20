@@ -1785,7 +1785,6 @@ int main(int argc, char *argv[]) {
 
   // Test: Embedded archive callback extraction (DOCX -> ZIP -> DOCX -> ZIP + TXT + PNG OCR & toggle switch)
   {
-
     cv::Mat arch_img(180, 620, CV_8UC3, cv::Scalar(255, 255, 255));
     cv::putText(arch_img, "ArchiveOcr2026", cv::Point(28, 112), cv::FONT_HERSHEY_SIMPLEX, 1.35, cv::Scalar(0, 0, 0), 3,
                 cv::LINE_AA);
