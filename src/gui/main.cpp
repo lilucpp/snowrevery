@@ -32,7 +32,7 @@
 namespace {
 
 #ifndef SNOWREVERY_VERSION
-#define SNOWREVERY_VERSION "0.5.1"
+#define SNOWREVERY_VERSION "0.5.2"
 #endif
 
 constexpr int kSingleInstanceConnectTimeoutMs = 500;

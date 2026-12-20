@@ -6,7 +6,7 @@
 
 ---
 
-Snowrevery 是一个离线本地桌面文档全文检索工具，主打办公文档（Word、Excel、PowerPoint、WPS、ODF、iWork、PDF 与扫描图片）及压缩归档文件的全文搜索与预览，同时支持纯文本与源代码检索，提供桌面端与命令行两种使用方式。
+Snowrevery 是一个离线本地桌面文档全文检索工具，主打办公文档（Word、Excel、PowerPoint、WPS、永中、ODF、OFD、UOF、XPS、CEBX、iWork、PDF、MHTML 与扫描图片）及压缩归档文件的全文搜索与预览，同时支持纯文本与源代码检索，提供桌面端与命令行两种使用方式。
 
 <p align="center">
   <img src="docs/screenshot.png" alt="Snowrevery 桌面检索界面" width="880">
@@ -73,10 +73,10 @@ flowchart TD
 
 | 类别 | 常见扩展名 | 提取方式 |
 | :--- | :--- | :--- |
-| **办公文档、PDF 与邮件** | .docx, .xlsx, .pptx, .doc, .xls, .ppt, .xlsb, .wps, .et, .dps, .odt, .ods, .odp, .pages, .numbers, .key, .rtf, .eml, .pdf | L2 DocToText / Poppler（扫描件转入 OCR 队列） |
-| **图像与矢量图** | .png, .jpg, .jpeg, .webp, .bmp, .tiff, .tif, .jfif, .pnm, .svg | L3 PP-OCRv6 + SVG 文本提取 |
-| **压缩归档** *（默认关闭）* | .zip, .tar, .rar (RAR4/RAR5), .7z, .gz, .tgz, .bz2, .tbz2, .xz, .txz, .lzma | LibArchive 内存流式遍历 + L1/L2/L3 路由 |
-| **纯文本与源代码** | .txt, .md, .log, .csv, .json, .xml, .html, .c, .cpp, .py, .go, .rs, .ts, .sh 等 | L1 流式读取 + uchardet 编码识别 |
+| **办公、电子公文与邮件** | `.docx`/`.docm`/模板、`.xlsx`/`.xlsm`/`.xlsb`、`.pptx`/`.pptm`、`.doc`/`.xls`/`.ppt`、`.wps`/`.et`/`.dps`、`.eid`/`.eis`/`.eip`、`.ofd`、`.uof`/`.uot`/`.uos`/`.uop`、`.xps`/`.oxps`、`.cebx`、`.odt`/`.ods`/`.odp`/`.odg`/`.fod*`、`.pages`/`.numbers`/`.key`、`.xml`（Office XML）、`.rtf`、`.eml`、`.mhtml`/`.mht`、`.pdf` | L2 DocToText (`v5.1.8`)（含扫描 OCR、UOF 加密检测与内嵌压缩包内存回调） |
+| **图像与矢量图** *（按需勾选）* | `.png`、`.jpg`、`.jpeg`、`.webp`、`.bmp`、`.dib`、`.tiff`、`.tif`、`.jfif`、`.gif`、`.fit`、`.fits`、`.pix`、`.pnm`、`.svg` | L3 PP-OCRv6（默认开启 360° 方向与倒置纠偏）+ SVG 文本提取 |
+| **压缩归档** *（默认关闭）* | `.zip`、`.tar`、`.rar`（RAR4/RAR5）、`.7z`、`.iso`、`.gz`/`.tgz`、`.bz2`/`.tbz2`/`.bz`、`.xz`/`.txz`、`.lzma`/`.lz`/`.z`；另提供可选开发包归档：`.jar`、`.war`、`.ear`、`.a`、`.ar` | LibArchive 内存流式遍历（最高支持 10 层嵌套）+ L1/L2/L3 路由 |
+| **纯文本与源代码** | `.txt`、`.md`、`.log`、`.csv`、`.json`、`.xml`、`.html`/`.htm`、`.c`、`.cpp`、`.py`、`.go`、`.rs`、`.ts`、`.sh` 等 | L1 流式读取 + uchardet 编码识别 |
 
 ---
 
@@ -126,8 +126,8 @@ snowrevery-cli index /path/to/documents -v
 
 可前往 [GitHub Releases](https://github.com/lilucpp/snowrevery/releases) 获取对应平台安装包，版本变更见 [更新日志](CHANGELOG.md)：
 
-- **Ubuntu / Debian (x86_64)**：支持安装包与便携压缩包，详见 [最新版本下载](https://github.com/lilucpp/snowrevery/releases/latest)。
-- **Windows 10 / 11 (x64)**：支持安装程序与便携压缩包，详见 [最新版本下载](https://github.com/lilucpp/snowrevery/releases/latest)（因依赖 ONNX Runtime v1.20.0，暂不支持 Windows 7/8/8.1）。
+- **Linux（`x86_64` / `arm64`）**：支持 `.deb` 安装包与便携 `.zip` 压缩包，详见 [最新版本下载](https://github.com/lilucpp/snowrevery/releases/latest)。
+- **Windows 10 / 11（`x64`）**：支持安装程序与便携压缩包，详见 [最新版本下载](https://github.com/lilucpp/snowrevery/releases/latest)（因依赖 ONNX Runtime v1.20.0，暂不支持 Windows 7/8/8.1）。
 
 ---
 
@@ -178,10 +178,10 @@ ctest --test-dir build --output-on-failure
 
 ## 常见问题 (FAQ)
 
-- **为什么压缩包（.zip / .7z / .rar 等）默认搜索不到？**
-  为避免首次全量索引时解包大型归档造成耗时过长，压缩格式默认未勾选。可在桌面端设置页勾选对应归档扩展名后重新扫描。
+- **为什么压缩包（.zip / .7z / .rar / .jar 等）默认搜索不到？**
+  为避免首次全量索引时解包大型归档造成耗时过长，压缩格式（含可选 `.jar`/`.war`/`.ear`/`.a`/`.ar`）默认未勾选。可在桌面端设置页勾选对应归档扩展名后重新扫描（支持最高 10 层压缩嵌套及文档内嵌压缩包内存解析）。
 - **为什么部分图片或扫描版 PDF 无法搜出文字？**
-  请先在设置中确认已启用对应图片格式或文档内嵌图 OCR 选项；此外，短边低于 120px 的小图标、极端长宽比图片、纯色图以及超过像素/体积上限的图片会被预过滤跳过。
+  请先在设置中确认已启用对应图片格式或文档内嵌图 OCR 选项；此外，短边低于 120px 的小图标、极端长宽比图片、纯色图以及超过像素或体积上限（默认单文件 `64 MB`）的图片会被预过滤跳过；旋转 `90°`/`180°`/`270°` 的扫描件默认已自动纠偏识别。
 - **把索引数据库拷贝到另一台电脑为什么打不开？**
   数据库密钥绑定当前宿主机硬件标识，直接跨机拷贝无法解密。可在新电脑重新建立索引，或通过命令行 --key 参数显式指定密钥打开。
 - **为什么代码、配置和 Markdown 文件没有用 Knuth-Plass 排版显示？**
@@ -195,7 +195,7 @@ Snowrevery 的实现得益于以下开源项目与字体资源：
 
 - **界面与正文排版**：[Qt](https://www.qt.io/)、[libunibreak](https://github.com/adah1972/libunibreak)、[Hyphen](https://github.com/hunspell/hyphen)、[chenshuo/typeset](https://github.com/chenshuo/typeset)、[文渊字体](https://github.com/takushun-wu/WenYuanFonts)、[霞鹜文楷轻便版](https://github.com/lxgw/LxgwWenKai-Lite)
 - **存储与分词**：[SQLite3MultipleCiphers](https://github.com/utelle/SQLite3MultipleCiphers)、[SQLiteCpp](https://github.com/SRombauts/SQLiteCpp)、[Zstandard](https://github.com/facebook/zstd)、[CppJieba](https://github.com/yanyiwu/cppjieba)、[Darts-clone](https://github.com/s-yata/darts-clone)
-- **文档解析、OCR 与归档**：[DocToText](https://github.com/lilucpp/doctotext)、[Poppler](https://poppler.freedesktop.org/)、[libarchive](https://github.com/libarchive/libarchive)、[uchardet](https://gitlab.freedesktop.org/uchardet/uchardet)、[miniz](https://github.com/richgel999/miniz)、[ONNX Runtime](https://github.com/microsoft/onnxruntime)、[OpenCV](https://github.com/opencv/opencv)、[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)、[stb](https://github.com/nothings/stb)
+- **文档解析、OCR 与归档**：[DocToText](https://github.com/lilucpp/doctotext)、[libarchive](https://github.com/libarchive/libarchive)、[uchardet](https://gitlab.freedesktop.org/uchardet/uchardet)、[miniz](https://github.com/richgel999/miniz)、[ONNX Runtime](https://github.com/microsoft/onnxruntime)、[OpenCV](https://github.com/opencv/opencv)、[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)、[stb](https://github.com/nothings/stb)
 - **IPC、监听与基础库**：[Cap'n Proto](https://github.com/capnproto/capnproto)、[efsw](https://github.com/SpartanJ/efsw)、[subprocess.h](https://github.com/sheredom/subprocess.h)、[spdlog](https://github.com/gabime/spdlog)、[nlohmann/json](https://github.com/nlohmann/json)、[utfcpp](https://github.com/nemtrif/utfcpp)、[Boost.Nowide](https://github.com/boostorg/nowide)、[GoogleTest](https://github.com/google/googletest)
 
 本项目基于 Apache-2.0 License 开源。

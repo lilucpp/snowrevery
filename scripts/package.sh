@@ -23,7 +23,7 @@ esac
 
 RAW_TAG="$(git -C "${PROJECT_ROOT}" describe --tags --match 'v*' --abbrev=0 2>/dev/null || true)"
 VERSION="${1:-${VERSION:-${RAW_TAG#v}}}"
-VERSION="${VERSION:-0.5.1}"
+VERSION="${VERSION:-0.5.2}"
 PLATFORM="${TARGET_PLATFORM:-${TARGET_ARCH:-${DEFAULT_PLATFORM}}}"
 case "${PLATFORM}" in
     linux-arm64)

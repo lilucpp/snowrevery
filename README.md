@@ -6,7 +6,7 @@
 
 ---
 
-Snowrevery is an offline desktop full-text search tool focused on office documents (Word, Excel, PowerPoint, WPS, ODF, iWork, PDF, and scanned images) and compressed archives, while also supporting plain text and source code. It builds a local encrypted index and provides both a desktop GUI and a command-line interface.
+Snowrevery is an offline desktop full-text search tool focused on office documents (Word, Excel, PowerPoint, WPS, Yozo, ODF, OFD, UOF, XPS, CEBX, iWork, PDF, MHTML, and scanned images) and compressed archives, while also supporting plain text and source code. It builds a local encrypted index and provides both a desktop GUI and a command-line interface.
 
 <p align="center">
   <img src="docs/screenshot_en.png" alt="Snowrevery Desktop Search Interface" width="880">
@@ -73,10 +73,10 @@ flowchart TD
 
 | Category | Typical Extensions | Extraction Path |
 | :--- | :--- | :--- |
-| **Office, PDF & Mail** | .docx, .xlsx, .pptx, .doc, .xls, .ppt, .xlsb, .wps, .et, .dps, .odt, .ods, .odp, .pages, .numbers, .key, .rtf, .eml, .pdf | L2 DocToText / Poppler (+ OCR queue for scanned PDFs) |
-| **Images & Vector** | .png, .jpg, .jpeg, .webp, .bmp, .tiff, .tif, .jfif, .pnm, .svg | L3 PP-OCRv6 + SVG text extraction |
-| **Archives** *(opt-in)* | .zip, .tar, .rar (RAR4/RAR5), .7z, .gz, .tgz, .bz2, .tbz2, .xz, .txz, .lzma | LibArchive in-memory streaming + L1/L2/L3 routing |
-| **Plain Text & Code** | .txt, .md, .log, .csv, .json, .xml, .html, .c, .cpp, .py, .go, .rs, .ts, .sh, etc. | L1 stream reader + uchardet encoding detection |
+| **Office, E-Docs & Mail** | `.docx`/`.docm`/templates, `.xlsx`/`.xlsm`/`.xlsb`, `.pptx`/`.pptm`, `.doc`/`.xls`/`.ppt`, `.wps`/`.et`/`.dps`, `.eid`/`.eis`/`.eip`, `.ofd`, `.uof`/`.uot`/`.uos`/`.uop`, `.xps`/`.oxps`, `.cebx`, `.odt`/`.ods`/`.odp`/`.odg`/`.fod*`, `.pages`/`.numbers`/`.key`, `.xml` (Office XML), `.rtf`, `.eml`, `.mhtml`/`.mht`, `.pdf` | L2 DocToText (`v5.1.8`) (inline OCR, UOF 1.x-3.x / SM4 encryption detection, & embedded-archive callback) |
+| **Images & Vector** *(opt-in)* | `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.dib`, `.tiff`, `.tif`, `.jfif`, `.gif`, `.fit`, `.fits`, `.pix`, `.pnm`, `.svg` | L3 PP-OCRv6 (default 360° auto-rotate) + SVG text extraction |
+| **Archives** *(opt-in)* | `.zip`, `.tar`, `.rar` (RAR4/RAR5), `.7z`, `.iso`, `.gz`/`.tgz`, `.bz2`/`.tbz2`/`.bz`, `.xz`/`.txz`, `.lzma`/`.lz`/`.z`; opt developer packages: `.jar`, `.war`, `.ear`, `.a`, `.ar` | LibArchive in-memory streaming (up to 10 nested levels) + L1/L2/L3 routing |
+| **Plain Text & Code** | `.txt`, `.md`, `.log`, `.csv`, `.json`, `.xml`, `.html`/`.htm`, `.c`, `.cpp`, `.py`, `.go`, `.rs`, `.ts`, `.sh`, etc. | L1 stream reader + uchardet encoding detection |
 
 ---
 
@@ -124,10 +124,10 @@ snowrevery-cli index /path/to/documents -v
 
 ## Installation
 
-Prebuilt packages for Linux (x86_64) and Windows 10/11 (x64) are published on [GitHub Releases](https://github.com/lilucpp/snowrevery/releases), with release notes in [Changelog](CHANGELOG.md):
+Prebuilt packages for Linux (`x86_64` / `arm64`) and Windows 10/11 (`x64`) are published on [GitHub Releases](https://github.com/lilucpp/snowrevery/releases), with release notes in [Changelog](CHANGELOG.md):
 
-- **Ubuntu / Debian (x86_64)**: Download the [Debian package or portable archive](https://github.com/lilucpp/snowrevery/releases/latest).
-- **Windows 10 / 11 (x64)**: Download the [setup installer or portable archive](https://github.com/lilucpp/snowrevery/releases/latest) (Windows 7/8/8.1 are unsupported due to ONNX Runtime v1.20.0 requirements).
+- **Linux (`x86_64` / `arm64`)**: Download the [Debian package (`.deb`) or portable `.zip` archive](https://github.com/lilucpp/snowrevery/releases/latest).
+- **Windows 10 / 11 (`x64`)**: Download the [setup installer or portable archive](https://github.com/lilucpp/snowrevery/releases/latest) (Windows 7/8/8.1 are unsupported due to ONNX Runtime v1.20.0 requirements).
 
 ---
 
@@ -178,10 +178,10 @@ ctest --test-dir build --output-on-failure
 
 ## FAQ
 
-- **Why are compressed archives (.zip / .7z / .rar) not indexed by default?**
-  Archive formats are unchecked in the default preset to avoid heavy unpacking on initial scan. Enable the desired archive extensions in Settings and trigger a rescan.
+- **Why are compressed archives (.zip / .7z / .rar / .jar) not indexed by default?**
+  Archive formats (including optional `.jar`/`.war`/`.ear`/`.a`/`.ar` developer packages) are unchecked in the default preset to avoid heavy unpacking on initial scan. Enable the desired archive extensions in Settings and trigger a rescan (supports up to 10 nested archive levels and in-memory document-embedded archives).
 - **Why do some images or scanned PDFs yield no text?**
-  Check that image formats and embedded-image OCR are enabled in Settings. Icons smaller than 120px, extreme aspect-ratio strips, blank/solid images, and oversized images are automatically filtered out.
+  Check that image formats and embedded-image OCR are enabled in Settings. Icons smaller than 120px, extreme aspect-ratio strips, blank/solid images, and files exceeding `max_file_size` (default `64 MB`) or pixel limits are automatically filtered out; upside-down or 90°/270° rotated scans are auto-corrected by default.
 - **Why does copying the database file to another computer fail to open?**
   Index encryption keys are bound to the host machine identifier. Rebuild the index on the target machine or supply the original key explicitly via the CLI --key option.
 - **Why do code, config, and Markdown files render in monospace with syntax highlighting instead of Knuth-Plass typesetting?**
@@ -195,7 +195,7 @@ Snowrevery builds on the following open-source projects and assets:
 
 - **UI & Typesetting**: [Qt](https://www.qt.io/), [libunibreak](https://github.com/adah1972/libunibreak), [Hyphen](https://github.com/hunspell/hyphen), [chenshuo/typeset](https://github.com/chenshuo/typeset), [WenYuanFonts](https://github.com/takushun-wu/WenYuanFonts), [LXGW WenKai Lite](https://github.com/lxgw/LxgwWenKai-Lite)
 - **Storage & Tokenization**: [SQLite3MultipleCiphers](https://github.com/utelle/SQLite3MultipleCiphers), [SQLiteCpp](https://github.com/SRombauts/SQLiteCpp), [Zstandard](https://github.com/facebook/zstd), [CppJieba](https://github.com/yanyiwu/cppjieba), [Darts-clone](https://github.com/s-yata/darts-clone)
-- **Parsing, OCR & Archives**: [DocToText](https://github.com/lilucpp/doctotext), [Poppler](https://poppler.freedesktop.org/), [libarchive](https://github.com/libarchive/libarchive), [uchardet](https://gitlab.freedesktop.org/uchardet/uchardet), [miniz](https://github.com/richgel999/miniz), [ONNX Runtime](https://github.com/microsoft/onnxruntime), [OpenCV](https://github.com/opencv/opencv), [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), [stb](https://github.com/nothings/stb)
+- **Parsing, OCR & Archives**: [DocToText](https://github.com/lilucpp/doctotext), [libarchive](https://github.com/libarchive/libarchive), [uchardet](https://gitlab.freedesktop.org/uchardet/uchardet), [miniz](https://github.com/richgel999/miniz), [ONNX Runtime](https://github.com/microsoft/onnxruntime), [OpenCV](https://github.com/opencv/opencv), [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), [stb](https://github.com/nothings/stb)
 - **IPC, Watching & Utilities**: [Cap'n Proto](https://github.com/capnproto/capnproto), [efsw](https://github.com/SpartanJ/efsw), [subprocess.h](https://github.com/sheredom/subprocess.h), [spdlog](https://github.com/gabime/spdlog), [nlohmann/json](https://github.com/nlohmann/json), [utfcpp](https://github.com/nemtrif/utfcpp), [Boost.Nowide](https://github.com/boostorg/nowide), [GoogleTest](https://github.com/google/googletest)
 
 Distributed under the Apache-2.0 License.

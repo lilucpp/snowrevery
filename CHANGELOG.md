@@ -2,6 +2,24 @@
 
 All notable changes to Snowrevery (formerly SoEasy) are documented in this file.
 
+## [v0.5.2] - 2026-12-20
+
+### Document Formats & DocToText v5.1.8 Integration
+- **National Electronic Documents & Fixed Layouts**: Added full parsing, icon badges, i18n labels, and embedded image OCR for **OFD** (`.ofd`), **UOF** (`.uof`, `.uot`, `.uos`, `.uop` & templates, including UOF 1.x Base64 attachment/image extraction and SM3/SM4 encrypted-UOF detection via DocToText `v5.1.8`), **XPS / OpenXPS** (`.xps`, `.oxps`), and Founder Apabi **CEBX** (`.cebx`).
+- **Expanded Office, Yozo, Office XML & MHTML**: Added 21 Office/WPS/ODF macro and template extensions (`.docm`, `.xlsm`, `.pptm`, `.dot`/`.dotx`/`.dotm`, `.xlt`/`.xltx`/`.xltm`, `.pot`/`.potx`/`.potm`, `.pps`/`.ppsx`/`.ppsm`, `.ott`/`.ots`/`.otp`, `.wpt`/`.ett`/`.dpt`), Yozo Office (`.eid`, `.eis`, `.eip`), **Office XML** (`.xml` routing + L1 XML fallback), and **MHTML / MHT** plus Word companion `.htm` (`.files/oledata.mso`) parsing backed by static, lock-free thread-safe `mimetic 0.9.8` (removing external `libmimetic.so` dependency).
+
+### Deep Archives & Embedded Extraction
+- **Document-Embedded Archive Callback**: Enabled reentrant in-memory extraction for archives embedded inside Office/PDF/OFD/UOF documents via DocToText's `archive_parser_callback` + LibArchive.
+- **Extended Archive Formats & Depth=10**: Raised archive nesting limit from `5` to `10` (`max_depth=10`), added `.iso`, `.bz`/`.tbz`, `.lz`/`.tlz`, `.tzma`, `.z`, and added a standalone opt-in developer archive category (`.jar`, `.war`, `.ear`, `.a`, `.ar`).
+- **Default Size Ceiling**: Raised `IndexConfig::kDefaultMaxFileSize` from `50 MB` to `64 MB` to align with `ImageFilter::StandaloneDefaults()`.
+
+### OCR & Image Pipeline
+- **New Raster Formats & PDF JP2**: Added multi-frame `GIF` keyframe deduplication, headerless `DIB`, `FITS` (`.fit`, `.fits`), and `Alias PIX` (`.pix`) decoders, alongside real JPEG 2000 (`JP2`/`J2K` via bundled OpenJPEG in minimal static OpenCV builds).
+- **Default 360° Orientation & Upside-Down Recovery**: Enabled `90°`/`270°` vertical-box probing, `180°` Top-3 confidence flip recovery (caching upright probe results), and per-box `180°` low-confidence retry by default in `PPOCRv6Engine`.
+
+### Cross-Platform & CI Fixes
+- Fixed Windows `boost::nowide::ifstream` (`OpenIfstream`) type conversion in `PPOCRv6Engine`, removed CI dependency on private external image datasets in `test_image_ocr`, and enforced `clang-format-diff` cleanly.
+
 ## [v0.5.1] - 2026-12-08
 
 ### Cross-Platform & Packaging
